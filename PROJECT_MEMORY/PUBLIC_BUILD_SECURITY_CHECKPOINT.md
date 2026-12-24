@@ -110,3 +110,28 @@ Date: 2026-12-25
 - The single-line askpass generator reached the push step, but Git could not execute the temporary helper. The generated script did not contain real line breaks because the outer workflow printf format was over-escaped.
 - Planned correction: use one literal backslash-n in the outer printf format and in the embedded helper printf strings, then rerun the public build. A local shell test with a dummy token verified the intended script logic; the workflow escaping must match that exact form.
 - The token remained masked and was not persisted; the push failed before any Gradle build.
+
+
+## Isolated validation build checkpoint — Humshri 0.002.0018
+
+Date: 2026-12-25
+Public validation branch: `validation/geckoview-0.002.0018`
+Private source SHA pinned in workflow: `999320c637f9c5157b550d6ac17283928649450c`
+Version expected: `0.002.0018` / versionCode `21`
+
+### Scope
+- Build the sanitized public test package only: `com.humshri.geckospike.publicbuild`.
+- Include the new dedicated Gecko PiP Activity/session handoff and the YouTube auth redirect guard.
+- Private source is checked out read-only at the exact pinned SHA and sanitized only inside the ephemeral runner.
+- No private source, APK, keystore, or repository metadata is committed to this public branch.
+- No public `main`, private `main`, release, or production signing key is touched.
+- Stable public-only test keystore is used; artifact retention is 1 day.
+- CI runs `testDebugUnitTest assembleDebug`, then verifies app ID, version, source SHA, APK signature and unit-test XML before upload.
+
+### Status at checkpoint creation
+- Validation branch created from the previous isolated validation branch.
+- Workflow source pin and artifact label updated for 0.002.0018.
+- Build has not yet been triggered/completed.
+- Pending: workflow success, test counts, signer fingerprint, APK size/SHA-256 and artifact availability.
+- Physical device testing remains exclusively on POCO X4 GT after artifact verification.
+- Cost constraint remains $0.
