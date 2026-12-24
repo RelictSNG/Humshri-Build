@@ -147,7 +147,26 @@ version_line = (
 )
 # Support both the previous metadata-style README and the visitor-facing README.
 readme, count = re.subn(
-    r'^- App version:.*
+    r"^- App version:.*$",
+    f"- Current test build: {chr(96)}{version_name.group(1)}{chr(96)} (version code {version_code.group(1)}).",
+    readme,
+    count=1,
+    flags=re.MULTILINE,
+)
+if count == 0:
+    heading = "## Build status and source"
+    if readme.count(heading) != 1:
+        raise SystemExit("Public README build-status heading is missing or ambiguous")
+    readme = readme.replace(heading, heading + chr(10) + chr(10) + version_line, 1)
+readme_path.write_text(readme, encoding="utf-8")
+
+(destination / "SOURCE_REVISION.txt").write_text(
+    f"source_commit={source_commit}" + chr(10)
+    + f"version_name={version_name.group(1)}" + chr(10)
+    + f"version_code={version_code.group(1)}" + chr(10),
+    encoding="utf-8",
+)
+
 public_roots = (destination / "app",)
 public_files = (
     destination / "build.gradle.kts",
