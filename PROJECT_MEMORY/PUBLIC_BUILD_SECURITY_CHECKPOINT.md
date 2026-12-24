@@ -141,3 +141,9 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 - Final private source SHA (includes the resume-preview safeguard and updated private recovery checkpoint): `4a30683acf9473c2e3daaf25350f3acbde0816ef`.
 - On resume-triggered GeckoView recreation, the release callback skips capturing the transient black frame as a tab preview.
 - No build result yet.
+
+
+### Queue isolation note
+- This retry branch duplicates the same isolated validation configuration to avoid waiting behind an older queued runner on the primary validation branch.
+- Source pin remains exactly `4a30683acf9473c2e3daaf25350f3acbde0816ef`.
+- No application source or build settings differ from the primary 0.002.0019 candidate.
