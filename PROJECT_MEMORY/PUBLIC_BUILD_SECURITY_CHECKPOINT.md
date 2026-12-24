@@ -135,3 +135,23 @@ Version expected: `0.002.0018` / versionCode `21`
 - Pending: workflow success, test counts, signer fingerprint, APK size/SHA-256 and artifact availability.
 - Physical device testing remains exclusively on POCO X4 GT after artifact verification.
 - Cost constraint remains $0.
+
+
+## Isolated validation result — Humshri 0.002.0018 SUCCESS
+
+- Workflow run #22 / ID `51687380927`: success.
+- Workflow: https://github.com/RelictSNG/Humshri-Build/actions/runs/51687380927
+- Source SHA checked out read-only: `999320c637f9c5157b550d6ac17283928649450c`.
+- Gradle: `testDebugUnitTest assembleDebug`; BUILD SUCCESSFUL in 3m 40s.
+- Tests: 25 passed, 0 failures, 0 errors, 0 skipped.
+- App ID: `com.humshri.geckospike.publicbuild`.
+- Version: `0.002.0018`, versionCode `21`.
+- APK: `Humshri.apk`, 221642451 bytes.
+- APK SHA-256: `6bce062e8b218903a6b101246c8387fc5757684981f9496f1c2d7e6f22cccae2`.
+- V2 signature verified. Public-only test certificate SHA-256: `ccdbff39fb2197e1c3d310df93340aaa90e400b13e3c5a962f01b707c9e00b15`.
+- Artifact ID `17810035407`, name `Humshri-0.002.0018-standalone-test`, expiry `2026-12-25T23:40:21Z`.
+- Artifact ZIP SHA-256: `e7149ff2654f2c1131d41c568997f4bd6e6ae3d6a2b50285b26dd900df8f3017`.
+- Local ZIP checksum verified; extracted APK SHA-256 matches CI exactly.
+- The artifact was not committed to this repository. Only the sanitized public test package was built.
+- PR #2 was draft-only against validation branch 0017 and was not merged. PR #1 to main was closed unmerged. Public `main` remains untouched.
+- Remaining validation: physical POCO X4 GT tests for YouTube login/resume and fullscreen-to-PiP. No claim of physical correctness until user confirms.
