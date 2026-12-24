@@ -153,5 +153,5 @@ Version expected: `0.002.0018` / versionCode `21`
 - Artifact ZIP SHA-256: `e7149ff2654f2c1131d41c568997f4bd6e6ae3d6a2b50285b26dd900df8f3017`.
 - Local ZIP checksum verified; extracted APK SHA-256 matches CI exactly.
 - The artifact was not committed to this repository. Only the sanitized public test package was built.
-- PR #2 was draft-only against validation branch 0017 and was not merged. PR #1 to main was closed unmerged. Public `main` remains untouched.
+- PR #2 against validation branch 0017 was closed unmerged after the successful run. PR #1 to main was also closed unmerged. Public `main` remains untouched.
 - Remaining validation: physical POCO X4 GT tests for YouTube login/resume and fullscreen-to-PiP. No claim of physical correctness until user confirms.
