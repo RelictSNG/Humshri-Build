@@ -51,3 +51,13 @@ Date: 2026-12-25
 - Patch not yet applied at checkpoint creation.
 - Required validation: rerun public workflow through sync, credential guard, unit tests, APK metadata/signature, and artifact upload.
 - No private app source or browser behavior changes; no paid services.
+
+
+### Follow-up implementation status (2026-12-25)
+- Implemented in `tools/sync_private_source.py`, commit `ee20b11b4e0432a80640761cafee92d5d5bfbca9`:
+  - legacy README version line is replaced when present;
+  - otherwise a visitor-facing current test-build version is inserted below the build-status heading;
+  - public `SOURCE_REVISION.txt` now records only source commit and version metadata, not private repository or branch names.
+- The preceding checkpoint commit `f224c203338e544c30c0b4cc550ff9579001b4a7` records this plan before implementation.
+- Validation in progress: run `51666800419` is processing the checkpoint commit; run `51666822990` is queued for the exporter fix. The exporter-fix run must complete the full sync, credential guard, unit tests, APK metadata/signature checks, and artifact upload before this patch is considered verified.
+- The prior README-triggered run `51666569367` failed at the obsolete README-line assertion; no Gradle build was started.
