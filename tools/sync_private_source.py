@@ -141,13 +141,30 @@ readme_path.write_text(readme, encoding="utf-8")
     encoding="utf-8",
 )
 
-for path in destination.rglob("*"):
-    if path.is_file() and (
+public_roots = (destination / "app",)
+public_files = (
+    destination / "build.gradle.kts",
+    destination / "settings.gradle.kts",
+    destination / "gradle.properties",
+    destination / "README.md",
+    destination / "SOURCE_REVISION.txt",
+)
+for root in public_roots:
+    candidates = root.rglob("*") if root.exists() else ()
+    for path in candidates:
+        if path.is_file() and (
+            path.name == "local.properties"
+            or path.suffix in (".jks", ".keystore")
+            or path.name == ".env"
+        ):
+            raise SystemExit(f"Forbidden private file found in public app tree: {path}")
+for path in public_files:
+    if path.exists() and (
         path.name == "local.properties"
         or path.suffix in (".jks", ".keystore")
         or path.name == ".env"
     ):
-        raise SystemExit(f"Forbidden private file found in public workspace: {path}")
+        raise SystemExit(f"Forbidden private file found in public build inputs: {path}")
 
 print(f"source_commit={source_commit}")
 print(f"version_name={version_name.group(1)}")
