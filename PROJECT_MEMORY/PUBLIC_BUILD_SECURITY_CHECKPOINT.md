@@ -31,3 +31,23 @@ Scope: public build infrastructure and source-export sanitizer only. No private 
 - User feedback: authorized necessary changes after public build audit.
 - Cost constraint: $0; no paid services or runners.
 - Physical POCO testing is not part of this infrastructure-only patch.
+
+
+## Follow-up patch: README/synchronizer contract
+
+Date: 2026-12-25
+
+### Finding
+- Public README was rewritten for visitors and intentionally no longer contains the old internal-style `- App version:` line.
+- The source synchronizer still required that exact line and failed before Gradle. Latest affected run: #13, run ID `51666569367`, commit `fe8fc8a705df601a5739437856ca1cc3290e10f9`; failing assertion: `Public README version line is missing`.
+
+### Planned changes
+- Make version display resilient: replace a legacy version line when present; otherwise insert a visitor-friendly current test-build version under the public build-status section.
+- Keep private repository and branch identifiers out of visitor-facing README and public source-revision metadata; retain source commit SHA and version metadata for traceability.
+- Preserve all source allowlists, sanitizer checks, token handling, app ID separation, and build behavior.
+
+### Validation / status
+- Inspected exact failed job log and current README/exporter/workflow.
+- Patch not yet applied at checkpoint creation.
+- Required validation: rerun public workflow through sync, credential guard, unit tests, APK metadata/signature, and artifact upload.
+- No private app source or browser behavior changes; no paid services.
