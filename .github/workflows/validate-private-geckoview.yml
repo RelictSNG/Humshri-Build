@@ -1,4 +1,4 @@
-name: Validate private Humshri GeckoView candidate (no publication)
+name: Build isolated Humshri GeckoView test APK (no release)
 
 on:
   push:
@@ -13,7 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  validate-private-candidate:
+  build-test-apk:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -41,7 +41,7 @@ jobs:
           test "$SOURCE_SHA" = "0cb38edd9d1dad6840f32902d1b464b832b1ddcc"
           python3 tools/sync_private_source.py private-source/geckoview-spike "$SOURCE_SHA"
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
-          echo "Candidate source sanitized; no repository write or artifact publication is configured."
+          echo "Candidate source sanitized; no source is committed or pushed."
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -60,10 +60,10 @@ jobs:
           gradle-version: "9.3.1"
           cache-disabled: true
 
-      - name: Run unit tests and compile APK
+      - name: Run unit tests and assemble standalone test APK
         run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
-      - name: Verify sanitized build identity and report checksum
+      - name: Verify and package test APK
         shell: bash
         run: |
           set -euo pipefail
@@ -81,10 +81,29 @@ jobs:
           test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
           grep -Fxq "source_commit=0cb38edd9d1dad6840f32902d1b464b832b1ddcc" SOURCE_REVISION.txt
           test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
-          echo "sourceCommit=0cb38edd9d1dad6840f32902d1b464b832b1ddcc"
+          mkdir -p dist
+          cp "$APK" dist/Humshri.apk
+          cp SOURCE_REVISION.txt dist/
+          (cd dist && sha256sum Humshri.apk > SHA256SUMS.txt)
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs dist/Humshri.apk
+          cp app/build/test-results/testDebugUnitTest/*.xml dist/
           echo "applicationId=$APP_ID"
           echo "versionName=$VERSION_NAME"
           echo "versionCode=$VERSION_CODE"
-          echo "apkSize=$(stat -c%s "$APK")"
-          sha256sum "$APK"
-          echo "Validation only: APK is not uploaded, committed, or published."
+          echo "sourceCommit=0cb38edd9d1dad6840f32902d1b464b832b1ddcc"
+          echo "apkSize=$(stat -c%s dist/Humshri.apk)"
+          sha256sum dist/Humshri.apk
+
+      - name: Upload temporary test APK artifact
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Humshri-0.002.0015-standalone-test
+          path: |
+            dist/Humshri.apk
+            dist/SHA256SUMS.txt
+            dist/SOURCE_REVISION.txt
+            dist/TEST-*.xml
+          if-no-files-found: error
+          retention-days: 1
