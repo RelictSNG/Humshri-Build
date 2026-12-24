@@ -83,6 +83,26 @@ text, count = re.subn(
 )
 assert count == 1, "Could not remove private signing configuration blocks"
 
+# Sign only the sanitized public test package with a stable, explicitly public
+# debug identity so consecutive test APKs can update in place. Never use for
+# the private application or a production release.
+public_test_signing = """    signingConfigs {
+        create("publicTest") {
+            storeFile = rootProject.file("test-signing/humshri-public-test.keystore")
+            storePassword = "humshri-public-test"
+            keyAlias = "humshri-public-test"
+            keyPassword = "humshri-public-test"
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("publicTest")
+        }
+    }
+"""
+assert text.count("    buildFeatures {") == 1, "Gradle buildFeatures insertion point is missing or ambiguous"
+text = text.replace("    buildFeatures {", public_test_signing + "    buildFeatures {", 1)
+
 for key in ("POSTHOG_PROJECT_TOKEN", "POSTHOG_HOST"):
     pattern = rf'^\s*buildConfigField\("String", "{key}", [^\n]+\)\n'
     text, count = re.subn(pattern, "", text, count=1, flags=re.MULTILINE)
