@@ -58,13 +58,7 @@ jobs:
               exit 1
             fi
             ASKPASS="$RUNNER_TEMP/humshri-git-askpass.sh"
-            printf '%s\\n' \\
-              '#!/bin/sh' \\
-              'case "$1" in' \\
-              '  *Username*) printf "%s\\n" "x-access-token" ;;' \\
-              '  *Password*) printf "%s\\n" "$GH_PUSH_TOKEN" ;;' \\
-              '  *) exit 1 ;;' \\
-              'esac' > "$ASKPASS"
+            printf '%s\\n' '#!/bin/sh' 'case "$1" in' '  *Username*) printf "%s\\n" "x-access-token" ;;' '  *Password*) printf "%s\\n" "$GH_PUSH_TOKEN" ;;' '  *) exit 1 ;;' 'esac' > "$ASKPASS"
             chmod 700 "$ASKPASS"
             cleanup_push_auth() {
               rm -f "$ASKPASS"
