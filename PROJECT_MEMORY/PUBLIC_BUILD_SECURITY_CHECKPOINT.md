@@ -110,3 +110,28 @@ Date: 2026-12-25
 - The single-line askpass generator reached the push step, but Git could not execute the temporary helper. The generated script did not contain real line breaks because the outer workflow printf format was over-escaped.
 - Planned correction: use one literal backslash-n in the outer printf format and in the embedded helper printf strings, then rerun the public build. A local shell test with a dummy token verified the intended script logic; the workflow escaping must match that exact form.
 - The token remained masked and was not persisted; the push failed before any Gradle build.
+
+
+## Isolated validation checkpoint — Humshri 0.002.0019
+
+Date: 2026-12-25
+Validation branch: `validation/geckoview-0.002.0019`
+Private source SHA to check out read-only: `81c0f1ec5f27cf60d731f43dca66fbc1fa53a91a`
+Expected versionName: `0.002.0019`; versionCode: `22`
+
+### Included changes
+- Recreate the visible GeckoView/TextureView surface after Activity background/resume using existing Compose `viewGeneration`.
+- Reassert active/focused state after the new GeckoView attaches.
+- PiP eligibility allows current fullscreen, a 3-second fullscreen-exit transition, or an app-initiated pending request; rejects unrelated embedded/non-fullscreen video.
+- Remove fragile media delegate state checks from Gecko's PiP entry callback; rely on Gecko's PiP request result to indicate whether a playing video can be cloned.
+- Add four unit tests for PiP transition policy.
+- Align source keep-active handling with Mozilla's GeckoView example.
+
+### Isolation and validation
+- Only sanitized public test package `com.humshri.geckospike.publicbuild` is built.
+- Private source checkout is read-only and pinned to the exact SHA above.
+- Sanitization happens only in ephemeral runner workspace; no private source/APK/keystore is committed.
+- Stable public-only test signing identity; artifact retention 1 day.
+- Run `testDebugUnitTest assembleDebug`; verify app ID, version, source SHA, signature and SHA-256.
+- No main branch, release, or production signing key changes.
+- No CI result exists yet. Physical POCO X4 GT verification remains pending.
