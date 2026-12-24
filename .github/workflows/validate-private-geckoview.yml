@@ -48,7 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-signing
-          base64 --decode test-signing/humshri-public-test.keystore.base64 > test-signing/humshri-public-test.keystore
+          grep -v '^#' test-signing/humshri-public-test.keystore.base64 | tr -d '\\r\\n' | base64 --decode > test-signing/humshri-public-test.keystore
           chmod 600 test-signing/humshri-public-test.keystore
           keytool -list -keystore test-signing/humshri-public-test.keystore -storepass humshri-public-test -alias humshri-public-test >/dev/null
           echo "Stable public test signing identity restored."
