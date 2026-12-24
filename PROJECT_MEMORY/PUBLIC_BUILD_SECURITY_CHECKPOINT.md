@@ -24,7 +24,10 @@ Scope: public build infrastructure and source-export sanitizer only. No private 
 
 ## Status
 - Checkpoint created before patch.
-- Pending: workflow hardening, exporter hardening, CI run and verification.
+- Implemented: scoped push authentication, non-persisted checkout credentials, pre-Gradle credential guard, symlink/special-file rejection, high-confidence secret scan, README update.
+- Commits: checkpoint `f961f9374f86ccbefa6c18a1b74b5956792391c4`; workflow `e8a798de36c61b8a117f5cd44821256914045726`; exporter `b248e5972698f6dcd55290a0c192d53c868db22e`; push trigger `a2e5980bfd2ad0504deb39d9b39744100c769571`; README `ad7ffbb08c068a420fe9a9b7d131a55c12f7b2bd`; scanner regex fixes `14a42b874d5ad8dc8808bbb4e74195a148cd394a` and `c34264e91746e461913183251e131e97d9d1a07b`.
+- CI run #8 (`51665521801`) confirmed private checkout, source synchronization, and the no-persisted-credentials guard; Android/Gradle setup was still running at checkpoint update. Run #11 (`51665592363`) contains the final corrected scanner and is pending behind the serialized workflow.
+- Pending: final CI result, unit tests, APK metadata/signature verification, and artifact upload.
 - User feedback: authorized necessary changes after public build audit.
 - Cost constraint: $0; no paid services or runners.
 - Physical POCO testing is not part of this infrastructure-only patch.
