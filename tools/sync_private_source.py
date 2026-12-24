@@ -83,24 +83,28 @@ text, count = re.subn(
 )
 assert count == 1, "Could not remove private signing configuration blocks"
 
-quote = chr(92) + '"'
 for key in ("POSTHOG_PROJECT_TOKEN", "POSTHOG_HOST"):
-    pattern = rf'buildConfigField\("String", "{key}", [^\n]+\)'
-    replacement = f'buildConfigField("String", "{key}", "{quote}{quote}")'
-    text, count = re.subn(pattern, lambda _: replacement, text, count=1)
-    assert count == 1, f"Could not blank analytics field {key}"
+    pattern = rf'^\s*buildConfigField\("String", "{key}", [^\n]+\)\n'
+    text, count = re.subn(pattern, "", text, count=1, flags=re.MULTILINE)
+    assert count == 1, f"Could not remove analytics BuildConfig field {key}"
+
+text, count = re.subn(
+    r'^\s*implementation\("com\.posthog:posthog-android:[^"]+"\)\n',
+    "",
+    text,
+    count=1,
+    flags=re.MULTILINE,
+)
+assert count == 1, "Could not remove PostHog Android SDK dependency"
 
 forbidden = (
-    "posthogLocalProperties",
-    "posthogProjectToken",
-    "posthogHost",
+    "posthog",
     "geckoViewTestKeystore",
     "signingConfigs",
 )
-assert not any(item in text for item in forbidden), "Private analytics or signing reference remains"
+assert not any(item.lower() in text.lower() for item in forbidden), "Analytics or private signing reference remains"
 assert 'applicationId = "com.humshri.geckospike.publicbuild"' in text
-for key in ("POSTHOG_PROJECT_TOKEN", "POSTHOG_HOST"):
-    assert f'buildConfigField("String", "{key}", "{quote}{quote}")' in text
+
 
 version_name = re.search(r'^\s*versionName = "([^"]+)"', text, re.MULTILINE)
 version_code = re.search(r'^\s*versionCode = (\d+)', text, re.MULTILINE)
@@ -131,6 +135,69 @@ public_app_source = destination / "app/src"
 if public_app_source.exists():
     shutil.rmtree(public_app_source)
 shutil.copytree(app_source, public_app_source)
+
+# Strip analytics from the public app source without changing the private source.
+controller_path = public_app_source / "main/java/com/humshri/geckospike/BrowserController.kt"
+if controller_path.is_symlink() or not controller_path.is_file():
+    raise SystemExit("Public BrowserController source is missing or unsafe")
+controller = controller_path.read_text(encoding="utf-8")
+controller, count = re.subn(r'^import com\.posthog\.PostHog\n', "", controller, count=1, flags=re.MULTILINE)
+assert count == 1, "Could not remove PostHog import from BrowserController"
+
+controller, count = re.subn(
+    r'^        if \(!privateMode && restoredId == null\) \{\n.*?^        \}\n',
+    "",
+    controller,
+    count=1,
+    flags=re.MULTILINE | re.DOTALL,
+)
+assert count == 1, "Could not remove tab-created/navigation analytics block"
+controller, count = re.subn(
+    r'^                if \(!tab\.isIncognito\) PostHog\.capture\("humshri_gecko_content_process_crashed"\)\n',
+    "",
+    controller,
+    count=1,
+    flags=re.MULTILINE,
+)
+assert count == 1, "Could not remove crash analytics event"
+controller, count = re.subn(
+    r'^        if \(!tab\.isIncognito\) \{\n            PostHog\.capture\("humshri_bookmark_toggled", properties = mapOf\("bookmarked" to bookmarked\)\)\n        \}\n',
+    "",
+    controller,
+    count=1,
+    flags=re.MULTILINE,
+)
+assert count == 1, "Could not remove bookmark analytics event"
+controller, count = re.subn(
+    r'^        if \(!tab\.isIncognito\) PostHog\.capture\("humshri_navigation_started"\)\n',
+    "",
+    controller,
+    count=1,
+    flags=re.MULTILINE,
+)
+assert count == 1, "Could not remove navigation analytics event"
+controller, count = re.subn(
+    r'^        if \(!tab\.isIncognito\) PostHog\.capture\("humshri_tab_closed"\)\n',
+    "",
+    controller,
+    count=1,
+    flags=re.MULTILINE,
+)
+assert count == 1, "Could not remove tab-closed analytics event"
+assert "PostHog" not in controller, "PostHog reference remains in public BrowserController"
+controller_path.write_text(controller, encoding="utf-8")
+
+application_class = public_app_source / "main/java/com/humshri/geckospike/HumshriApplication.kt"
+if application_class.is_symlink() or not application_class.is_file():
+    raise SystemExit("Public analytics Application class is missing or unsafe")
+application_class.unlink()
+
+manifest_path = public_app_source / "main/AndroidManifest.xml"
+manifest = manifest_path.read_text(encoding="utf-8")
+manifest, count = re.subn(r'^\s*android:name="\.HumshriApplication"\n', "", manifest, count=1, flags=re.MULTILINE)
+assert count == 1, "Could not remove analytics Application class from public manifest"
+manifest_path.write_text(manifest, encoding="utf-8")
+
 
 (destination / "app/build.gradle.kts").write_text(text, encoding="utf-8")
 for filename in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
