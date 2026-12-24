@@ -141,19 +141,88 @@ for filename in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties")
 
 readme_path = destination / "README.md"
 readme = readme_path.read_text(encoding="utf-8")
+version_line = (
+    f"**Current test build:** {chr(96)}{version_name.group(1)}{chr(96)} "
+    f"(version code {version_code.group(1)})."
+)
+# Support both the previous metadata-style README and the visitor-facing README.
 readme, count = re.subn(
-    r'^- App version:.*$',
-    f'- App version: {chr(96)}{version_name.group(1)}{chr(96)} (versionCode {version_code.group(1)}; synced from the private source branch)',
+    r'^- App version:.*
+public_roots = (destination / "app",)
+public_files = (
+    destination / "build.gradle.kts",
+    destination / "settings.gradle.kts",
+    destination / "gradle.properties",
+    destination / "README.md",
+    destination / "SOURCE_REVISION.txt",
+)
+for root in public_roots:
+    candidates = root.rglob("*") if root.exists() else ()
+    for path in candidates:
+        if path.is_symlink() or (path.exists() and not (path.is_file() or path.is_dir())):
+            raise SystemExit(f"Symlink or special file found in public app tree: {path}")
+        if path.is_file() and (
+            path.name == "local.properties"
+            or path.suffix in (".jks", ".keystore")
+            or path.name == ".env"
+        ):
+            raise SystemExit(f"Forbidden private file found in public app tree: {path}")
+for path in public_files:
+    if path.exists() and (
+        path.name == "local.properties"
+        or path.suffix in (".jks", ".keystore")
+        or path.name == ".env"
+    ):
+        raise SystemExit(f"Forbidden private file found in public build inputs: {path}")
+
+# High-confidence credential patterns only: avoid broad generic "token=" rules
+# that would create false positives in ordinary application/test code.
+secret_patterns = (
+    ("private-key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+    ("GitHub credential", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("Slack credential", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
+)
+text_extensions = {
+    ".kt", ".kts", ".java", ".xml", ".json", ".properties", ".gradle",
+    ".txt", ".md", ".pro", ".toml", ".yaml", ".yml", ".sh", ".py",
+    ".html", ".js", ".css", ".cfg", ".ini", ".sql", ".svg",
+}
+scan_paths = []
+for root in public_roots:
+    scan_paths.extend(path for path in root.rglob("*") if path.is_file())
+scan_paths.extend(path for path in public_files if path.is_file())
+for path in scan_paths:
+    if path.suffix.lower() not in text_extensions:
+        continue
+    try:
+        content = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise SystemExit(f"Unexpected non-UTF-8 text file in public export: {path}") from exc
+    for label, pattern in secret_patterns:
+        if pattern.search(content):
+            raise SystemExit(f"Potential {label} detected in public export: {path}")
+
+print(f"source_commit={source_commit}")
+print(f"version_name={version_name.group(1)}")
+print(f"version_code={version_code.group(1)}")
+print("public_application_id=com.humshri.geckospike.publicbuild")
+print("analytics=disabled")
+print("private_signing_material=excluded")
+,
+    f'- Current test build: {chr(96)}{version_name.group(1)}{chr(96)} (version code {version_code.group(1)}).',
     readme,
     count=1,
     flags=re.MULTILINE,
 )
-assert count == 1, "Public README version line is missing"
+if count == 0:
+    heading = "## Build status and source"
+    if readme.count(heading) != 1:
+        raise SystemExit("Public README build-status heading is missing or ambiguous")
+    readme = readme.replace(heading, heading + "\n\n" + version_line, 1)
 readme_path.write_text(readme, encoding="utf-8")
 
 (destination / "SOURCE_REVISION.txt").write_text(
-    "source_repository=RelictSNG/Humshri-GPT\n"
-    "source_branch=geckoview-spike\n"
     f"source_commit={source_commit}\n"
     f"version_name={version_name.group(1)}\n"
     f"version_code={version_code.group(1)}\n",
