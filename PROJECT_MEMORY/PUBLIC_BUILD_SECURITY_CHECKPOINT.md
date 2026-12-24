@@ -61,3 +61,10 @@ Date: 2026-12-25
 - The preceding checkpoint commit `f224c203338e544c30c0b4cc550ff9579001b4a7` records this plan before implementation.
 - Validation in progress: run `51666800419` is processing the checkpoint commit; run `51666822990` is queued for the exporter fix. The exporter-fix run must complete the full sync, credential guard, unit tests, APK metadata/signature checks, and artifact upload before this patch is considered verified.
 - The prior README-triggered run `51666569367` failed at the obsolete README-line assertion; no Gradle build was started.
+
+
+### Follow-up correction checkpoint (2026-12-25)
+- The first exporter compatibility patch in `ee20b11b4e0432a80640761cafee92d5d5bfbca9` introduced a Python syntax error because a newline escape in the replacement block was written as a literal line break inside a quoted string.
+- Runs `51666822990` and `51666864232` failed at Python parsing before source export or Gradle; no APK was produced.
+- Planned correction: replace the complete README update block with a syntax-safe implementation; run Python compilation and a local fixture test before committing; then verify the public workflow end-to-end.
+- No app source or browser behavior changes.
