@@ -97,3 +97,10 @@ Date: 2026-12-25
 - The same run failed at the public snapshot push with `fatal: could not read Username for 'https://github.com'`. No Gradle step ran and no APK was produced.
 - Planned correction: replace the URL-scoped one-command extraheader with a temporary runner-local GIT_ASKPASS helper. The helper supplies username/password only to the single push process; delete the helper and unset token variables immediately afterward. Keep checkout `persist-credentials: false` and the pre-Gradle no-persisted-credentials guard.
 - No token value is to be logged or written to repository configuration/files. Validate the push, guard, full Gradle build, APK metadata/signature, and artifact upload.
+
+
+### Askpass script generation correction checkpoint (2026-12-25)
+- The first GIT_ASKPASS attempt failed because the YAML block's heredoc terminator was indented, so the shell consumed the rest of the workflow script as heredoc content.
+- The second attempt failed because line continuations were over-escaped; the shell treated the script lines as commands.
+- Planned correction: generate the runner-local askpass script with one single-line `printf '%s\\n' ...` command, avoiding heredoc and line-continuation parsing entirely. The script remains under `RUNNER_TEMP`, outside the repository, and is deleted immediately after the push.
+- No token was printed or persisted; no Gradle build ran in these attempts.
