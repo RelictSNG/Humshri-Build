@@ -1,52 +1,88 @@
 name: Humshri public test build
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "*.gradle.kts"
-      - "gradle.properties"
-      - "SOURCE_REVISION.txt"
-      - ".github/workflows/public-build.yml"
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
-  group: humshri-public-build-${{ github.ref }}
-  cancel-in-progress: true
+  group: humshri-public-test-build
+  cancel-in-progress: false
 
 jobs:
-  test-and-build:
+  sync-test-and-build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 50
     steps:
-      - name: Checkout
+      - name: Checkout public build repository
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+          persist-credentials: true
+
+      - name: Checkout private GeckoView source read-only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: geckoview-spike
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          persist-credentials: false
+
+      - name: Synchronize allowlisted source and commit public snapshot
+        id: sync
+        shell: bash
+        run: |
+          set -euo pipefail
+          SOURCE_SHA="$(git -C private-source rev-parse HEAD)"
+          python3 tools/sync_private_source.py private-source/geckoview-spike "$SOURCE_SHA"
+          echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
+
+          if [ -z "$(git status --porcelain -- app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle.properties README.md SOURCE_REVISION.txt)" ]; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+            git add app/src app/build.gradle.kts build.gradle.kts settings.gradle.kts gradle.properties README.md SOURCE_REVISION.txt
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "sync: curated GeckoView source from $SOURCE_SHA"
+            git push origin HEAD:main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+          if [[ "$GITHUB_EVENT_NAME" == "schedule" && "$(grep -c '^changed=true$' "$GITHUB_OUTPUT" || true)" == "0" ]]; then
+            echo "build_needed=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build_needed=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up JDK 17
+        if: steps.sync.outputs.build_needed == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
+        if: steps.sync.outputs.build_needed == 'true'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Set up Gradle without caching
+        if: steps.sync.outputs.build_needed == 'true'
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: "9.3.1"
           cache-disabled: true
 
       - name: Run unit tests and assemble debug APK
+        if: steps.sync.outputs.build_needed == 'true'
         run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
       - name: Verify and package test APK
+        if: steps.sync.outputs.build_needed == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -82,9 +118,10 @@ jobs:
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
 
       - name: Upload APK, checksum, source revision, and unit-test results
+        if: steps.sync.outputs.build_needed == 'true'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Humshri-${{ github.run_number }}-${{ github.sha }}
+          name: Humshri-${{ github.run_number }}-${{ steps.sync.outputs.source_sha }}
           path: |
             dist/Humshri.apk
             dist/SHA256SUMS.txt
