@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: c3f0d7fa52ee2c935952ecd4c845d7b1fa15764b
+          ref: a8d2f94a88f8d5e9ffe318176c480a1ee11b085d
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           SOURCE_SHA="$(git -C private-source rev-parse HEAD)"
-          test "$SOURCE_SHA" = "c3f0d7fa52ee2c935952ecd4c845d7b1fa15764b"
+          test "$SOURCE_SHA" = "a8d2f94a88f8d5e9ffe318176c480a1ee11b085d"
           python3 tools/sync_private_source.py private-source/geckoview-spike "$SOURCE_SHA"
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           echo "Candidate source sanitized; no source is committed or pushed."
@@ -89,7 +89,7 @@ jobs:
           test "$APP_ID" = "com.humshri.geckospike.publicbuild"
           test "$VERSION_NAME" = "$EXPECTED_VERSION_NAME"
           test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
-          grep -Fxq "source_commit=c3f0d7fa52ee2c935952ecd4c845d7b1fa15764b" SOURCE_REVISION.txt
+          grep -Fxq "source_commit=a8d2f94a88f8d5e9ffe318176c480a1ee11b085d" SOURCE_REVISION.txt
           test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
           mkdir -p dist
           cp "$APK" dist/Humshri.apk
@@ -102,7 +102,7 @@ jobs:
           echo "applicationId=$APP_ID"
           echo "versionName=$VERSION_NAME"
           echo "versionCode=$VERSION_CODE"
-          echo "sourceCommit=c3f0d7fa52ee2c935952ecd4c845d7b1fa15764b"
+          echo "sourceCommit=a8d2f94a88f8d5e9ffe318176c480a1ee11b085d"
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
           sha256sum dist/Humshri.apk
 
