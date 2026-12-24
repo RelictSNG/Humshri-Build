@@ -53,9 +53,28 @@ jobs:
             git commit -m "sync: curated GeckoView source from $SOURCE_SHA"
             # The write token is supplied only to this one Git process. It is
             # never written to .git/config or retained for the Gradle build.
-            AUTH_HEADER="Basic $(printf 'x-access-token:%s' "$GH_PUSH_TOKEN" | base64 -w0)"
-            git -c http.https://github.com/.extraheader="$AUTH_HEADER" push origin HEAD:main
-            unset AUTH_HEADER GH_PUSH_TOKEN
+            if [ "${#GH_PUSH_TOKEN}" -lt 20 ]; then
+              echo "::error::The temporary push token is missing or invalid"
+              exit 1
+            fi
+            ASKPASS="$RUNNER_TEMP/humshri-git-askpass.sh"
+            cat > "$ASKPASS" <<'ASKPASS_SCRIPT'
+            #!/bin/sh
+            case "$1" in
+              *Username*) printf '%s\\n' "x-access-token" ;;
+              *Password*) printf '%s\\n' "$GH_PUSH_TOKEN" ;;
+              *) exit 1 ;;
+            esac
+            ASKPASS_SCRIPT
+            chmod 700 "$ASKPASS"
+            cleanup_push_auth() {
+              rm -f "$ASKPASS"
+              unset GH_PUSH_TOKEN GIT_ASKPASS
+            }
+            trap cleanup_push_auth EXIT
+            GIT_ASKPASS="$ASKPASS" GIT_TERMINAL_PROMPT=0 git push origin HEAD:main
+            cleanup_push_auth
+            trap - EXIT
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
