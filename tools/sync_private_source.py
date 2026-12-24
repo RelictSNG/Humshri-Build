@@ -197,6 +197,14 @@ manifest = manifest_path.read_text(encoding="utf-8")
 manifest, count = re.subn(r'^\s*android:name="\.HumshriApplication"\n', "", manifest, count=1, flags=re.MULTILINE)
 assert count == 1, "Could not remove analytics Application class from public manifest"
 manifest_path.write_text(manifest, encoding="utf-8")
+if 'android:name=".HumshriApplication"' in manifest:
+    raise SystemExit("PostHog Application class remains in public manifest")
+for exported_file in public_app_source.rglob("*"):
+    if exported_file.is_file() and exported_file.suffix.lower() in {
+        ".kt", ".kts", ".java", ".xml", ".gradle", ".properties"
+    }:
+        if "posthog" in exported_file.read_text(encoding="utf-8").lower():
+            raise SystemExit(f"PostHog reference remains in public source: {exported_file.relative_to(public_app_source)}")
 
 
 (destination / "app/build.gradle.kts").write_text(text, encoding="utf-8")
