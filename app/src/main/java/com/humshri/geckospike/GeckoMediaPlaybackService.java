@@ -1,0 +1,281 @@
+package com.humshri.geckospike;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.drawable.Drawable;
+import android.media.MediaMetadata;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.os.Build;
+import android.os.IBinder;
+
+public final class GeckoMediaPlaybackService extends Service {
+    private static final String CHANNEL_ID = "humshri_media_playback";
+    private static final int NOTIFICATION_ID = 4102;
+
+    private static final String ACTION_UPDATE = "com.humshri.geckospike.MEDIA_UPDATE";
+    private static final String ACTION_STOP = "com.humshri.geckospike.MEDIA_STOP";
+    private static final String ACTION_PLAY = "com.humshri.geckospike.MEDIA_PLAY";
+    private static final String ACTION_PAUSE = "com.humshri.geckospike.MEDIA_PAUSE";
+    private static final String ACTION_ARTWORK = "com.humshri.geckospike.MEDIA_ARTWORK";
+
+    private static volatile Bitmap currentArtwork;
+    private static volatile boolean serviceRunning;
+
+    private static volatile CommandListener commandListener;
+
+    public interface CommandListener {
+        void onPlayFromSystem();
+        void onPauseFromSystem();
+        default void onSeekToFromSystem(long positionMs) {
+            // Legacy activities may not expose seek-to; keep them source-compatible.
+        }
+    }
+
+    public static void setCommandListener(CommandListener listener) {
+        commandListener = listener;
+    }
+
+    public static void update(Context context, boolean playing, String title, String artist) {
+        update(context, playing, title, artist,
+                PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0L, 1f);
+    }
+
+    public static void update(Context context, boolean playing, String title, String artist,
+                              long positionMs, long durationMs, float playbackRate) {
+        Intent intent = new Intent(context, GeckoMediaPlaybackService.class)
+                .setAction(ACTION_UPDATE)
+                .putExtra("playing", playing)
+                .putExtra("title", title)
+                .putExtra("artist", artist)
+                .putExtra("positionMs", positionMs)
+                .putExtra("durationMs", durationMs)
+                .putExtra("playbackRate", playbackRate);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.startForegroundService(intent);
+        } else {
+            context.startService(intent);
+        }
+    }
+
+    public static void updateArtwork(Context context, Bitmap artwork) {
+        currentArtwork = artwork;
+        if (serviceRunning) {
+            context.startService(new Intent(context, GeckoMediaPlaybackService.class)
+                    .setAction(ACTION_ARTWORK));
+        }
+    }
+
+    public static void stop(Context context) {
+        context.stopService(new Intent(context, GeckoMediaPlaybackService.class));
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        serviceRunning = true;
+        createNotificationChannel();
+        fallbackArtwork = createFallbackArtwork();
+        mediaSession = new MediaSession(this, "Humshri GeckoView");
+        mediaSession.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
+                | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override
+            public void onPlay() {
+                CommandListener listener = commandListener;
+                if (listener != null) listener.onPlayFromSystem();
+            }
+
+            @Override
+            public void onPause() {
+                CommandListener listener = commandListener;
+                if (listener != null) listener.onPauseFromSystem();
+            }
+
+            @Override
+            public void onStop() {
+                CommandListener listener = commandListener;
+                if (listener != null) listener.onPauseFromSystem();
+            }
+
+            @Override
+            public void onSeekTo(long positionMs) {
+                CommandListener listener = commandListener;
+                if (listener != null) listener.onSeekToFromSystem(positionMs);
+            }
+        });
+        mediaSession.setActive(true);
+    }
+
+    private MediaSession mediaSession;
+    private Bitmap fallbackArtwork;
+    private boolean foregroundStarted;
+    private boolean isPlaying;
+    private String mediaTitle = "Video playback";
+    private String mediaArtist = "Humshri";
+    private long mediaPositionMs = PlaybackState.PLAYBACK_POSITION_UNKNOWN;
+    private long mediaDurationMs = 0L;
+    private float mediaPlaybackRate = 1f;
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        if (intent == null || ACTION_STOP.equals(intent.getAction())) {
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (ACTION_PLAY.equals(intent.getAction())) {
+            CommandListener listener = commandListener;
+            if (listener != null) listener.onPlayFromSystem();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_PAUSE.equals(intent.getAction())) {
+            CommandListener listener = commandListener;
+            if (listener != null) listener.onPauseFromSystem();
+            return START_NOT_STICKY;
+        }
+        if (ACTION_ARTWORK.equals(intent.getAction())) {
+            updateSession(isPlaying, mediaTitle, mediaArtist);
+            Notification notification = buildNotification(isPlaying, mediaTitle, mediaArtist);
+            if (foregroundStarted) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(NOTIFICATION_ID, notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                } else {
+                    startForeground(NOTIFICATION_ID, notification);
+                }
+            } else {
+                NotificationManager manager = getSystemService(NotificationManager.class);
+                if (manager != null) manager.notify(NOTIFICATION_ID, notification);
+            }
+            return START_NOT_STICKY;
+        }
+
+        boolean playing = intent.getBooleanExtra("playing", false);
+        String title = intent.getStringExtra("title");
+        String artist = intent.getStringExtra("artist");
+        isPlaying = playing;
+        mediaTitle = title == null || title.isEmpty() ? "Video playback" : title;
+        mediaArtist = artist == null || artist.isEmpty() ? "Humshri" : artist;
+        mediaPositionMs = intent.getLongExtra("positionMs", PlaybackState.PLAYBACK_POSITION_UNKNOWN);
+        mediaDurationMs = intent.getLongExtra("durationMs", 0L);
+        mediaPlaybackRate = intent.getFloatExtra("playbackRate", 1f);
+        updateSession(playing, title, artist);
+        Notification notification = buildNotification(playing, title, artist);
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
+        foregroundStarted = true;
+        return START_NOT_STICKY;
+    }
+
+    private void updateSession(boolean playing, String title, String artist) {
+        MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
+                .putString(MediaMetadata.METADATA_KEY_TITLE,
+                        title == null || title.isEmpty() ? "Video playback" : title)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST,
+                        artist == null || artist.isEmpty() ? "Humshri" : artist);
+        Bitmap artwork = currentArtwork;
+        if (artwork != null) {
+            metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, artwork);
+            metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork);
+        }
+        if (mediaDurationMs > 0L) {
+            metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs);
+        }
+        mediaSession.setMetadata(metadataBuilder.build());
+
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
+                | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP;
+        if (mediaDurationMs > 0L) actions |= PlaybackState.ACTION_SEEK_TO;
+        PlaybackState state = new PlaybackState.Builder()
+                .setActions(actions)
+                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        mediaPositionMs, playing ? mediaPlaybackRate : 0f)
+                .build();
+        mediaSession.setPlaybackState(state);
+        mediaSession.setActive(true);
+    }
+
+    private Notification buildNotification(boolean playing, String title, String artist) {
+        Intent openIntent = new Intent(this, HumshriBrowserActivity.class)
+                .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentPendingIntent = PendingIntent.getActivity(this, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        String action = playing ? ACTION_PAUSE : ACTION_PLAY;
+        int icon = playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play;
+        String actionTitle = playing ? "Pause" : "Play";
+        PendingIntent actionPendingIntent = PendingIntent.getService(this,
+                playing ? 1 : 2,
+                new Intent(this, GeckoMediaPlaybackService.class).setAction(action),
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification)
+                .setLargeIcon(currentArtwork != null ? currentArtwork : fallbackArtwork)
+                .setContentTitle(title == null || title.isEmpty() ? "Video playback" : title)
+                .setContentText(artist == null || artist.isEmpty() ? "Humshri" : artist)
+                .setContentIntent(contentPendingIntent)
+                .setCategory(Notification.CATEGORY_TRANSPORT)
+                .setVisibility(Notification.VISIBILITY_PUBLIC)
+                .setOnlyAlertOnce(true)
+                .setOngoing(playing)
+                .addAction(new Notification.Action.Builder(icon, actionTitle,
+                        actionPendingIntent).build())
+                .setStyle(new Notification.MediaStyle()
+                        .setMediaSession(mediaSession.getSessionToken())
+                        .setShowActionsInCompactView(0));
+        return builder.build();
+    }
+
+    private Bitmap createFallbackArtwork() {
+        Drawable icon = getDrawable(R.mipmap.ic_launcher);
+        if (icon == null) return null;
+        int size = 128;
+        Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(bitmap);
+        icon.setBounds(0, 0, size, size);
+        icon.draw(canvas);
+        return bitmap;
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return;
+        NotificationChannel channel = new NotificationChannel(CHANNEL_ID,
+                "Media playback", NotificationManager.IMPORTANCE_LOW);
+        channel.setDescription("Playback controls for active browser media");
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        if (manager != null) manager.createNotificationChannel(channel);
+    }
+
+    @Override
+    public IBinder onBind(Intent intent) {
+        return null;
+    }
+
+    @Override
+    public void onDestroy() {
+        serviceRunning = false;
+        foregroundStarted = false;
+        currentArtwork = null;
+        if (mediaSession != null) {
+            mediaSession.setActive(false);
+            mediaSession.release();
+            mediaSession = null;
+        }
+        super.onDestroy();
+    }
+}

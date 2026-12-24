@@ -1,0 +1,12 @@
+# Android / Gradle
+.gradle/
+**/build/
+local.properties
+*.iml
+
+# Local signing material and build outputs
+*.jks
+*.keystore
+*.apk
+*.aab
+*.ap_
