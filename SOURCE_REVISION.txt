@@ -1,5 +1,3 @@
-source_repository=RelictSNG/Humshri-GPT
-source_branch=geckoview-spike
 source_commit=9177a11fafa32c3d22f46eb10f294d9780d9328a
 version_name=0.002.0014
 version_code=17

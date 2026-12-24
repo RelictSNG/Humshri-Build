@@ -11,7 +11,6 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.posthog.PostHog
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -118,12 +117,6 @@ class BrowserController(
             tab.isLoading = true
         }
         persist()
-        if (!privateMode && restoredId == null) {
-            PostHog.capture("humshri_tab_created")
-            if (initialUrl != BrowserSettingsStore.HOME_URL) {
-                PostHog.capture("humshri_navigation_started")
-            }
-        }
     }
 
     private fun configureSession(tab: BrowserTab) {
@@ -162,7 +155,6 @@ class BrowserController(
             override fun onCrash(session: GeckoSession) {
                 if (session !== tab.session) return
                 Log.e("HumshriGecko", "Gecko content process crashed for tab ${tab.id}; recreating session")
-                if (!tab.isIncognito) PostHog.capture("humshri_gecko_content_process_crashed")
                 recoverCrashedSession(tab, session)
             }
         })
@@ -528,9 +520,6 @@ class BrowserController(
     fun toggleCurrentBookmark(): Boolean {
         val tab = activeTab
         val bookmarked = library.toggleBookmark(tab.url, tab.title, tab.isIncognito)
-        if (!tab.isIncognito) {
-            PostHog.capture("humshri_bookmark_toggled", properties = mapOf("bookmarked" to bookmarked))
-        }
         return bookmarked
     }
 
@@ -557,7 +546,6 @@ class BrowserController(
 
     private fun navigateTab(tab: BrowserTab, uri: String) {
         if (uri.isBlank()) return
-        if (!tab.isIncognito) PostHog.capture("humshri_navigation_started")
         tab.isHome = false
         tab.url = uri
         tab.title = uri
@@ -615,7 +603,6 @@ class BrowserController(
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return
         val tab = tabs[index]
-        if (!tab.isIncognito) PostHog.capture("humshri_tab_closed")
         if (pipSourceTabId == id) finishPictureInPicture(notifyGecko = true)
         if (activeMediaTabId == id) {
             activeMediaSession = null

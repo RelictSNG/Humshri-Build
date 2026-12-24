@@ -16,8 +16,6 @@ android {
         targetSdk = 35
         versionCode = 17
         versionName = "0.002.0014"
-        buildConfigField("String", "POSTHOG_PROJECT_TOKEN", "\"\"")
-        buildConfigField("String", "POSTHOG_HOST", "\"\"")
     }
     buildFeatures {
         compose = true
@@ -41,7 +39,6 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("org.mozilla.geckoview:geckoview-beta-arm64-v8a:163.0.20261218090400")
-    implementation("com.posthog:posthog-android:4.3.6")
     testImplementation("junit:junit:4.13.2")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
