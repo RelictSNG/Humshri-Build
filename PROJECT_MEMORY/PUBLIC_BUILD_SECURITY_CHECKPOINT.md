@@ -116,7 +116,7 @@ Date: 2026-12-25
 
 Date: 2026-12-25
 Validation branch: `validation/geckoview-0.002.0019`
-Private source SHA to check out read-only: `81c0f1ec5f27cf60d731f43dca66fbc1fa53a91a`
+Private source SHA to check out read-only: `4a30683acf9473c2e3daaf25350f3acbde0816ef`
 Expected versionName: `0.002.0019`; versionCode: `22`
 
 ### Included changes
@@ -135,3 +135,9 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 - Run `testDebugUnitTest assembleDebug`; verify app ID, version, source SHA, signature and SHA-256.
 - No main branch, release, or production signing key changes.
 - No CI result exists yet. Physical POCO X4 GT verification remains pending.
+
+
+### Final source pin update before validation
+- Final private source SHA (includes the resume-preview safeguard and updated private recovery checkpoint): `4a30683acf9473c2e3daaf25350f3acbde0816ef`.
+- On resume-triggered GeckoView recreation, the release callback skips capturing the transient black frame as a tab preview.
+- No build result yet.
