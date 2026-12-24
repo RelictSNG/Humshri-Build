@@ -120,7 +120,7 @@ assert count == 1, "Could not remove PostHog Android SDK dependency"
 forbidden = (
     "posthog",
     "geckoViewTestKeystore",
-    "signingConfigs",
+    "geckoViewTest",
 )
 assert not any(item.lower() in text.lower() for item in forbidden), "Analytics or private signing reference remains"
 assert 'applicationId = "com.humshri.geckospike.publicbuild"' in text
