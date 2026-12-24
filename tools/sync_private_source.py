@@ -5,12 +5,16 @@ from __future__ import annotations
 import pathlib
 import re
 import shutil
+import stat
 import sys
 
 if len(sys.argv) != 3:
     raise SystemExit("usage: sync_private_source.py PRIVATE_GECKOVIEW_ROOT SOURCE_COMMIT")
 
-source = pathlib.Path(sys.argv[1]).resolve()
+source_arg = pathlib.Path(sys.argv[1])
+if source_arg.is_symlink():
+    raise SystemExit("Private source root must not be a symlink")
+source = source_arg.resolve()
 destination = pathlib.Path.cwd().resolve()
 source_commit = sys.argv[2]
 
@@ -18,8 +22,8 @@ if not re.fullmatch(r"[0-9a-f]{40}", source_commit):
     raise SystemExit("Invalid private source commit SHA")
 
 source_gradle = source / "app/build.gradle.kts"
-if not source_gradle.is_file():
-    raise SystemExit("Private app/build.gradle.kts is missing")
+if source_gradle.is_symlink() or not source_gradle.is_file():
+    raise SystemExit("Private app/build.gradle.kts is missing or is not a regular file")
 
 text = source_gradle.read_text(encoding="utf-8")
 
@@ -105,8 +109,23 @@ assert version_name and version_code, "Could not determine source version"
 # Copy only the app source and Gradle inputs. Never mirror private docs, workflows,
 # repository history, local.properties, signing files, agent state, or secrets.
 app_source = source / "app/src"
-if not app_source.is_dir():
-    raise SystemExit("Private app/src directory is missing")
+if app_source.is_symlink() or not app_source.is_dir():
+    raise SystemExit("Private app/src directory is missing or is not a real directory")
+
+# Fail closed on links and special files anywhere in the exported source tree.
+for current, dirs, files in __import__("os").walk(app_source, topdown=True, followlinks=False):
+    current_path = pathlib.Path(current)
+    for name in list(dirs):
+        candidate = current_path / name
+        if candidate.is_symlink():
+            raise SystemExit(f"Symlink directory is forbidden in private app source: {candidate.relative_to(source)}")
+        if not stat.S_ISDIR(candidate.lstat().st_mode):
+            raise SystemExit(f"Non-directory entry is forbidden in private app source: {candidate.relative_to(source)}")
+    for name in files:
+        candidate = current_path / name
+        mode = candidate.lstat().st_mode
+        if not stat.S_ISREG(mode):
+            raise SystemExit(f"Non-regular file is forbidden in private app source: {candidate.relative_to(source)}")
 
 public_app_source = destination / "app/src"
 if public_app_source.exists():
@@ -116,8 +135,8 @@ shutil.copytree(app_source, public_app_source)
 (destination / "app/build.gradle.kts").write_text(text, encoding="utf-8")
 for filename in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties"):
     path = source / filename
-    if not path.is_file():
-        raise SystemExit(f"Private Gradle input is missing: {filename}")
+    if path.is_symlink() or not path.is_file() or not stat.S_ISREG(path.lstat().st_mode):
+        raise SystemExit(f"Private Gradle input is missing or not a regular file: {filename}")
     shutil.copy2(path, destination / filename)
 
 readme_path = destination / "README.md"
@@ -152,6 +171,8 @@ public_files = (
 for root in public_roots:
     candidates = root.rglob("*") if root.exists() else ()
     for path in candidates:
+        if path.is_symlink() or (path.exists() and not (path.is_file() or path.is_dir())):
+            raise SystemExit(f"Symlink or special file found in public app tree: {path}")
         if path.is_file() and (
             path.name == "local.properties"
             or path.suffix in (".jks", ".keystore")
@@ -165,6 +186,34 @@ for path in public_files:
         or path.name == ".env"
     ):
         raise SystemExit(f"Forbidden private file found in public build inputs: {path}")
+
+# High-confidence credential patterns only: avoid broad generic "token=" rules
+# that would create false positives in ordinary application/test code.
+secret_patterns = (
+    ("private-key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
+    ("GitHub credential", re.compile(r"\\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\\b")),
+    ("AWS access key", re.compile(r"\\bAKIA[0-9A-Z]{16}\\b")),
+    ("Slack credential", re.compile(r"\\bxox[baprs]-[A-Za-z0-9-]{20,}\\b")),
+)
+text_extensions = {
+    ".kt", ".kts", ".java", ".xml", ".json", ".properties", ".gradle",
+    ".txt", ".md", ".pro", ".toml", ".yaml", ".yml", ".sh", ".py",
+    ".html", ".js", ".css", ".cfg", ".ini", ".sql", ".svg",
+}
+scan_paths = []
+for root in public_roots:
+    scan_paths.extend(path for path in root.rglob("*") if path.is_file())
+scan_paths.extend(path for path in public_files if path.is_file())
+for path in scan_paths:
+    if path.suffix.lower() not in text_extensions:
+        continue
+    try:
+        content = path.read_text(encoding="utf-8")
+    except UnicodeDecodeError as exc:
+        raise SystemExit(f"Unexpected non-UTF-8 text file in public export: {path}") from exc
+    for label, pattern in secret_patterns:
+        if pattern.search(content):
+            raise SystemExit(f"Potential {label} detected in public export: {path}")
 
 print(f"source_commit={source_commit}")
 print(f"version_name={version_name.group(1)}")
