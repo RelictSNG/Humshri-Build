@@ -58,9 +58,41 @@ jobs:
           APP_ID="$("$APK_ANALYZER" manifest application-id "$APK")"
           VERSION_NAME="$("$APK_ANALYZER" manifest version-name "$APK")"
           VERSION_CODE="$("$APK_ANALYZER" manifest version-code "$APK")"
+          EXPECTED_VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)".*/\\1/p' app/build.gradle.kts | head -n1)"
+          EXPECTED_VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\\1/p' app/build.gradle.kts | head -n1)"
+          test -n "$EXPECTED_VERSION_NAME"
+          test -n "$EXPECTED_VERSION_CODE"
           test "$APP_ID" = "com.humshri.geckospike.publicbuild"
-          test "$VERSION_NAME" = "0.002.0014"
-          test "$VERSION_CODE" = "17"
+          test "$VERSION_NAME" = "$EXPECTED_VERSION_NAME"
+          test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
+          test -s SOURCE_REVISION.txt
+          grep -q '^source_commit=[0-9a-f]\\{40\\}
+          mkdir -p dist
+          cp "$APK" dist/Humshri.apk
+          (cd dist && sha256sum Humshri.apk > SHA256SUMS.txt)
+          APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          test -x "$APKSIGNER"
+          "$APKSIGNER" verify --verbose --print-certs dist/Humshri.apk
+          test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
+          echo "applicationId=$APP_ID"
+          echo "versionName=$VERSION_NAME"
+          echo "versionCode=$VERSION_CODE"
+          echo "sourceCommit=$(sed -n 's/^source_commit=//p' SOURCE_REVISION.txt)"
+          echo "apkSize=$(stat -c%s dist/Humshri.apk)"
+
+      - name: Upload APK, checksum, and unit-test results
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Humshri-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            dist/Humshri.apk
+            dist/SHA256SUMS.txt
+            SOURCE_REVISION.txt
+            app/build/test-results/testDebugUnitTest/*.xml
+            app/build/reports/tests/testDebugUnitTest/**
+          if-no-files-found: error
+          retention-days: 7
+ SOURCE_REVISION.txt
           mkdir -p dist
           cp "$APK" dist/Humshri.apk
           (cd dist && sha256sum Humshri.apk > SHA256SUMS.txt)
