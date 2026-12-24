@@ -147,3 +147,29 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 - This retry branch duplicates the same isolated validation configuration to avoid waiting behind an older queued runner on the primary validation branch.
 - Source pin remains exactly `4a30683acf9473c2e3daaf25350f3acbde0816ef`.
 - No application source or build settings differ from the primary 0.002.0019 candidate.
+
+
+## Humshri 0.002.0019 isolated validation — SUCCESS
+
+- Workflow run #31 / ID `51689704480`, attempt 1; success:
+  https://github.com/RelictSNG/Humshri-Build/actions/runs/51689704480
+- Validation branch that ran: `validation/geckoview-0.002.0019-retry`.
+- Exact private source SHA checked out read-only: `4a30683acf9473c2e3daaf25350f3acbde0816ef`.
+- Build command: `testDebugUnitTest assembleDebug`; BUILD SUCCESSFUL in 2m 31s.
+- Tests: 29 passed, 0 failures, 0 errors, 0 skipped:
+  - BrowserDownloadStoreTest: 9
+  - BrowserLibraryStoreTest: 7
+  - BrowserNavigationPolicyTest: 6
+  - BrowserSettingsStoreTest: 3
+  - PictureInPicturePolicyTest: 4
+- App ID: `com.humshri.geckospike.publicbuild`.
+- VersionName: `0.002.0019`; versionCode: `22`.
+- APK: `Humshri.apk`, 221642451 bytes.
+- APK SHA-256: `550389cd4f794d53803e91141952cdb2c7ddad39970fa2ca75623c7c76817f47`.
+- V2 signature verified. Public-only test certificate SHA-256: `ccdbff39fb2197e1c3d310df93340aaa90e400b13e3c5a962f01b707c9e00b15`.
+- Artifact ID: `17809828873`; name `Humshri-0.002.0019-standalone-test`; 117926612 bytes; expiry `2026-12-25T23:57:20Z`.
+- Artifact ZIP SHA-256: `a6ef347810936fb33f2ea044eff13eba9e1b8db7554a3140cea7778a762e9519`.
+- Artifact downloaded and local APK checksum matched `SHA256SUMS.txt`.
+- Public source and APK were not committed. Private source checkout was read-only and sanitized only in the ephemeral runner.
+- No PR merge, release, or main-branch changes.
+- Physical POCO X4 GT verification is still pending; CI cannot verify compositor surface restoration or Android PiP behavior.
