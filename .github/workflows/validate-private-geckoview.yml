@@ -48,6 +48,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p test-signing
+          # The committed public key file has human-readable comments before the base64 payload.
           grep -v '^#' test-signing/humshri-public-test.keystore.base64 | base64 --decode > test-signing/humshri-public-test.keystore
           chmod 600 test-signing/humshri-public-test.keystore
           keytool -list -keystore test-signing/humshri-public-test.keystore -storepass humshri-public-test -alias humshri-public-test >/dev/null
