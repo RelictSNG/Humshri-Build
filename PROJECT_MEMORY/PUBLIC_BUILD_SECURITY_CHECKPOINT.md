@@ -68,3 +68,19 @@ Date: 2026-12-25
 - Runs `51666822990` and `51666864232` failed at Python parsing before source export or Gradle; no APK was produced.
 - Planned correction: replace the complete README update block with a syntax-safe implementation; run Python compilation and a local fixture test before committing; then verify the public workflow end-to-end.
 - No app source or browser behavior changes.
+
+
+### Public analytics removal checkpoint (2026-12-25)
+
+#### Finding
+- Public source currently blanks PostHog configuration, but still exports the PostHog Android SDK dependency, PostHog imports/event calls in `BrowserController.kt`, and `HumshriApplication.kt` with PostHog initialization code. The public manifest still names that Application class.
+- Public build must contain no PostHog SDK or event/init code, rather than relying only on blank configuration.
+
+#### Planned changes
+- In the public exporter only: remove the PostHog Gradle dependency and PostHog BuildConfig fields; remove the PostHog import/event calls from exported BrowserController source; remove exported HumshriApplication analytics class and its manifest application-name reference.
+- Keep private source, private analytics configuration, and private browser behavior unchanged.
+- Keep the public README free of private repository/branch names; keep SOURCE_REVISION metadata limited to commit/version.
+- Validate exporter Python syntax, exact transformation fixtures, no PostHog references in exported tree, then run full public Actions build and APK verification.
+
+#### Cost / scope
+- No paid services, no new dependencies, no private app changes. Public test app only.
