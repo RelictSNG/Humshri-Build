@@ -84,3 +84,9 @@ Date: 2026-12-25
 
 #### Cost / scope
 - No paid services, no new dependencies, no private app changes. Public test app only.
+
+
+### Duplicate-tail correction checkpoint (2026-12-25)
+- The latest exporter run exposed a second syntax issue: an obsolete duplicate tail remained after the final status print statements, producing an unmatched closing parenthesis at line 311.
+- The active exporter logic above that point already contains the intended README fallback, public analytics stripping, and secret/symlink scans.
+- Planned correction: remove only the duplicated trailing fragment after the final `private_signing_material=excluded` print; retain the complete first implementation. Verify the resulting file ends at the expected print statements and rerun CI.
