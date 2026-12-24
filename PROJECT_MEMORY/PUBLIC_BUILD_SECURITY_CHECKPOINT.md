@@ -104,3 +104,9 @@ Date: 2026-12-25
 - The second attempt failed because line continuations were over-escaped; the shell treated the script lines as commands.
 - Planned correction: generate the runner-local askpass script with one single-line `printf '%s\\n' ...` command, avoiding heredoc and line-continuation parsing entirely. The script remains under `RUNNER_TEMP`, outside the repository, and is deleted immediately after the push.
 - No token was printed or persisted; no Gradle build ran in these attempts.
+
+
+### Askpass newline-escape correction checkpoint (2026-12-25)
+- The single-line askpass generator reached the push step, but Git could not execute the temporary helper. The generated script did not contain real line breaks because the outer workflow printf format was over-escaped.
+- Planned correction: use one literal backslash-n in the outer printf format and in the embedded helper printf strings, then rerun the public build. A local shell test with a dummy token verified the intended script logic; the workflow escaping must match that exact form.
+- The token remained masked and was not persisted; the push failed before any Gradle build.
