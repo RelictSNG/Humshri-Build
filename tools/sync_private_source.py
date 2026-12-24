@@ -191,9 +191,9 @@ for path in public_files:
 # that would create false positives in ordinary application/test code.
 secret_patterns = (
     ("private-key block", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----")),
-    ("GitHub credential", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\\b")),
-    ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\\b")),
-    ("Slack credential", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\\b")),
+    ("GitHub credential", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{20,})\b")),
+    ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+    ("Slack credential", re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{20,}\b")),
 )
 text_extensions = {
     ".kt", ".kts", ".java", ".xml", ".json", ".properties", ".gradle",
