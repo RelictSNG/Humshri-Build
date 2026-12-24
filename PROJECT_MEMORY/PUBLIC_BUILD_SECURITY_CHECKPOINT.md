@@ -90,3 +90,10 @@ Date: 2026-12-25
 - The latest exporter run exposed a second syntax issue: an obsolete duplicate tail remained after the final status print statements, producing an unmatched closing parenthesis at line 311.
 - The active exporter logic above that point already contains the intended README fallback, public analytics stripping, and secret/symlink scans.
 - Planned correction: remove only the duplicated trailing fragment after the final `private_signing_material=excluded` print; retain the complete first implementation. Verify the resulting file ends at the expected print statements and rerun CI.
+
+
+### Scoped push-auth correction checkpoint (2026-12-25)
+- The corrected exporter completed source synchronization and analytics stripping successfully on run `51667320587`: version `0.002.0014`, code 17; it removed the public PostHog Application class and reported analytics disabled.
+- The same run failed at the public snapshot push with `fatal: could not read Username for 'https://github.com'`. No Gradle step ran and no APK was produced.
+- Planned correction: replace the URL-scoped one-command extraheader with a temporary runner-local GIT_ASKPASS helper. The helper supplies username/password only to the single push process; delete the helper and unset token variables immediately afterward. Keep checkout `persist-credentials: false` and the pre-Gradle no-persisted-credentials guard.
+- No token value is to be logged or written to repository configuration/files. Validate the push, guard, full Gradle build, APK metadata/signature, and artifact upload.
