@@ -17,9 +17,9 @@ The test APK uses a different Android application ID and signing key. It install
 
 ## Build
 
-The GitHub Actions workflow runs unit tests and assembles the debug APK on a standard GitHub-hosted Linux runner. Start it from **Actions → Humshri public test build → Run workflow**. The workflow uploads `Humshri.apk`, its SHA-256 checksum, and the unit-test report as a short-lived artifact.
+The GitHub Actions workflow runs on a standard GitHub-hosted Linux runner. It checks out the latest `geckoview-spike` source from the private repository, exports only the allowlisted app source and Gradle inputs, sanitizes the public application ID and analytics configuration, records the exact source commit, then runs unit tests and assembles the debug APK. Start it from **Actions → Humshri public test build → Run workflow**. The workflow uploads `Humshri.apk`, its SHA-256 checksum, source revision, and unit-test report as a short-lived artifact.
 
-No repository secrets or paid build services are required.
+The build itself needs no signing key, analytics token, paid API, or paid runner. Source synchronization requires one fine-grained read-only credential, configured by the repository owner as the Actions secret `HUMSHRI_SOURCE_READ_TOKEN` (only `RelictSNG/Humshri-GPT`, Contents: Read-only). The token is used only for private-source checkout with persisted credentials disabled; it is never passed to Gradle. This workflow has no `pull_request` trigger.
 
 ## Source and licensing
 
