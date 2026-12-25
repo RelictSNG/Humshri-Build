@@ -970,7 +970,7 @@ class BrowserController(
                     }
                 }
                 if (recoveringNativePip) clearNativePipRecovery("replacement_clone_attached")
-                clone.loadUri("about:blank")
+                PipDiagnostics.record(context, "PIP_CLONE_TOKEN_SESSION_PRESERVED navigation=none")
                 if (width > 0 && height > 0 && activity!!.isInPictureInPictureMode) {
                     val ratio = (width.toFloat() / height.toFloat()).coerceIn(1f / 2.39f, 2.39f)
                     activity.setPictureInPictureParams(
