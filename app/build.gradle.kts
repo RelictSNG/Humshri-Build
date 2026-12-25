@@ -17,6 +17,19 @@ android {
         versionCode = 27
         versionName = "0.002.0024"
     }
+    signingConfigs {
+        create("publicTest") {
+            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("publicTest")
+        }
+    }
     buildFeatures {
         compose = true
         buildConfig = true
