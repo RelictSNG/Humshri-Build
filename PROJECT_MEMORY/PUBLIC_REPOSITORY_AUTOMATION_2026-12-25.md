@@ -1,40 +1,47 @@
-# Public repository automation checkpoint — 2026-12-25
+# Public repository automation checkpoint — 2026-12-25 (phase 2)
 
-## Scope
-Repository: `RelictSNG/Humshri-Build` (public).
-Base branch: `main`.
-Exact base SHA: `07325bf0a3281ca6f7c87c9fd11a5d9b4bbcd303`.
-Working branch: `maintenance/public-repo-security-automation`.
+## Scope and baseline
+- Repository: `RelictSNG/Humshri-Build` (public).
+- Base branch: `main`, exact start SHA `fa629320e74fe9916e48a5eef32a26c2c924b21f`.
+- Working branch: `automation/public-pr-security-ci`.
+- PR #13: https://github.com/RelictSNG/Humshri-Build/pull/13
+- Latest branch commit at this checkpoint: `2a9098c63da522b27ee5ac3f6dc945cfda494f61`.
+- Prior PR #7 merged as `77d57e6015858ea0fa20056a964f258d3dea73e1`; Dependabot and CodeQL were active on main.
 
-## User authorization
-The owner requested implementation of useful GitHub repository automation while preserving the $0 budget and keeping the private source repository private.
+## User authorization and constraints
+- User explicitly instructed "Делай" for the automation expansion.
+- Preserve $0 budget; use free public-repository features and open-source Actions.
+- Never expose/use private-source credentials in untrusted PR workflows.
+- No application source, package ID, version, release signing configuration or runtime behavior changes.
 
-## Audit findings
-- Private source repository `RelictSNG/Humshri-GPT` already has Dependabot configured for Gradle and GitHub Actions on its active branches.
-- Private repository CodeQL/code scanning is not enabled because the current private Free-plan setup lacks GitHub Code Security entitlement.
-- Public build repository contains the curated Kotlin/Android source snapshot and is eligible for public-repository CodeQL scanning.
-- Public build workflow uses private-source read credentials only for trusted main/dispatch execution; this change adds a separate security workflow that does not read secrets or execute the build workflow.
+## Confirmed architecture
+- Trusted `public-build.yml` checks out private source with `HUMSHRI_SOURCE_READ_TOKEN`, synchronizes an allowlist and pushes the public snapshot. It triggers on manual dispatch and selected app/build input changes on main, not arbitrary documentation/security-workflow-only changes.
+- Public Gradle build requires patched GeckoView AAR from Mozilla Maven. Public patcher and vendor files are in the repo.
+- Matching build environment: JDK 17, Android SDK 37/build-tools 37.0.0, Gradle 9.3.1, GeckoView `163.0.20261218090400`.
+- GitHub Secret Scanning, push protection and Dependabot alerts are not yet verified/enabled in repository settings.
 
-## Intended changes
-1. Add public-repository Dependabot updates for Gradle and GitHub Actions.
-2. Add CodeQL Kotlin/Java security analysis on trusted main pushes, pull requests targeting main, and weekly schedule.
-3. Keep all external Actions pinned to full commit SHAs, with read-only source permissions and narrowly scoped CodeQL report permission. Use CodeQL `autobuild`: GitHub documents that `none` analyzes Java only and excludes Kotlin; Humshri must analyze Kotlin too.
-4. Do not modify application source, version, package ID, signing, public build workflow, or private repository configuration.
+## Implemented on PR #13
+1. `.github/workflows/pr-validation.yml`: PR-only read-only validation. Checks JS syntax/tests, downloads and patches public GeckoView AAR, runs Gradle unit tests and debug assemble, verifies patched AAR in APK. No secrets, private checkout, write permission, signing cache or artifact publication. Creates a fresh ephemeral debug key because the app's public test signing config requires one.
+2. `.github/workflows/zizmor.yml`: workflow security audit on PR/main/schedule; pinned action commit `53290badfa369cb0bf7ad16342cb62c2fa47ac7b` (v0.8.0), scanner binary pinned to 1.31.1, annotations mode. Checkout action pinned to v7.0.1 with matching version comment.
+3. `.github/workflows/dependency-review.yml`: pinned action commit `a1d282b36b6f3519aa1f3fc636f609c47dddb294` (v5.0.0), moderate-or-higher threshold. Preflight skips only HTTP 404 (expected when Dependency Graph is not enabled); 403 and other unexpected statuses fail loudly.
+4. `.github/workflows/scorecard.yml`: default-branch push, branch-protection-rule event and weekly schedule only; pinned Scorecard v2.6.0 commit `23f22cd43608bae7a1f1fa2603d7314dee9538a5`, checkout v7, upload-artifact v7 and CodeQL upload action v4.39.3.
+5. `.github/workflows/codeql.yml`: CodeQL Kotlin/Java manual build; checkout action updated to v7.0.1.
+6. `.github/workflows/public-build.yml`: push trigger now filters to app/build inputs and the public-build workflow itself. Future docs/security-workflow-only pushes won't cause redundant APK builds. Since this PR modifies `public-build.yml`, merging it will trigger one validation build.
+7. `.github/dependabot.yml`: seven-day cooldown for Gradle and Actions version updates; security updates are not delayed.
 
-## Files
-- `.github/dependabot.yml`
-- `.github/workflows/codeql.yml`
-- `PROJECT_MEMORY/PUBLIC_REPOSITORY_AUTOMATION_2026-12-25.md`
+## Validation observations
+- On PR head `606760929d3e9cccef0524bb98b3fe28e7a93905`, CodeQL succeeded, zizmor succeeded, and Android PR validation succeeded end-to-end: JS checks, JDK/SDK setup, GeckoView AAR download/patch, Gradle unit tests, `assembleDebug`, and APK verification. The temporary debug key fixed the earlier `:app:validateSigningDebug` failure. APK was not uploaded/published.
+- On head `876ca758cb09c087bf5e8d0ed9120c42864a3fe8`, zizmor found a mismatched version comment on the updated checkout SHA (the SHA was v7.0.1 but the comment still said v4.2.2). Corrected comment; zizmor passed on head `65690ba03d18067ce044e5b8b670f09d73d4c419`.
+- Dependency Review preflight returned HTTP 403 Forbidden on a public-repository PR even though the workflow token has Contents: read. GitHub docs say Dependency Graph is not enabled by default; enabling it activates Dependency Review for public repos. The workflow is intentionally fail-closed until the owner enables Dependency Graph in repository Settings > Code security and analysis > Dependency graph.
+- Latest head `2a9098c63da522b27ee5ac3f6dc945cfda494f61` has fresh checks queued/in progress after trigger-filter and preflight hardening; these results are still pending.
+- Scorecard does not run on PR by design; it starts on main push/branch-protection-rule event or weekly schedule.
+- Public-build workflow still uses checkout v4.2.2 (Node 20 deprecation warning); not changed in this PR because it is the privileged private-source synchronization/publish workflow and needs a separate focused review.
 
-## Validation plan
-- Parse YAML and validate workflow syntax/action references in the PR checks.
-- Confirm CodeQL workflow is listed and starts on the intended triggers after merge.
-- Confirm Dependabot configuration is accepted by GitHub after merge.
-- CodeQL findings, if any, must be triaged; adding the workflow is not proof of a clean scan.
-
-## Constraints and pending work
-- No paid services, runners, APIs, or subscriptions.
-- Main has no branch protection because this repository uses GitHub Free; changes are isolated on a maintenance branch and will be submitted as a PR.
-- The private repository's Dependabot configuration remains unchanged.
-- No APK build or physical-device test is required because no Android source or build configuration changes are made.
-- Current browser feedback remains unchanged: YouTube PiP briefly shows a black frame before video returns; notification elapsed and duration both report 00:06 for an approximately 50-minute video; a YouTube preroll ad was observed. None of these behaviors is addressed by this repository-automation change.
+## Pending and constraints
+- Do not merge PR #13 until fresh checks for the latest head complete.
+- Dependency Graph cannot be enabled through the available GitHub connector permissions. Owner must enable it in repository Settings > Code security and analysis > Dependency graph for Dependency Review to become active.
+- Branch protection/rulesets remain unverified; checks are not confirmed as merge-required.
+- Native Secret Scanning/push protection settings are not inspected.
+- SBOM and artifact provenance deferred until the privileged APK publication workflow can attach them without weakening its trust boundary.
+- Private repository automation is handled separately in PR #116; its checks are still failing and require exact job-log diagnosis.
+- Browser bugs remain untouched: PiP briefly black before frame returns; media notification elapsed and duration both report 00:06 for an approximately 50-minute video; YouTube preroll ad observed.

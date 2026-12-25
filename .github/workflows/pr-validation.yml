@@ -1,0 +1,109 @@
+name: Humshri pull request validation
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-validation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Android tests and debug build (no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    steps:
+      - name: Checkout pull request source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate GeckoView content scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check app/src/main/assets/pip_diagnostics/youtube-background-play.js
+          node --check app/src/main/assets/pip_diagnostics/youtube-pip-fix.js
+          node --check app/src/main/assets/pip_diagnostics/pip-lifecycle.js
+          python3 -m json.tool app/src/main/assets/pip_diagnostics/manifest.json >/dev/null
+          node app/src/test/js/test-youtube-background-play.js
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Create ephemeral debug signing key for PR validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Humshri,C=US"
+
+      - name: Prepare the same patched GeckoView AAR as the public build
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="163.0.20261218090400"
+          ARTIFACT="geckoview-beta-arm64-v8a"
+          BASE_URL="https://maven.mozilla.org/maven2/org/mozilla/geckoview/$ARTIFACT/$VERSION"
+          REPO_PATH="$GITHUB_WORKSPACE/local-maven/org/mozilla/geckoview/$ARTIFACT/$VERSION"
+          mkdir -p "$REPO_PATH"
+          curl --fail --location --retry 3 "$BASE_URL/$ARTIFACT-$VERSION.aar" --output /tmp/geckoview-163-original.aar
+          curl --fail --location --retry 3 "$BASE_URL/$ARTIFACT-$VERSION.pom" --output "$REPO_PATH/$ARTIFACT-$VERSION.pom"
+          if curl --fail --location --retry 2 "$BASE_URL/$ARTIFACT-$VERSION.module" --output "$REPO_PATH/$ARTIFACT-$VERSION.module"; then
+            echo "Downloaded original Gradle module metadata."
+          else
+            rm -f "$REPO_PATH/$ARTIFACT-$VERSION.module"
+            echo "No Gradle module metadata published; Gradle will use the original POM."
+          fi
+          python3 -m pip install --quiet six brotli
+          python3 tools/patch_geckoview_aar.py \
+            --aar /tmp/geckoview-163-original.aar \
+            --out "$REPO_PATH/$ARTIFACT-$VERSION.aar" \
+            --info GECKOVIEW_PATCH_INFO.txt
+          test -s "$REPO_PATH/$ARTIFACT-$VERSION.aar"
+          test -s "$REPO_PATH/$ARTIFACT-$VERSION.pom"
+          test -s GECKOVIEW_PATCH_INFO.txt
+          echo "HUMSHRI_GECKOVIEW_PATCHED_MAVEN=$GITHUB_WORKSPACE/local-maven" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle 9.3.1
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: "9.3.1"
+          cache-disabled: true
+
+      - name: Run unit tests and assemble debug APK
+        run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
+
+      - name: Verify the assembled APK and test reports
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          APK_ANALYZER="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          if [ ! -x "$APK_ANALYZER" ]; then
+            APK_ANALYZER="$(command -v apkanalyzer)"
+          fi
+          test "$("$APK_ANALYZER" manifest application-id "$APK")" = "com.humshri.geckospike.publicbuild2"
+          python3 tools/patch_geckoview_aar.py --verify-apk "$APK" --info GECKOVIEW_PATCH_INFO.txt
+          test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
+          echo "PR validation passed; APK was built for verification only and was not published."
