@@ -65,6 +65,9 @@ class BrowserController(
     private var mediaPositionMs = -1L
     private var mediaDurationMs = 0L
     private var mediaPlaybackRate = 1f
+    private var lastMediaDurationDiagnosticKey = ""
+    private var fullscreenMediaDurationSession: MediaSession? = null
+    private var fullscreenMediaDurationMs = 0L
     private var pipRequestPending = false
     private var nativePipTabId: String? = null
     private var nativePipSourceSession: GeckoSession? = null
@@ -80,6 +83,18 @@ class BrowserController(
     private var nativePipCleanupInProgress = false
     private var nativePipExitRestorePending = false
     private var nativePipExitAcked = false
+    var nativePipExitSnapshot by mutableStateOf<Bitmap?>(null)
+        private set
+    var nativePipExitSnapshotTabId by mutableStateOf<String?>(null)
+        private set
+    private var nativePipExitSnapshotCapturePending = false
+    private var nativePipExitCaptureGeneration = 0L
+    private var nativePipExitAwaitingFirstComposite = false
+    private var nativePipExitSourceSession: GeckoSession? = null
+    private var nativePipExitSourceAttachedView: GeckoView? = null
+    private var nativePipExitUseComposeRebind = false
+    private var nativePipExitCompositorReady = false
+    private var nativePipExitVideoFrameSeen = false
     private var activityHasWindowFocus = (context as? Activity)?.hasWindowFocus() ?: false
     private val nativePipRecoveryHandler = Handler(Looper.getMainLooper())
     private var nativePipRecoveryPending = false
@@ -194,13 +209,66 @@ class BrowserController(
                     val referrer = BrowserNavigationPolicy.describeNavigationUrl(payload.optString("referrer"))
                     val frame = payload.optString("frame", "unknown").take(16)
                     val visibility = payload.optString("visibility", "unknown").take(16)
-                    val video = payload.optJSONObject("video")?.toString()?.take(500) ?: "none"
+                    val videoState = payload.optJSONObject("video")
+                    val video = videoState?.toString()?.take(500) ?: "none"
                     val extra = payload.optJSONObject("extra")?.toString()?.take(300) ?: "{}"
                     PipDiagnostics.record(
                         context,
                         "WEB_VIDEO_EVENT tab=${tab.id} top=${sender.isTopLevel()} frame=$frame event=$event url=$href referrer=$referrer visibility=$visibility video=$video extra=$extra"
                     )
-                    if (sender.isTopLevel() && event == "video_playing") {
+                    updateActiveVideoDurationFromMessage(tab, event, videoState, sender.isTopLevel())
+                    if (sender.isTopLevel() &&
+                        (event.startsWith("native_exit_fullscreen_") ||
+                            event in setOf(
+                                "video_playing", "video_loadedmetadata", "video_loadeddata",
+                                "video_canplay", "video_canplaythrough", "video_durationchange",
+                                "video_node_added", "video_node_reparented"
+                            )) &&
+                        nativePipExitAwaitingFirstComposite && nativePipExitSourceSession === tab.session &&
+                        nativePipExitSourceAttachedView != null) {
+                        val controlPort = tab.pipControlPort
+                        val probeResult = runCatching {
+                            controlPort?.postMessage(
+                                JSONObject().put("type", "probeVideoFrame")
+                                    .put("videoId", tab.activeVideoElementId ?: 0)
+                            )
+                        }
+                        if (probeResult.isFailure || controlPort == null) {
+                            PipDiagnostics.record(
+                                context,
+                                "NATIVE_PIP_EXIT_VIDEO_FRAME_PROBE_UNAVAILABLE tab=${tab.id} event=$event confirmed=false"
+                            )
+                        } else {
+                            PipDiagnostics.record(context, "NATIVE_PIP_EXIT_VIDEO_FRAME_PROBE_REQUESTED tab=${tab.id} event=$event")
+                        }
+                    }
+                    val videoFrameSignal = YouTubeVideoEventPolicy.isConfirmedNativePipFrame(
+                        event = event,
+                        readyState = videoState?.optInt("readyState", 0) ?: 0,
+                        videoWidth = videoState?.optInt("width", 0) ?: 0,
+                        videoHeight = videoState?.optInt("height", 0) ?: 0,
+                        isPaused = videoState?.optBoolean("paused", false) ?: false
+                    )
+                    if (sender.isTopLevel() && videoFrameSignal &&
+                        nativePipExitAwaitingFirstComposite && nativePipExitSourceSession === tab.session &&
+                        nativePipExitSourceAttachedView != null) {
+                        nativePipExitVideoFrameSeen = true
+                        PipDiagnostics.record(context, "NATIVE_PIP_EXIT_VIDEO_FRAME_SIGNAL tab=${tab.id} event=$event")
+                        maybeFinishNativePipExitFrameHold(tab)
+                    }
+                    val recoveryVideo = videoState
+                    if (YouTubeVideoEventPolicy.shouldRequestPipRecovery(
+                            event = event,
+                            isTopLevel = sender.isTopLevel(),
+                            isFullscreen = recoveryVideo?.optBoolean("fullscreen", false) == true ||
+                                fullscreenTabId == tab.id,
+                            isPaused = recoveryVideo?.optBoolean("paused", true) ?: true,
+                            isEnded = recoveryVideo?.optBoolean("ended", true) ?: true,
+                            readyState = recoveryVideo?.optInt("readyState", 0) ?: 0,
+                            videoWidth = recoveryVideo?.optInt("width", 0) ?: 0,
+                            videoHeight = recoveryVideo?.optInt("height", 0) ?: 0
+                        )
+                    ) {
                         requestNativePipRecoveryForPlayingVideo(tab)
                     }
                     return null
@@ -213,10 +281,26 @@ class BrowserController(
                             if (tab.pipControlPort === disconnectedPort) {
                                 tab.pipControlPort = null
                                 PipDiagnostics.record(context, "WEB_PIP_CONTROL_DISCONNECTED tab=${tab.id}")
+                                if (nativePipExitAwaitingFirstComposite && nativePipExitSourceSession === tab.session &&
+                                    nativePipExitSourceAttachedView != null) {
+                                    PipDiagnostics.record(
+                                        context,
+                                        "NATIVE_PIP_EXIT_FRAME_WAIT_CONTROL_DISCONNECTED tab=${tab.id} confirmed=false"
+                                    )
+                                }
                             }
                         }
                     })
                     PipDiagnostics.record(context, "WEB_PIP_CONTROL_CONNECTED tab=${tab.id}")
+                    if (nativePipExitAwaitingFirstComposite && nativePipExitSourceSession === tab.session &&
+                        nativePipExitSourceAttachedView != null) {
+                        runCatching {
+                            port.postMessage(
+                                JSONObject().put("type", "probeVideoFrame")
+                                    .put("videoId", tab.activeVideoElementId ?: 0)
+                            )
+                        }
+                    }
                     if (tab.pendingPipFullscreenExit) {
                         runCatching { port.postMessage(JSONObject().put("type", "exitFullscreen")) }
                             .onSuccess {
@@ -235,6 +319,120 @@ class BrowserController(
             PIP_DIAGNOSTICS_NATIVE_APP
         )
         PipDiagnostics.record(context, "WEB_VIDEO_DIAGNOSTICS_ATTACHED tab=${tab.id}")
+    }
+
+    private fun maybeFinishNativePipExitFrameHold(tab: BrowserTab) {
+        if (!nativePipExitAwaitingFirstComposite || nativePipExitSourceSession !== tab.session ||
+            nativePipExitSourceAttachedView == null) return
+        if (!nativePipExitCompositorReady || !nativePipExitVideoFrameSeen) return
+        nativePipExitAwaitingFirstComposite = false
+        nativePipExitSourceSession = null
+        nativePipExitSourceAttachedView = null
+        nativePipExitCaptureGeneration++
+        nativePipExitSnapshotCapturePending = false
+        nativePipExitSnapshot = null
+        nativePipExitSnapshotTabId = null
+        PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_READY tab=${tab.id}")
+    }
+
+    private fun updateActiveVideoDurationFromMessage(
+        tab: BrowserTab,
+        event: String,
+        video: JSONObject?,
+        isTopLevel: Boolean
+    ) {
+        if (!isTopLevel || video == null) return
+        val videoId = video.optInt("videoId", 0)
+        if (videoId <= 0) return
+        val isFullscreenVideo = video.optBoolean("fullscreen", false) || fullscreenTabId == tab.id
+        val readyState = video.optInt("readyState", 0)
+        val videoWidth = video.optInt("width", 0)
+        val videoHeight = video.optInt("height", 0)
+        val currentVideoSource = video.optString("currentSrc").takeIf { it.isNotBlank() }
+        if (YouTubeVideoEventPolicy.shouldAdoptFullscreenVideo(
+                event = event,
+                isFullscreen = isFullscreenVideo,
+                isPaused = video.optBoolean("paused", true),
+                isEnded = video.optBoolean("ended", false),
+                readyState = readyState,
+                videoWidth = videoWidth,
+                videoHeight = videoHeight
+            )
+        ) {
+            val previousVideoId = tab.activeVideoElementId
+            val previousVideoSource = tab.activeVideoSource
+            val videoElementChanged = previousVideoId != null && previousVideoId != videoId
+            val nativePipActiveForTab = nativePipTabId == tab.id &&
+                nativePipSourceSession === tab.session &&
+                (context as? Activity)?.isInPictureInPictureMode == true
+            val sourceChanged = YouTubeVideoEventPolicy.shouldScheduleRecoveryForVideoSourceChange(
+                previousSource = previousVideoSource,
+                currentSource = currentVideoSource,
+                nativePipActiveForTab = nativePipActiveForTab
+            )
+            if (YouTubeVideoEventPolicy.shouldScheduleRecoveryForNewVideoElement(
+                    previousVideoId = previousVideoId,
+                    currentVideoId = videoId,
+                    nativePipActiveForTab = nativePipActiveForTab
+                ) || sourceChanged
+            ) {
+                PipDiagnostics.record(
+                    context,
+                    "NATIVE_PIP_VIDEO_SOURCE_REPLACED tab=${tab.id} oldVideoId=$previousVideoId newVideoId=$videoId sourceChanged=$sourceChanged"
+                )
+                scheduleNativePipRecovery(tab, tab.session)
+            }
+            if (previousVideoId != videoId) {
+                PipDiagnostics.record(
+                    context,
+                    "ACTIVE_FULLSCREEN_VIDEO_CHANGED tab=${tab.id} oldVideoId=$previousVideoId newVideoId=$videoId event=$event"
+                )
+                tab.activeVideoDurationMs = 0L
+                if (videoElementChanged && activeMediaTabId == tab.id) {
+                    fullscreenMediaDurationSession = null
+                    fullscreenMediaDurationMs = 0L
+                    mediaDurationMs = 0L
+                    PipDiagnostics.record(context, "MEDIA_DURATION_RESET_FOR_VIDEO_CHANGE tab=${tab.id} videoId=$videoId")
+                }
+            }
+            tab.activeVideoElementId = videoId
+            if (currentVideoSource != null) tab.activeVideoSource = currentVideoSource
+            video.optLong("duration", -1L).takeIf { it > 0L }?.let {
+                tab.activeVideoDurationMs = it
+            }
+        } else if (event == "video_node_removed" && tab.activeVideoElementId == videoId) {
+            tab.activeVideoElementId = null
+            tab.activeVideoDurationMs = 0L
+            tab.activeVideoSource = null
+            if (activeMediaTabId == tab.id) {
+                fullscreenMediaDurationSession = null
+                fullscreenMediaDurationMs = 0L
+                mediaDurationMs = 0L
+                PipDiagnostics.record(context, "MEDIA_DURATION_RESET_FOR_VIDEO_REMOVAL tab=${tab.id} videoId=$videoId")
+            }
+        } else {
+            return
+        }
+
+        val activeDuration = tab.activeVideoDurationMs
+        if (activeMediaTabId == tab.id && mediaPlaying) {
+            if (activeDuration > 0L) {
+                mediaDurationMs = MediaSessionDurationPolicy.resolveDurationMs(
+                    positionStateDurationMs = mediaDurationMs,
+                    fullscreenElementDurationMs = if (fullscreenMediaDurationSession === activeMediaSession) {
+                        fullscreenMediaDurationMs
+                    } else 0L,
+                    activeVideoElementDurationMs = activeDuration
+                )
+                PipDiagnostics.record(
+                    context,
+                    "MEDIA_DURATION_FROM_VIDEO_ELEMENT tab=${tab.id} videoId=${tab.activeVideoElementId} durationMs=$activeDuration event=$event"
+                )
+                updateSystemMediaPosition()
+            } else {
+                updateSystemMediaPosition()
+            }
+        }
     }
 
     private fun configureSession(tab: BrowserTab) {
@@ -263,6 +461,15 @@ class BrowserController(
                     lastFullscreenExitAtMs = SystemClock.elapsedRealtime()
                 }
                 PipDiagnostics.record(context, "FULLSCREEN_CALLBACK full=$fullScreen tab=${tab.id} active=$activeTabId fullscreenTab=$fullscreenTabId lastFullscreenTab=$lastFullscreenTabId")
+            }
+
+            override fun onFirstComposite(session: GeckoSession) {
+                if (session !== tab.session) return
+                if (!nativePipExitAwaitingFirstComposite || nativePipExitSourceSession !== session ||
+                    nativePipExitSourceAttachedView == null) return
+                nativePipExitCompositorReady = true
+                PipDiagnostics.record(context, "NATIVE_PIP_EXIT_SOURCE_FIRST_COMPOSITE tab=${tab.id}")
+                maybeFinishNativePipExitFrameHold(tab)
             }
 
             override fun onContextMenu(
@@ -311,6 +518,11 @@ class BrowserController(
                 hasUserGesture: Boolean
             ) {
                 if (!url.isNullOrBlank() && url != "about:blank") {
+                    if (tab.url != url) {
+                        tab.activeVideoElementId = null
+                        tab.activeVideoDurationMs = 0L
+                        tab.activeVideoSource = null
+                    }
                     tab.url = url
                     tab.isHome = false
                     tab.lastActive = System.currentTimeMillis()
@@ -419,6 +631,12 @@ class BrowserController(
         tab.session.setMediaSessionDelegate(object : MediaSession.Delegate {
             override fun onActivated(session: GeckoSession, mediaSession: MediaSession) {
                 if (session !== tab.session) return
+                if (activeMediaSession !== mediaSession) {
+                    fullscreenMediaDurationSession = null
+                    fullscreenMediaDurationMs = 0L
+                    mediaPositionMs = -1L
+                    mediaDurationMs = 0L
+                }
                 activeMediaSession = mediaSession
                 activeMediaTabId = tab.id
                 tab.mediaSession = mediaSession
@@ -450,6 +668,13 @@ class BrowserController(
                     return
                 }
                 audioFocusController.onSessionDeactivated(mediaSession)
+                if (fullscreenMediaDurationSession === mediaSession) {
+                    fullscreenMediaDurationSession = null
+                    fullscreenMediaDurationMs = 0L
+                }
+                tab.activeVideoElementId = null
+                tab.activeVideoDurationMs = 0L
+                tab.activeVideoSource = null
                 activeMediaSession = null
                 activeMediaTabId = null
                 tab.mediaSession = null
@@ -488,6 +713,40 @@ class BrowserController(
                 if (mediaPlaying) updateSystemMediaSession(true)
             }
 
+            override fun onFullscreen(
+                session: GeckoSession,
+                mediaSession: MediaSession,
+                enabled: Boolean,
+                metadata: MediaSession.ElementMetadata?
+            ) {
+                if (session !== tab.session || activeMediaSession !== mediaSession) return
+                val duration = metadata?.duration
+                    ?.takeIf { it.isFinite() && it > 0.0 }
+                    ?.let { (it * 1000.0).toLong() }
+                    ?: 0L
+                if (enabled && duration > 0L) {
+                    tab.activeVideoElementId = null
+                    tab.activeVideoDurationMs = 0L
+                    fullscreenMediaDurationSession = mediaSession
+                    fullscreenMediaDurationMs = duration
+                    mediaDurationMs = MediaSessionDurationPolicy.resolveDurationMs(
+                        positionStateDurationMs = mediaDurationMs,
+                        fullscreenElementDurationMs = duration,
+                        activeVideoElementDurationMs = 0L
+                    )
+                    PipDiagnostics.record(
+                        context,
+                        "MEDIA_FULLSCREEN_ELEMENT_DURATION tab=${tab.id} durationMs=$duration width=${metadata?.width} height=${metadata?.height} videoTracks=${metadata?.videoTrackCount}"
+                    )
+                    if (mediaPlaying) updateSystemMediaPosition()
+                } else {
+                    PipDiagnostics.record(
+                        context,
+                        "MEDIA_FULLSCREEN_ELEMENT_STATE tab=${tab.id} enabled=$enabled durationMs=$duration"
+                    )
+                }
+            }
+
             override fun onPlay(session: GeckoSession, mediaSession: MediaSession) {
                 if (session !== tab.session) return
                 activeMediaSession = mediaSession
@@ -502,6 +761,13 @@ class BrowserController(
                     mediaSession,
                     tab.id,
                     mediaSessionTypes[mediaSession] ?: "auto"
+                )
+                mediaDurationMs = MediaSessionDurationPolicy.resolveDurationMs(
+                    positionStateDurationMs = mediaDurationMs,
+                    fullscreenElementDurationMs = if (fullscreenMediaDurationSession === mediaSession) {
+                        fullscreenMediaDurationMs
+                    } else 0L,
+                    activeVideoElementDurationMs = tab.activeVideoDurationMs
                 )
                 updateSystemMediaSession(true)
             }
@@ -530,8 +796,25 @@ class BrowserController(
                 state: MediaSession.PositionState
             ) {
                 if (session !== tab.session || activeMediaSession !== mediaSession) return
-                if (state.duration.isFinite() && state.duration > 0.0) {
-                    mediaDurationMs = (state.duration * 1000.0).toLong()
+                val positionStateDurationMs = if (state.duration.isFinite() && state.duration > 0.0) {
+                    (state.duration * 1000.0).toLong()
+                } else 0L
+                val fullscreenElementDurationMs = if (fullscreenMediaDurationSession === mediaSession) {
+                    fullscreenMediaDurationMs
+                } else 0L
+                val resolvedDurationMs = MediaSessionDurationPolicy.resolveDurationMs(
+                    positionStateDurationMs = positionStateDurationMs,
+                    fullscreenElementDurationMs = fullscreenElementDurationMs,
+                    activeVideoElementDurationMs = tab.activeVideoDurationMs
+                )
+                if (resolvedDurationMs > 0L) mediaDurationMs = resolvedDurationMs
+                val durationDiagnosticKey = "${tab.id}:$positionStateDurationMs:$fullscreenElementDurationMs:${tab.activeVideoDurationMs}:$resolvedDurationMs"
+                if (durationDiagnosticKey != lastMediaDurationDiagnosticKey) {
+                    lastMediaDurationDiagnosticKey = durationDiagnosticKey
+                    PipDiagnostics.record(
+                        context,
+                        "MEDIA_DURATION_SOURCES tab=${tab.id} positionStateMs=$positionStateDurationMs fullscreenElementMs=$fullscreenElementDurationMs activeVideoElementMs=${tab.activeVideoDurationMs} resolvedMs=$resolvedDurationMs"
+                    )
                 }
                 if (state.position.isFinite() && state.position >= 0.0) {
                     mediaPositionMs = (state.position * 1000.0).toLong()
@@ -546,6 +829,15 @@ class BrowserController(
                 tab.isMediaPlaying = false
                 tab.mediaSession = null
                 audioFocusController.onPlaybackStopped(mediaSession)
+                if (fullscreenMediaDurationSession === mediaSession) {
+                    fullscreenMediaDurationSession = null
+                    fullscreenMediaDurationMs = 0L
+                }
+                tab.activeVideoElementId = null
+                tab.activeVideoDurationMs = 0L
+                tab.activeVideoSource = null
+                mediaPositionMs = -1L
+                mediaDurationMs = 0L
                 activeMediaSession = null
                 activeMediaTabId = null
                 tab.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
@@ -597,7 +889,7 @@ class BrowserController(
                             val activity = context as? Activity
                             val recoveryScheduled = scheduleNativePipRecovery(tab, session)
                             if (!recoveryScheduled) {
-                                finishNativePipClone(notifyGecko = false)
+                                finishNativePipClone(notifyGecko = false, captureExitFrame = true)
                                 if (activity?.isInPictureInPictureMode == true) {
                                     runCatching { activity.moveTaskToBack(true) }
                                     PipDiagnostics.record(context, "NATIVE_PIP_CLOSED_BY_GECKO_VIDEO_EXIT")
@@ -905,7 +1197,19 @@ class BrowserController(
         val height = mainView.height.takeIf { it > 0 } ?: metrics.heightPixels
         if (width <= 0 || height <= 0) return false
 
+        nativePipExitCaptureGeneration++
+        nativePipExitSnapshotCapturePending = false
+        nativePipExitSnapshot = null
+        nativePipExitSnapshotTabId = null
+        nativePipExitAwaitingFirstComposite = false
+        nativePipExitSourceSession = null
+        nativePipExitSourceAttachedView = null
+        nativePipExitUseComposeRebind = false
+        nativePipExitCompositorReady = false
+        nativePipExitVideoFrameSeen = false
+
         val keepAliveView = GeckoView(activity)
+        keepAliveView.setViewBackend(GeckoView.BACKEND_TEXTURE_VIEW)
         keepAliveView.alpha = 0f
         keepAliveView.isClickable = false
         keepAliveView.isFocusable = false
@@ -949,6 +1253,69 @@ class BrowserController(
             runCatching { source.getSessionPictureInPicture().setKeepActive(false) }
             return false
         }
+    }
+
+    private fun captureNativePipExitFrame() {
+        val candidates = listOfNotNull(nativePipCloneView, attachedGeckoView, nativePipSourceKeepAliveView)
+        val view = candidates.firstOrNull { it.width > 0 && it.height > 0 } ?: candidates.firstOrNull()
+        if (view == null) {
+            PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_CAPTURE_SKIPPED noCloneView=true")
+            return
+        }
+        val generation = ++nativePipExitCaptureGeneration
+        nativePipExitSnapshotCapturePending = true
+        nativePipExitCompositorReady = false
+        nativePipExitVideoFrameSeen = false
+        PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_CAPTURE_BEGIN view=${view.width}x${view.height}")
+        val capture = runCatching { view.capturePixels() }.getOrNull()
+        if (capture == null) {
+            nativePipExitSnapshotCapturePending = false
+            PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_CAPTURE_UNAVAILABLE")
+            if (nativePipExitRestorePending && nativePipExitAcked) {
+                completeDeferredNativePipExit("exit_frame_capture_unavailable")
+            }
+            return
+        }
+        capture.accept(
+            { bitmap ->
+                if (generation != nativePipExitCaptureGeneration) {
+                    bitmap?.let { runCatching { it.recycle() } }
+                } else {
+                    nativePipExitSnapshotCapturePending = false
+                    if (bitmap != null && bitmap.width > 0 && bitmap.height > 0 &&
+                        !(nativePipExitCompositorReady && nativePipExitVideoFrameSeen)) {
+                        val maxEdge = 960
+                        val maxDimension = maxOf(bitmap.width, bitmap.height).coerceAtLeast(1)
+                        val snapshot = if (maxDimension > maxEdge) {
+                            val scale = maxEdge.toFloat() / maxDimension.toFloat()
+                            val width = (bitmap.width * scale).toInt().coerceAtLeast(1)
+                            val height = (bitmap.height * scale).toInt().coerceAtLeast(1)
+                            runCatching { Bitmap.createScaledBitmap(bitmap, width, height, true) }.getOrNull()
+                                ?: bitmap
+                        } else bitmap
+                        if (snapshot !== bitmap) runCatching { bitmap.recycle() }
+                        nativePipExitSnapshot = snapshot
+                        nativePipExitSnapshotTabId = nativePipTabId ?: activeMediaTabId ?: activeTabId
+                        PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_CAPTURED tab=$nativePipExitSnapshotTabId size=${snapshot.width}x${snapshot.height}")
+                    } else {
+                        bitmap?.let { runCatching { it.recycle() } }
+                        PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_CAPTURE_EMPTY compositorReady=$nativePipExitCompositorReady videoFrameSeen=$nativePipExitVideoFrameSeen")
+                    }
+                    if (nativePipExitRestorePending && nativePipExitAcked) {
+                        completeDeferredNativePipExit("exit_frame_capture_complete")
+                    }
+                }
+            },
+            { error ->
+                if (generation == nativePipExitCaptureGeneration) {
+                    nativePipExitSnapshotCapturePending = false
+                    PipDiagnostics.record(context, "NATIVE_PIP_EXIT_FRAME_CAPTURE_FAILED ${error?.javaClass?.simpleName}: ${error?.message}")
+                    if (nativePipExitRestorePending && nativePipExitAcked) {
+                        completeDeferredNativePipExit("exit_frame_capture_failed")
+                    }
+                }
+            }
+        )
     }
 
     private fun restorePreparedNativePipSourceView() {
@@ -1012,9 +1379,13 @@ class BrowserController(
             activity.hasWindowFocus()
     }
 
-    private fun finishNativePipClone(notifyGecko: Boolean) {
+    private fun finishNativePipClone(notifyGecko: Boolean, captureExitFrame: Boolean = false) {
         if (nativePipExitRestorePending) {
-            if (!notifyGecko) {
+            if (!notifyGecko && nativePipExitUseComposeRebind) {
+                nativePipExitAcked = true
+                nativePipCleanupInProgress = false
+                completeDeferredNativePipExit("gecko_exit_callback_ack")
+            } else if (!notifyGecko) {
                 completeDeferredNativePipExit("forced_cleanup", force = true)
             }
             return
@@ -1033,7 +1404,11 @@ class BrowserController(
             return
         }
         nativePipCleanupInProgress = true
-        PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_BEGIN notifyGecko=$notifyGecko")
+        if (captureExitFrame) {
+            nativePipExitUseComposeRebind = true
+            captureNativePipExitFrame()
+        }
+        PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_BEGIN notifyGecko=$notifyGecko captureExitFrame=$captureExitFrame")
 
         val pendingClone = nativePipPendingCloneSession
         val pendingView = nativePipPendingCloneView
@@ -1061,17 +1436,19 @@ class BrowserController(
         nativePipExitAcked = false
 
         val finishAfterGeckoExit: (String) -> Unit = { outcome ->
-            nativePipExitAcked = true
-            nativePipCleanupInProgress = false
-            PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_$outcome")
-            if (!notifyGecko || isActivityForeground()) {
-                completeDeferredNativePipExit("gecko_exit_$outcome", force = !notifyGecko)
-            } else {
+            if (nativePipExitRestorePending) {
+                nativePipExitAcked = true
+                nativePipCleanupInProgress = false
+                PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_$outcome")
+                if (!notifyGecko || isActivityForeground()) {
+                    completeDeferredNativePipExit("gecko_exit_$outcome", force = !notifyGecko && !captureExitFrame)
+                } else {
                 val sourceStillKeptAlive = nativePipSourceKeepAliveView?.getSession() === source
-                PipDiagnostics.record(
-                    context,
-                    "NATIVE_PIP_EXIT_DEFERRED keepAlive=$sourceStillKeptAlive windowFocused=$activityHasWindowFocus"
-                )
+                    PipDiagnostics.record(
+                        context,
+                        "NATIVE_PIP_EXIT_DEFERRED keepAlive=$sourceStillKeptAlive windowFocused=$activityHasWindowFocus"
+                    )
+                }
             }
         }
 
@@ -1102,6 +1479,16 @@ class BrowserController(
     private fun completeDeferredNativePipExit(reason: String, force: Boolean = false) {
         if (!nativePipExitRestorePending) return
         if (force) {
+            nativePipExitCaptureGeneration++
+            nativePipExitSnapshotCapturePending = false
+            nativePipExitSnapshot = null
+            nativePipExitSnapshotTabId = null
+            nativePipExitAwaitingFirstComposite = false
+            nativePipExitSourceSession = null
+            nativePipExitSourceAttachedView = null
+            nativePipExitUseComposeRebind = false
+            nativePipExitCompositorReady = false
+            nativePipExitVideoFrameSeen = false
             // dispose() must win over an outstanding asynchronous Gecko exit callback.
             nativePipExitAcked = true
             nativePipCleanupInProgress = false
@@ -1109,6 +1496,14 @@ class BrowserController(
             return
         }
         if (!force && !isActivityForeground()) return
+        if (!force && nativePipExitUseComposeRebind && (context as? Activity)?.isInPictureInPictureMode == true) {
+            PipDiagnostics.record(context, "NATIVE_PIP_EXIT_WAITING_FOR_ANDROID_PIP_MODE_EXIT reason=$reason")
+            return
+        }
+        if (!force && nativePipExitUseComposeRebind && nativePipExitSnapshotCapturePending) {
+            PipDiagnostics.record(context, "NATIVE_PIP_EXIT_WAITING_FOR_FRAME_CAPTURE reason=$reason")
+            return
+        }
 
         val source = nativePipSourceSession
         val clone = nativePipCloneSession ?: nativePipDisplaySession
@@ -1200,9 +1595,92 @@ class BrowserController(
             return
         }
 
+        val sourceTab = tabs.firstOrNull { it.session === source }
+
+        if (nativePipExitUseComposeRebind) {
+            nativePipCleanupInProgress = true
+            val activeView = nativePipCloneView ?: mainView
+            val underlayClone = nativePipDisplaySession?.takeIf { it !== clone }
+            val pendingSession = nativePipPendingCloneSession
+            val pendingView = nativePipPendingCloneView
+            val keepAliveView = nativePipSourceKeepAliveView
+            nativePipExitSourceSession = source
+            nativePipExitSourceAttachedView = null
+            nativePipExitAwaitingFirstComposite =
+                nativePipExitSnapshot != null || nativePipExitSnapshotCapturePending
+            nativePipExitCompositorReady = false
+            nativePipExitVideoFrameSeen = sourceTab == null ||
+                                (sourceTab.pipControlPort == null && !sourceTab.isMediaPlaying)
+
+            if (keepAliveView?.getSession() === source) {
+                runCatching { keepAliveView.releaseSession() }
+            }
+            if (keepAliveView != null) {
+                runCatching { (keepAliveView.parent as? ViewGroup)?.removeView(keepAliveView) }
+            }
+            if (mainView.getSession() != null) {
+                runCatching { mainView.releaseSession() }
+            }
+            if (activeView != null && activeView !== mainView) {
+                if (activeView.getSession() != null) runCatching { activeView.releaseSession() }
+                runCatching { (activeView.parent as? ViewGroup)?.removeView(activeView) }
+            }
+            if (pendingView != null && pendingView !== mainView && pendingView !== activeView) {
+                if (pendingView.getSession() != null) runCatching { pendingView.releaseSession() }
+                runCatching { (pendingView.parent as? ViewGroup)?.removeView(pendingView) }
+            }
+            runCatching { clone.compositorController.onPipModeChanged(false) }
+            runCatching { clone.close() }
+            underlayClone?.let {
+                runCatching { it.compositorController.onPipModeChanged(false) }
+                runCatching { it.close() }
+            }
+            pendingSession?.takeIf { it !== clone && it !== underlayClone }?.let {
+                runCatching { it.close() }
+            }
+
+            nativePipSourceSession = null
+            nativePipSourceKeepAliveView = null
+            nativePipSourceKeepAliveParent = null
+            nativePipSourceViewportWidth = 0
+            nativePipSourceViewportHeight = 0
+            nativePipCloneSession = null
+            nativePipCloneView = null
+            nativePipPendingCloneSession = null
+            nativePipPendingCloneView = null
+            nativePipTabId = null
+            nativeClonePipModeNotified = false
+            pipRequestPending = false
+            nativePipExitRestorePending = false
+            nativePipExitAcked = false
+            nativePipCleanupInProgress = false
+            nativePipExitUseComposeRebind = false
+            nativePipDisplaySession = null
+            PipDiagnostics.record(
+                context,
+                "NATIVE_PIP_EXIT_COMPOSE_REBIND_PREPARED reason=$reason frameHold=$nativePipExitAwaitingFirstComposite portAvailable=${sourceTab?.pipControlPort != null}"
+            )
+            return
+        }
+
         nativePipCleanupInProgress = true
         val activeView = nativePipCloneView ?: mainView
         val underlayClone = nativePipDisplaySession?.takeIf { it !== clone }
+        val sourceAlreadyOnMain = mainView.getSession() === source
+        if ((nativePipExitSnapshot != null || nativePipExitSnapshotCapturePending) && !sourceAlreadyOnMain) {
+            nativePipExitSourceSession = source
+            nativePipExitAwaitingFirstComposite = true
+            nativePipExitCompositorReady = false
+            nativePipExitVideoFrameSeen = sourceTab == null ||
+                (sourceTab.pipControlPort == null && !sourceTab.isMediaPlaying)
+        } else if (sourceAlreadyOnMain) {
+            nativePipExitSnapshot = null
+            nativePipExitSnapshotTabId = null
+            nativePipExitSourceSession = null
+            nativePipExitAwaitingFirstComposite = false
+            nativePipExitCompositorReady = false
+            nativePipExitVideoFrameSeen = false
+        }
 
         if (nativePipSourceKeepAliveView != null) {
             restorePreparedNativePipSourceView()
@@ -1633,11 +2111,14 @@ class BrowserController(
         } else {
             clearNativePipRecovery("android_pip_closed")
             pipRequestPending = false
-            if (nativePipCloneSession != null) {
-                finishNativePipClone(notifyGecko = true)
+            if (nativePipCloneSession != null || nativePipDisplaySession != null) {
+                finishNativePipClone(notifyGecko = true, captureExitFrame = true)
             } else {
                 restorePreparedNativePipSourceView()
                 nativePipTabId = null
+            }
+            if (nativePipExitRestorePending && nativePipExitAcked) {
+                completeDeferredNativePipExit("android_pip_mode_exited")
             }
         }
     }
@@ -1852,10 +2333,46 @@ class BrowserController(
             view.post {
                 if (attachedGeckoView === view && activeSession?.isOpen == true && tabId == activeTabId) {
                     runCatching {
+                        val isPipExitSource = activeSession === nativePipExitSourceSession &&
+                            nativePipExitSourceAttachedView !== view
+                        val sourceTab = if (isPipExitSource) {
+                            tabs.firstOrNull { it.session === activeSession }
+                        } else null
                         if (view.getSession() !== activeSession) view.setSession(activeSession)
+                        if (isPipExitSource) {
+                            nativePipExitSourceAttachedView = view
+                            nativePipExitCompositorReady = false
+                            nativePipExitVideoFrameSeen = sourceTab == null ||
+                                (sourceTab.pipControlPort == null && !sourceTab.isMediaPlaying)
+                        }
                         activeSession.setActive(true)
                         activeSession.setFocused(true)
                         if (activeSession === nativePipCloneSession) notifyNativeClonePipMode()
+                        if (isPipExitSource) {
+                            runCatching { activeSession.getSessionPictureInPicture().setKeepActive(false) }
+                            if (sourceTab == null) {
+                                nativePipExitVideoFrameSeen = true
+                            } else {
+                                sourceTab.pendingPipFullscreenExit = true
+                                val port = sourceTab.pipControlPort
+                                if (port == null) {
+                                    PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_QUEUED tab=${sourceTab.id} reason=source_rebind")
+                                } else {
+                                    runCatching {
+                                        port.postMessage(JSONObject().put("type", "exitFullscreen"))
+                                    }.onSuccess {
+                                        sourceTab.pendingPipFullscreenExit = false
+                                        PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_COMMAND_SENT tab=${sourceTab.id} reason=source_rebind")
+                                    }.onFailure { error ->
+                                        PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_COMMAND_FAILED ${error.javaClass.simpleName}: ${error.message}")
+                                    }
+                                }
+                            }
+                            if (!nativePipExitAwaitingFirstComposite) {
+                                nativePipExitSourceSession = null
+                                nativePipExitSourceAttachedView = null
+                            }
+                        }
                     }
                 }
                 if (nativePipExitRestorePending && nativePipExitAcked) {
@@ -1877,10 +2394,16 @@ class BrowserController(
 
     fun releaseGeckoView(tabId: String, view: GeckoView, capturePreview: Boolean = true) {
         if (attachedGeckoView === view) attachedGeckoView = null
+        if (nativePipExitSourceAttachedView === view) {
+            nativePipExitSourceAttachedView = null
+            nativePipExitCompositorReady = false
+            nativePipExitVideoFrameSeen = false
+        }
         if (nativePipCloneView === view && nativePipDisplaySession === nativePipCloneSession) {
             nativePipCloneView = null
         }
         val shouldCapturePreview = capturePreview &&
+            view.getSession() != null &&
             view.getSession() !== nativePipCloneSession &&
             view.getSession() !== nativePipDisplaySession
         val capture = if (shouldCapturePreview) runCatching { view.capturePixels() }.getOrNull() else null
@@ -1971,6 +2494,18 @@ class BrowserController(
         } else {
             restorePreparedNativePipSourceView()
         }
+        nativePipExitSourceSession?.let { source ->
+            runCatching { source.getSessionPictureInPicture().setKeepActive(false) }
+            runCatching { source.setActive(false) }
+        }
+        nativePipExitCaptureGeneration++
+        nativePipExitSnapshotCapturePending = false
+        nativePipExitSnapshot = null
+        nativePipExitSnapshotTabId = null
+        nativePipExitAwaitingFirstComposite = false
+        nativePipExitSourceSession = null
+        nativePipExitSourceAttachedView = null
+        nativePipExitUseComposeRebind = false
         HumshriPipSessionHolder.sourceSession?.let { HumshriPipSessionHolder.closeFromBrowser(it) }
         downloadTransfer.cancelPendingDestinations(downloads)
         pendingDownloadDestination = null

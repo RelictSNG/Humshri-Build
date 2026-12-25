@@ -43,6 +43,7 @@
       connected: video.isConnected,
       paused: video.paused,
       ended: video.ended,
+      fullscreen: !!document.fullscreenElement && (document.fullscreenElement === video || document.fullscreenElement.contains(video)),
       readyState: video.readyState,
       networkState: video.networkState,
       duration: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : -1,
@@ -78,7 +79,64 @@
     try {
       const controlPort = browser.runtime.connectNative(NATIVE_APP);
       controlPort.onMessage.addListener((message) => {
-        if (!message || message.type !== "exitFullscreen") return;
+        if (!message) return;
+        if (message.type === "probeVideoFrame") {
+          const requestedVideoId = Number(message.videoId) || 0;
+          const videos = Array.from(document.querySelectorAll("video"));
+          let target = requestedVideoId
+            ? videos.find((video) => tracked.get(video) === requestedVideoId &&
+                !video.paused && !video.ended)
+            : null;
+          if (!target) {
+            target = videos
+              .filter((video) => !video.paused && !video.ended)
+              .sort((a, b) => {
+                const ar = a.getBoundingClientRect();
+                const br = b.getBoundingClientRect();
+                return (br.width * br.height) - (ar.width * ar.height);
+              })[0] || null;
+          }
+          if (!target) {
+            const pausedFrame = videos.find((video) =>
+              video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0
+            );
+            if (pausedFrame) {
+              send("native_video_frame_probe_unavailable", pausedFrame, {
+                requestedVideoId,
+                reason: "paused-frame-ready"
+              });
+            } else {
+              send("native_video_frame_probe_waiting", null, {
+                requestedVideoId,
+                videoCount: videos.length
+              });
+            }
+            return;
+          }
+          if (typeof target.requestVideoFrameCallback !== "function") {
+            send("native_video_frame_probe_unsupported", target, { requestedVideoId });
+            return;
+          }
+          try {
+            target.requestVideoFrameCallback((now, metadata) => {
+              send("native_video_frame_presented", target, {
+                requestedVideoId,
+                presentedFrames: metadata.presentedFrames,
+                mediaTimeMs: Number.isFinite(metadata.mediaTime)
+                  ? Math.round(metadata.mediaTime * 1000)
+                  : -1,
+                expectedDisplayTime: metadata.expectedDisplayTime
+              });
+            });
+          } catch (error) {
+            send("native_video_frame_probe_failed", target, {
+              requestedVideoId,
+              error: String(error && error.message || error).slice(0, 160)
+            });
+          }
+          return;
+        }
+        if (message.type !== "exitFullscreen") return;
         const hadFullscreen = Boolean(document.fullscreenElement);
         if (!hadFullscreen) {
           send("native_exit_fullscreen_noop", null, { hadFullscreen: false });
@@ -121,7 +179,8 @@
       parents.set(video, parent);
       send("video_node_added", video, { reason });
       for (const name of ["playing", "pause", "waiting", "stalled", "ended", "emptied",
-                          "loadstart", "loadedmetadata", "durationchange", "error", "seeking", "seeked"]) {
+                          "loadstart", "loadedmetadata", "loadeddata", "canplay", "canplaythrough",
+                          "durationchange", "error", "seeking", "seeked"]) {
         video.addEventListener(name, () => send("video_" + name, video), true);
       }
     } else if (parents.get(video) !== parent) {

@@ -274,6 +274,16 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
                         onRelease = { view -> controller.releaseGeckoView(activeTab.id, view) }
                     )
                 }
+                if (controller.nativePipExitSnapshotTabId == activeTab.id) {
+                    controller.nativePipExitSnapshot?.let { snapshot ->
+                        Image(
+                            bitmap = snapshot.asImageBitmap(),
+                            contentDescription = null,
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                }
             } else if (!showTabSwitcher) {
                 HomeScreen(
                     value = address,

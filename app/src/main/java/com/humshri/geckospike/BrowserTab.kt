@@ -28,6 +28,9 @@ class BrowserTab(
     var previewBitmap by mutableStateOf<Bitmap?>(null)
     var isMediaPlaying by mutableStateOf(false)
     var mediaSession: MediaSession? = null
+    var activeVideoElementId: Int? = null
+    var activeVideoDurationMs: Long = 0L
+    var activeVideoSource: String? = null
     var pipControlPort: WebExtension.Port? = null
     var pendingPipFullscreenExit = false
 }
