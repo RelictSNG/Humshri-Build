@@ -1087,12 +1087,12 @@ class BrowserController(
                 { error: Throwable? ->
                     PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_ERROR ${error?.javaClass?.simpleName}: ${error?.message}")
                     closeUnderlay()
-                    releaseNativePipClone(source, clone)
+                    releaseNativePipClone(source, clone, requestFullscreenExit = notifyGecko)
                 }
             )
         } else {
             closeUnderlay()
-            releaseNativePipClone(source, clone)
+            releaseNativePipClone(source, clone, requestFullscreenExit = notifyGecko)
         }
     }
 

@@ -35,6 +35,8 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 **Current test build:** `0.002.0041` (version code 44).
 
+**Current test build:** `0.002.0041` (version code 44).
+
 **Current test build:** `0.002.0040` (version code 43).
 
 **Current test build:** `0.002.0039` (version code 42).
