@@ -115,12 +115,20 @@ class BrowserNavigationPolicyTest {
         assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
             hasUserGesture = true,
             isRedirect = false,
-            desktopYoutubeAppRequest = false
+            desktopYoutubeAppRequest = false,
+            targetUri = "https://www.youtube.com/watch?v=abc"
         ))
         assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
             hasUserGesture = false,
             isRedirect = false,
-            desktopYoutubeAppRequest = true
+            desktopYoutubeAppRequest = true,
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = true,
+            isRedirect = false,
+            desktopYoutubeAppRequest = false,
+            targetUri = "https://www.youtube.com/signin?action=auth"
         ))
     }
 

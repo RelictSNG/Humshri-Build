@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Humshri PiP lifecycle diagnostics",
-  "version": "1.0",
+  "version": "0.002.0031",
   "description": "Collects minimal YouTube media and document lifecycle events for PiP diagnostics.",
   "incognito": "not_allowed",
   "browser_specific_settings": {

@@ -115,9 +115,20 @@ internal class BrowserAudioFocusController(context: Context) {
                 record("AUDIO_FOCUS_NOT_REQUESTED type=ambient tab=$ownerTabId")
                 return
             }
-            "transient" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+            "transient" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK
             "transient-solo" -> AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE
             else -> AudioManager.AUDIOFOCUS_GAIN
+        }
+        val playAndRecord = sessionType == "play-and-record"
+        val usage = if (playAndRecord) {
+            AudioAttributes.USAGE_VOICE_COMMUNICATION
+        } else {
+            AudioAttributes.USAGE_MEDIA
+        }
+        val contentType = if (playAndRecord) {
+            AudioAttributes.CONTENT_TYPE_SPEECH
+        } else {
+            AudioAttributes.CONTENT_TYPE_MUSIC
         }
 
         if (requestedGain == gain && focusRequest != null) return
@@ -126,8 +137,8 @@ internal class BrowserAudioFocusController(context: Context) {
         val request = AudioFocusRequest.Builder(gain)
             .setAudioAttributes(
                 AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(usage)
+                    .setContentType(contentType)
                     .build()
             )
             .setWillPauseWhenDucked(false)
@@ -147,18 +158,18 @@ internal class BrowserAudioFocusController(context: Context) {
             AudioManager.AUDIOFOCUS_REQUEST_GRANTED -> {
                 delayed = false
                 transientLoss = false
-                record("AUDIO_FOCUS_GRANTED type=$sessionType gain=$gain tab=$ownerTabId")
+                record("AUDIO_FOCUS_GRANTED type=$sessionType gain=$gain usage=$usage contentType=$contentType tab=$ownerTabId")
             }
             AudioManager.AUDIOFOCUS_REQUEST_DELAYED -> {
                 delayed = true
                 transientLoss = false
-                record("AUDIO_FOCUS_DELAYED type=$sessionType tab=$ownerTabId")
+                record("AUDIO_FOCUS_DELAYED type=$sessionType gain=$gain usage=$usage tab=$ownerTabId")
                 notifyGecko(current, MediaSession.SYSTEM_AUDIO_FOCUS_TRANSIENT_LOSS)
             }
             else -> {
                 delayed = false
                 transientLoss = false
-                record("AUDIO_FOCUS_DENIED type=$sessionType tab=$ownerTabId")
+                record("AUDIO_FOCUS_DENIED type=$sessionType gain=$gain usage=$usage tab=$ownerTabId")
                 notifyGecko(current, MediaSession.SYSTEM_AUDIO_FOCUS_PERMANENT_LOSS)
             }
         }

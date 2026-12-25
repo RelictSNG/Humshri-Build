@@ -75,7 +75,10 @@ internal object BrowserNavigationPolicy {
         triggerUri: String? = null,
         targetUri: String? = null
     ): Boolean {
-        if (!isRedirect) return hasUserGesture || desktopYoutubeAppRequest
+        if (!isRedirect) {
+            if (!hasUserGesture && !desktopYoutubeAppRequest) return false
+            return targetUri.isNullOrBlank() || isSafeYoutubeContentDestination(targetUri)
+        }
         if (triggerUri.isNullOrBlank() || targetUri.isNullOrBlank()) return false
         return isGoogleSearchOrOutbound(triggerUri) &&
             isSafeYoutubeContentDestination(targetUri)

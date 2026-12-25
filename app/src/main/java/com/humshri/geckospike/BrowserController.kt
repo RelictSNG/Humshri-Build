@@ -275,10 +275,10 @@ class BrowserController(
                     triggerUri = request.triggerUri,
                     targetUri = requestedUri
                 )
-                if (request.isRedirect && requestedUri.contains("youtube.com", ignoreCase = true)) {
+                if (requestedUri.contains("youtube.com", ignoreCase = true)) {
                     PipDiagnostics.record(
                         context,
-                        "NAV_YOUTUBE_REDIRECT tab=${tab.id} gesture=${request.hasUserGesture} trigger=${BrowserNavigationPolicy.describeNavigationUrl(request.triggerUri)} target=${BrowserNavigationPolicy.describeNavigationUrl(requestedUri)} normalize=${normalizeYoutube}"
+                        "NAV_YOUTUBE_REQUEST tab=${tab.id} redirect=${request.isRedirect} gesture=${request.hasUserGesture} trigger=${BrowserNavigationPolicy.describeNavigationUrl(request.triggerUri)} target=${BrowserNavigationPolicy.describeNavigationUrl(requestedUri)} normalize=${normalizeYoutube}"
                     )
                 }
                 if (normalizeYoutube &&
@@ -289,7 +289,7 @@ class BrowserController(
                     val loader = GeckoSession.Loader().uri(mobileYoutubeUri)
                     request.triggerUri
                         ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
-                        ?.let(loader::referrer)
+                        ?.let { referrer -> loader.referrer(referrer) }
                     session.load(loader)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
