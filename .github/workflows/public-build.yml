@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: geckoview-spike
+          ref: fix/pip-exit-frame-and-media-duration-0045-rebased
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
@@ -181,11 +181,20 @@ jobs:
           fi
 
       - name: Verify public test signing key is available
+        id: verify_public_test_signing_key
         if: steps.sync.outputs.build_needed == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          KEY_INFO="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey)"
+          ACTUAL_CERT_SHA256="$(printf '%s\n' "$KEY_INFO" | sed -n 's/.*SHA256: //p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          EXPECTED_CERT_SHA256="ad962cfc3c83092eb9446a9cbe96d1d43f40077bf058fb43473eebf43b081a80"
+          test -n "$ACTUAL_CERT_SHA256"
+          if [ "$ACTUAL_CERT_SHA256" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::Restored public test key does not match the established publicbuild2 signer; refusing to publish an incompatible APK."
+            exit 1
+          fi
+          echo "signingCertSha256=$ACTUAL_CERT_SHA256"
 
       - name: Set up Gradle without caching
         if: steps.sync.outputs.build_needed == 'true'
@@ -244,7 +253,7 @@ jobs:
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
 
       - name: Save persistent public test signing key
-        if: always() && steps.sync.outputs.build_needed == 'true'
+        if: always() && steps.sync.outputs.build_needed == 'true' && steps.verify_public_test_signing_key.outcome == 'success'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.android/debug.keystore
