@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import pathlib
 import shutil
+import subprocess
 import tempfile
 import zipfile
 import sys
@@ -240,7 +241,7 @@ def patch_aar(
         actor_file = temp_dir / (pathlib.Path(ACTOR_PATH).name + ".mjs")
         actor_file.write_bytes(patched_actor)
         if shutil.which("node"):
-            subprocess_result = __import__("subprocess").run(
+            subprocess_result = subprocess.run(
                 ["node", "--check", str(actor_file)],
                 check=False,
                 capture_output=True,
