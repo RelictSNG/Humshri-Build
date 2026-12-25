@@ -14,8 +14,8 @@ android {
         applicationId = "com.humshri.geckospike.publicbuild"
         minSdk = 26
         targetSdk = 35
-        versionCode = 26
-        versionName = "0.002.0023"
+        versionCode = 27
+        versionName = "0.002.0024"
     }
     buildFeatures {
         compose = true

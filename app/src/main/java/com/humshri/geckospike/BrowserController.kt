@@ -10,7 +10,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,8 +42,6 @@ class BrowserController(
     var pendingDownloadDestination by mutableStateOf<BrowserDownloadDestinationRequest?>(null)
         private set
     private val queuedDownloadDestinations = java.util.ArrayDeque<BrowserDownloadDestinationRequest>()
-    var viewGeneration by mutableIntStateOf(0)
-        private set
     private var attachedGeckoView: GeckoView? = null
 
     private val sessionStore = BrowserSessionStore(context)
@@ -68,8 +65,6 @@ class BrowserController(
         get() = nativePipDisplaySession ?: activeTab.session
     private var lastFullscreenTabId: String? = null
     private var lastFullscreenExitAtMs = 0L
-    private var activityWasPaused = false
-    private var skipNextPreviewCapture = false
 
     val activeTab: BrowserTab
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
@@ -297,6 +292,10 @@ class BrowserController(
             }
 
             override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
+                PipDiagnostics.record(
+                    context,
+                    "MEDIA_SESSION_DEACTIVATED_CALLBACK tab=${tab.id} sessionMatches=${session === tab.session} mediaSessionMatches=${activeMediaSession === mediaSession} playing=${mediaPlaying || tab.isMediaPlaying}"
+                )
                 if (session !== tab.session || activeMediaSession !== mediaSession) return
                 // Gecko can deactivate a MediaSession while its owning tab is no longer
                 // attached to the visible GeckoView. Deactivation alone is not proof that
@@ -358,7 +357,14 @@ class BrowserController(
             }
 
             override fun onPause(session: GeckoSession, mediaSession: MediaSession) {
-                if (session !== tab.session || activeMediaSession !== mediaSession) return
+                PipDiagnostics.record(
+                    context,
+                    "MEDIA_PAUSE_CALLBACK_RECEIVED tab=${tab.id} sessionMatches=${session === tab.session} mediaSessionMatches=${activeMediaSession === mediaSession}"
+                )
+                if (session !== tab.session || activeMediaSession !== mediaSession) {
+                    PipDiagnostics.record(context, "MEDIA_PAUSE_CALLBACK_IGNORED tab=${tab.id} reason=stale_session_identity")
+                    return
+                }
                 mediaPlaying = false
                 tab.isMediaPlaying = false
                 Log.i("HumshriGecko", "Media PAUSE tab=" + tab.id)
@@ -953,10 +959,9 @@ class BrowserController(
     }
 
     fun onActivityPaused(isInPictureInPictureMode: Boolean) {
-        // PiP is still a visible Activity state, not an ordinary background transition.
-        // Avoid scheduling a GeckoView surface recreation merely because PiP paused us.
+        // Activity focus loss does not require replacing the GeckoView or its display.
+        // Keep the session attached; only update focus and record whether this is a PiP handoff.
         val enteringOrInPip = isInPictureInPictureMode || nativePipTabId != null
-        if (!enteringOrInPip) activityWasPaused = true
         tabs.firstOrNull { it.id == activeTabId }?.session?.setFocused(false)
         PipDiagnostics.record(
             context,
@@ -994,10 +999,7 @@ class BrowserController(
 
     fun releaseGeckoView(tabId: String, view: GeckoView, capturePreview: Boolean = true) {
         if (attachedGeckoView === view) attachedGeckoView = null
-        val shouldCapturePreview = capturePreview &&
-            view.getSession() !== nativePipCloneSession &&
-            !skipNextPreviewCapture
-        if (skipNextPreviewCapture) skipNextPreviewCapture = false
+        val shouldCapturePreview = capturePreview && view.getSession() !== nativePipCloneSession
         val capture = if (shouldCapturePreview) runCatching { view.capturePixels() }.getOrNull() else null
         runCatching { view.releaseSession() }
         if (tabId == activeMediaTabId && mediaPlaying) {
@@ -1055,15 +1057,8 @@ class BrowserController(
 
     fun onActivityResumed() {
         val session = activeTabOrNull()?.session ?: return
-        val recreateSurface = activityWasPaused && attachedGeckoView != null
-        activityWasPaused = false
-        if (recreateSurface) {
-            // Android can recycle the TextureView surface while the Activity is hidden.
-            // Recreate GeckoView itself so Gecko receives a fresh GeckoDisplay surface.
-            skipNextPreviewCapture = true
-            viewGeneration++
-            Log.i("HumshriGecko", "Activity resumed after background; recreating GeckoView surface")
-        }
+        // Keep the existing GeckoView attached. GeckoView owns display/surface lifecycle
+        // across Activity visibility changes; rebuilding the View here interrupts media.
         runCatching {
             if (session.isOpen) {
                 session.setActive(true)
