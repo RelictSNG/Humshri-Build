@@ -18,7 +18,7 @@ The owner requested implementation of useful GitHub repository automation while 
 ## Intended changes
 1. Add public-repository Dependabot updates for Gradle and GitHub Actions.
 2. Add CodeQL Kotlin/Java security analysis on trusted main pushes, pull requests targeting main, and weekly schedule.
-3. Keep all external Actions pinned to full commit SHAs, with read-only source permissions and narrowly scoped CodeQL report permission.
+3. Keep all external Actions pinned to full commit SHAs, with read-only source permissions and narrowly scoped CodeQL report permission. Use CodeQL `autobuild`: GitHub documents that `none` analyzes Java only and excludes Kotlin; Humshri must analyze Kotlin too.
 4. Do not modify application source, version, package ID, signing, public build workflow, or private repository configuration.
 
 ## Files
