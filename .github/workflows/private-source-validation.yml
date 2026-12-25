@@ -255,8 +255,10 @@ jobs:
 
       - name: Final validation summary
         if: success()
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
         run: |
           echo "Private source ref: $SOURCE_REF"
-          echo "Private source commit: ${{ steps.source.outputs.sha }}"
+          echo "Private source commit: $SOURCE_SHA"
           echo "Security scans, JS checks, Gradle tests and debug APK assembly passed."
           echo "No APK, source archive, test report or raw private log was uploaded."
