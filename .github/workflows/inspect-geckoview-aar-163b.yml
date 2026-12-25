@@ -1,0 +1,78 @@
+name: Inspect GeckoView 163 AAR layout (format)
+
+on:
+  push:
+    branches:
+      - inspect-geckoview-aar-163
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact GeckoView Beta AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-beta-arm64-v8a/163.0.20261218090400/geckoview-beta-arm64-v8a-163.0.20261218090400.aar"
+          curl --fail --location --retry 3 --output /tmp/geckoview-163.aar "$URL"
+          sha256sum /tmp/geckoview-163.aar | tee aar-sha256.txt
+          stat -c 'AAR_SIZE_BYTES=%s' /tmp/geckoview-163.aar | tee -a aar-sha256.txt
+      - name: Inspect AAR and omnijar format
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import hashlib
+          import pathlib
+          import zipfile
+          aar = pathlib.Path("/tmp/geckoview-163.aar")
+          report = []
+          sha = lambda data: hashlib.sha256(data).hexdigest()
+          with zipfile.ZipFile(aar) as z:
+              names = z.namelist()
+              report.append(f"AAR_ENTRIES={len(names)}")
+              for n in names:
+                  if n.endswith("omni.ja") or n.endswith("classes.jar") or n.endswith(".so"):
+                      info = z.getinfo(n)
+                      report.append(f"AAR_ENTRY {n} size={info.file_size} compressed={info.compress_size}")
+              omni = [n for n in names if n.endswith("omni.ja")]
+              if not omni:
+                  report.append("RESULT=NO_OMNIJAR_IN_AAR")
+              for name in omni:
+                  data = z.read(name)
+                  report += [f"OMNIJAR_PATH={name}", f"OMNIJAR_SIZE={len(data)}", f"OMNIJAR_SHA256={sha(data)}", "OMNIJAR_MAGIC_HEX="+data[:32].hex()]
+                  p = pathlib.Path("/tmp/omni.ja")
+                  p.write_bytes(data)
+                  try:
+                      with zipfile.ZipFile(p) as oz:
+                          inner = oz.namelist()
+                          report.append(f"OMNIJAR_FORMAT=ZIP entries={len(inner)}")
+                          wanted = [n for n in inner if n.endswith("PictureInPictureChild.sys.mjs") or n.endswith("GeckoViewPictureInPicturePlayerChild.sys.mjs") or n.endswith("GeckoViewPictureInPicture.sys.mjs")]
+                          for actor in wanted:
+                              body = oz.read(actor)
+                              report += [f"ACTOR_PATH={actor}", f"ACTOR_SHA256={sha(body)}"]
+                              for i, line in enumerate(body.decode("utf-8", "replace").splitlines(), 1):
+                                  if any(k in line for k in ("cloneElementVisually", "requestVideoFrameCallback", "async setupPlayer", "setupPlayer(")):
+                                      report.append(f"{actor}:{i}:{line.strip()}")
+                          if not wanted:
+                              report.append("RESULT=ACTOR_FILES_NOT_FOUND_IN_ZIP")
+                  except zipfile.BadZipFile:
+                      report.append("OMNIJAR_FORMAT=NOT_ZIP")
+                      report.append("RESULT=NEED_FORMAT_SPECIFIC_DECODER")
+          pathlib.Path("inspection.txt").write_text("\n".join(report)+"\n", encoding="utf-8")
+          print("\n".join(report))
+          PY
+      - name: Upload inspection report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: geckoview-163-aar-format
+          path: |
+            inspection.txt
+            aar-sha256.txt
+          if-no-files-found: warn
+          retention-days: 7
