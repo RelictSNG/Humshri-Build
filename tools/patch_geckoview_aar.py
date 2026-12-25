@@ -6,7 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import pathlib
-import subprocess
+import shutil
 import tempfile
 import zipfile
 import sys
@@ -19,6 +19,7 @@ GECKOVIEW_VERSION = "163.0.20261218090400"
 EXPECTED_AAR_SHA256 = "64ca4b505cd9262a38b57977b068577a99c108d30c6cc2f62c31fb49173c44d6"
 EXPECTED_OMNI_SHA256 = "786c5433ee0ea05ecf3a0db3233b272cd7623c82f5e8364d244ff9ef7feaa203"
 EXPECTED_ACTOR_SHA256 = "0493dffc7da44f0d7d026cb78cc7dd865b55fa0daa8f9b1d9f7026efe205f961"
+EXPECTED_PATCHED_ACTOR_SHA256 = "679fdf94041eb8b2ea0d71eeb51a4d9f55d63cdc66146c800e39d6e175e45966"
 OMNI_PATH = "assets/omni.ja"
 ACTOR_PATH = "moz-src/toolkit/actors/PictureInPictureChild.sys.mjs"
 
@@ -61,9 +62,130 @@ def verify_apk(apk_path: pathlib.Path, info_path: pathlib.Path) -> None:
     print("APK_CONTAINS_PATCHED_GECKOVIEW_ACTOR=PASS")
 
 
+def apply_actor_patch(original_actor: bytes) -> bytes:
+    text = original_actor.decode("utf-8")
+    replacements = [
+        (
+            """  async closePictureInPicture({ reason }) {
+    let video = this.getWeakVideo();""",
+            """  async closePictureInPicture({ reason }) {
+    if (this.frameReadyReject) {
+      this.frameReadyReject(new Error(`PiP closed before first frame: ${reason}`));
+    }
+    let video = this.getWeakVideo();""",
+            "closePictureInPicture cancellation hook",
+        ),
+        (
+            """    this.setTextTrackFontSize();
+
+    originatingVideo.cloneElementVisually(playerVideo);""",
+            """    this.setTextTrackFontSize();
+
+    // The clone promise for decoder-backed video confirms that its secondary
+    // VideoFrameContainer is installed, not that the target has received a frame.
+    // Register the target callback first and make setupPlayer resolve only after
+    // both milestones have completed.
+    let frameCallbackId = null;
+    let frameTimeoutId = null;
+    let rejectFirstFrame = null;
+    const firstFramePromise = new Promise((resolve, reject) => {
+      const cleanup = () => {
+        if (frameTimeoutId !== null) {
+          this.contentWindow.clearTimeout(frameTimeoutId);
+          frameTimeoutId = null;
+        }
+        if (frameCallbackId !== null) {
+          if (typeof playerVideo.cancelVideoFrameCallback === "function") {
+            playerVideo.cancelVideoFrameCallback(frameCallbackId);
+          }
+          frameCallbackId = null;
+        }
+        if (this.frameReadyReject === rejectFirstFrame) {
+          this.frameReadyReject = null;
+        }
+      };
+      rejectFirstFrame = error => {
+        cleanup();
+        reject(error);
+      };
+      this.frameReadyReject = rejectFirstFrame;
+      frameTimeoutId = this.contentWindow.setTimeout(() => {
+        rejectFirstFrame(new Error("Timed out waiting for first PiP video frame"));
+      }, 5000);
+      if (typeof playerVideo.requestVideoFrameCallback !== "function") {
+        rejectFirstFrame(
+          new Error("requestVideoFrameCallback is unavailable on PiP target")
+        );
+        return;
+      }
+      try {
+        frameCallbackId = playerVideo.requestVideoFrameCallback((...frame) => {
+          frameCallbackId = null;
+          cleanup();
+          resolve(frame[1]);
+        });
+      } catch (error) {
+        rejectFirstFrame(error);
+      }
+    });
+    firstFramePromise.catch(() => undefined);
+
+    let clonePromise;
+    try {
+      clonePromise = originatingVideo.cloneElementVisually(playerVideo);
+    } catch (error) {
+      rejectFirstFrame(error);
+      throw error;
+    }""",
+            "first-frame promise and visual clone await",
+        ),
+        (
+            """    this.contentWindow.addEventListener(
+      "unload",
+      () => {
+        let v = this.getWeakVideo();
+        if (v) {
+          this.untrackOriginatingVideo(v);
+          v.stopCloningElementVisually();
+        }
+        this.weakVideo = null;
+      },
+      { once: true }
+    );""",
+            """    this.contentWindow.addEventListener(
+      "unload",
+      () => {
+        let v = this.getWeakVideo();
+        if (v) {
+          this.untrackOriginatingVideo(v);
+          v.stopCloningElementVisually();
+        }
+        this.weakVideo = null;
+      },
+      { once: true }
+    );
+
+    try {
+      await Promise.all([clonePromise, firstFramePromise]);
+    } catch (error) {
+      if (this.frameReadyReject) {
+        this.frameReadyReject(error);
+      }
+      throw error;
+    }""",
+            "setupPlayer readiness barrier",
+        ),
+    ]
+    for old, new, label in replacements:
+        count = text.count(old)
+        if count != 1:
+            raise RuntimeError(f"Expected exactly one source anchor for {label}, found {count}")
+        text = text.replace(old, new, 1)
+    return text.encode("utf-8")
+
+
 def patch_aar(
     aar_path: pathlib.Path,
-    patch_path: pathlib.Path,
     output_path: pathlib.Path,
     info_path: pathlib.Path,
 ) -> None:
@@ -108,36 +230,28 @@ def patch_aar(
                 f"Unexpected GeckoView PiP actor: expected {EXPECTED_ACTOR_SHA256}, got {actor_sha}"
             )
 
-        actor_file = temp_dir / ACTOR_PATH
-        actor_file.parent.mkdir(parents=True, exist_ok=True)
-        actor_file.write_bytes(original_actor)
-        patch_result = subprocess.run(
-            [
-                "patch",
-                "--batch",
-                "--forward",
-                "--fuzz=0",
-                "-p1",
-                "-i",
-                str(patch_path.resolve()),
-            ],
-            cwd=temp_dir,
-            check=False,
-            capture_output=True,
-            text=True,
-        )
-        if patch_result.returncode != 0:
-            raise RuntimeError(
-                "Exact GeckoView actor patch did not apply:\n"
-                + patch_result.stdout
-                + patch_result.stderr
-            )
-        patched_actor = actor_file.read_bytes()
+        patched_actor = apply_actor_patch(original_actor)
         patched_actor_sha = sha256(patched_actor)
-        if b"requestVideoFrameCallback" not in patched_actor:
-            raise RuntimeError("Patched actor does not contain the first-frame callback")
-        if b"await Promise.all" not in patched_actor:
-            raise RuntimeError("Patched actor does not await clone and first-frame readiness")
+        if patched_actor_sha != EXPECTED_PATCHED_ACTOR_SHA256:
+            raise RuntimeError(
+                "Unexpected patched actor output: "
+                f"expected={EXPECTED_PATCHED_ACTOR_SHA256} actual={patched_actor_sha}"
+            )
+        actor_file = temp_dir / (pathlib.Path(ACTOR_PATH).name + ".mjs")
+        actor_file.write_bytes(patched_actor)
+        if shutil.which("node"):
+            subprocess_result = __import__("subprocess").run(
+                ["node", "--check", str(actor_file)],
+                check=False,
+                capture_output=True,
+                text=True,
+            )
+            if subprocess_result.returncode != 0:
+                raise RuntimeError(
+                    "Patched PiP actor failed JavaScript syntax validation:\\n"
+                    + subprocess_result.stdout
+                    + subprocess_result.stderr
+                )
 
         preload = list(jar.entries.keys())
         if jar.last_preloaded:
@@ -210,7 +324,7 @@ def patch_aar(
         f"omni_patched_sha256={sha256(patched_omni)}",
         f"actor_original_sha256={actor_sha}",
         f"actor_patched_sha256={patched_actor_sha}",
-        f"patch_sha256={sha256(patch_path.read_bytes())}",
+        f"patcher_sha256={sha256(pathlib.Path(__file__).read_bytes())}",
         "omni_entry_count=5007",
         f"omni_preload_last={jar.last_preloaded}",
         f"aar_patched_sha256={sha256(output_path.read_bytes())}",
@@ -226,7 +340,6 @@ def patch_aar(
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--aar", type=pathlib.Path)
-    parser.add_argument("--patch", type=pathlib.Path)
     parser.add_argument("--out", type=pathlib.Path)
     parser.add_argument("--info", type=pathlib.Path, required=True)
     parser.add_argument("--verify-apk", type=pathlib.Path)
@@ -235,9 +348,9 @@ def main() -> None:
     if args.verify_apk:
         verify_apk(args.verify_apk, args.info)
         return
-    if not args.aar or not args.patch or not args.out:
-        parser.error("--aar, --patch, and --out are required unless --verify-apk is used")
-    patch_aar(args.aar, args.patch, args.out, args.info)
+    if not args.aar or not args.out:
+        parser.error("--aar and --out are required unless --verify-apk is used")
+    patch_aar(args.aar, args.out, args.info)
 
 
 if __name__ == "__main__":
