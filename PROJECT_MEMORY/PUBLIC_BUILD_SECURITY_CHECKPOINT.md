@@ -147,3 +147,31 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 - This retry branch duplicates the same isolated validation configuration to avoid waiting behind an older queued runner on the primary validation branch.
 - Source pin remains exactly `4a30683acf9473c2e3daaf25350f3acbde0816ef`.
 - No application source or build settings differ from the primary 0.002.0019 candidate.
+
+
+## Isolated diagnostic-only validation — Humshri 0.002.0020
+
+Date: 2026-12-25
+Public validation branch: `validation/geckoview-0.002.0020-diagnostics`
+Private source repository: `RelictSNG/Humshri-GPT`
+Exact private source commit to checkout read-only: `17b912299c345efe1b3700afe47a0a1e349cadae`
+Expected public package: `com.humshri.geckospike.publicbuild`
+Expected versionName: `0.002.0020`; versionCode: `23`
+Artifact: `Humshri-0.002.0020-diagnostics`
+
+### Scope
+- Diagnostic-only source changes. No PiP behavior/eligibility/session/task/Activity policy change.
+- App-private bounded diagnostic journal and Settings copy action.
+- Logs distinguish Android leave callbacks, app eligibility decisions, Gecko request/delegate response, token-backed clone creation, Activity launch/create, native PiP entry result, PiP mode callbacks, and cleanup.
+- Records Android SDK/device model, target SDK, PiP feature and PiP AppOps mode.
+- Does not record page URLs, page content, media title, placement token contents, credentials, or account data.
+- Functional root cause and fix are deliberately pending device log review.
+
+### Security and validation plan
+- Public repository only receives sanitized exported source; private checkout is read-only and pinned to the exact source SHA.
+- Stable public-only test signer; no private signing material or analytics credentials.
+- Run unit tests + assembleDebug; verify package, version, source SHA, signature, APK SHA-256, and one-day artifact.
+- No merge, release, or main branch changes.
+- Emulator can check build/install/launch and log-copy UI only. PiP behavior must be tested on POCO X4 GT.
+- Cost limit remains $0.
+- Checkpoint written before changing the workflow source pin or triggering CI.
