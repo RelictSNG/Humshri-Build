@@ -2,7 +2,7 @@ name: Humshri private-source validation (zero-cost runner)
 
 # This workflow must remain on the trusted public main branch.
 # 2026-12-26 revalidation: private 0.002.0045 candidate after Kotlin scope and narrowly scoped Gitleaks fixes.
-# Current private validation head: 96684d223b16eca5dd68803a499d4c48915b30a7 (0045 candidate; exact historical Gitleaks false-positive allowlist).
+# Current private validation head: e1e8c059e9dd6a86edebc7bdf99a8c7d7605b905 (0045 candidate; exact historical signing-certificate fingerprint allowlist).
 # Never add pull_request / pull_request_target triggers: it uses a read-only
 # credential to clone a private repository.
 on:
