@@ -106,6 +106,35 @@ jobs:
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
+      - name: Prepare patched GeckoView 163 AAR in a local Maven repository
+        if: steps.sync.outputs.build_needed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="163.0.20261218090400"
+          ARTIFACT="geckoview-beta-arm64-v8a"
+          BASE_URL="https://maven.mozilla.org/maven2/org/mozilla/geckoview/$ARTIFACT/$VERSION"
+          REPO_PATH="$GITHUB_WORKSPACE/local-maven/org/mozilla/geckoview/$ARTIFACT/$VERSION"
+          mkdir -p "$REPO_PATH"
+          curl --fail --location --retry 3 "$BASE_URL/$ARTIFACT-$VERSION.aar" --output /tmp/geckoview-163-original.aar
+          curl --fail --location --retry 3 "$BASE_URL/$ARTIFACT-$VERSION.pom" --output "$REPO_PATH/$ARTIFACT-$VERSION.pom"
+          if curl --fail --location --retry 2 "$BASE_URL/$ARTIFACT-$VERSION.module" --output "$REPO_PATH/$ARTIFACT-$VERSION.module"; then
+            echo "Downloaded original Gradle module metadata."
+          else
+            rm -f "$REPO_PATH/$ARTIFACT-$VERSION.module"
+            echo "No Gradle module metadata published; Gradle will use the original POM."
+          fi
+          python3 -m pip install --quiet six brotli
+          python3 tools/patch_geckoview_aar.py \
+            --aar /tmp/geckoview-163-original.aar \
+            --out "$REPO_PATH/$ARTIFACT-$VERSION.aar" \
+            --info GECKOVIEW_PATCH_INFO.txt
+          test -s "$REPO_PATH/$ARTIFACT-$VERSION.aar"
+          test -s "$REPO_PATH/$ARTIFACT-$VERSION.pom"
+          test -s GECKOVIEW_PATCH_INFO.txt
+          echo "HUMSHRI_GECKOVIEW_PATCHED_MAVEN=$GITHUB_WORKSPACE/local-maven" >> "$GITHUB_ENV"
+          echo "Prepared patched GeckoView $VERSION; Gradle will resolve the unchanged Maven coordinates from the local repository."
+
       - name: Restore persistent public test signing key
         if: steps.sync.outputs.build_needed == 'true'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -172,6 +201,7 @@ jobs:
           grep -Eq '^source_commit=[0-9a-f]{40}$' SOURCE_REVISION.txt
           mkdir -p dist
           cp "$APK" dist/Humshri.apk
+          python3 tools/patch_geckoview_aar.py --verify-apk dist/Humshri.apk --info GECKOVIEW_PATCH_INFO.txt
           (cd dist && sha256sum Humshri.apk > SHA256SUMS.txt)
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
@@ -207,6 +237,7 @@ jobs:
             dist/Humshri.apk
             dist/SHA256SUMS.txt
             SOURCE_REVISION.txt
+            GECKOVIEW_PATCH_INFO.txt
             app/build/test-results/testDebugUnitTest/*.xml
             app/build/reports/tests/testDebugUnitTest/**
           if-no-files-found: error
