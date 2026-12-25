@@ -13,7 +13,7 @@ on:
       source_ref:
         description: Private Humshri-GPT branch to validate
         required: true
-        default: ci/validate-youtube-pip-transition-20261225-final
+        default: ci/validate-youtube-pip-transition-20261225-final3
         type: string
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      SOURCE_REF: ${{ inputs.source_ref || 'ci/validate-youtube-pip-transition-20261225-final' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'ci/validate-youtube-pip-transition-20261225-final3' }}
     steps:
       - name: Validate requested private branch name
         shell: bash
@@ -53,7 +53,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: ${{ inputs.source_ref || 'automation/security-workflows' }}
+          ref: ${{ env.SOURCE_REF }}
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 0
