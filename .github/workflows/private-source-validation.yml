@@ -235,6 +235,27 @@ jobs:
           selected = [line for line in lines if any(p.search(line) for p in patterns)]
           for line in selected[:12]:
               print(re.sub(r"/home/runner/work/[^ ]+", "<private-workspace>", line)[:240])
+
+          # Kotlin diagnostics are structured and do not require exposing source excerpts
+          # or the raw private Gradle log. Emit only file/line/column + compiler message.
+          kotlin = []
+          for line in lines:
+              if not line.startswith("e: ") or ".kt:" not in line:
+                  continue
+              clean = re.sub(
+                  r"^e: file:///home/runner/work/[^/]+/[^/]+/private-source/geckoview-spike/",
+                  "Kotlin: ",
+                  line,
+              )
+              clean = re.sub(r"^e: .*?/private-source/geckoview-spike/", "Kotlin: ", clean)
+              clean = re.sub(r"\\x1b\\[[0-9;]*m", "", clean)
+              kotlin.append(clean[:500])
+          if kotlin:
+              print(f"Sanitized Kotlin compiler diagnostics ({len(kotlin)}):")
+              for line in kotlin[:40]:
+                  print(line)
+          else:
+              print("No structured Kotlin compiler diagnostics were captured.")
           PY
             exit "$RESULT"
           fi
