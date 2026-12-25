@@ -386,7 +386,7 @@ class BrowserController(
                     mediaPositionMs = (state.position * 1000.0).toLong()
                 }
                 mediaPlaybackRate = state.playbackRate.takeIf { it.isFinite() }?.toFloat() ?: 1f
-                updateSystemMediaSession(mediaPlaying)
+                updateSystemMediaPosition()
             }
 
             override fun onStop(session: GeckoSession, mediaSession: MediaSession) {
@@ -798,6 +798,15 @@ class BrowserController(
         GeckoMediaPlaybackService.update(
             context, playing, title, artist,
             mediaPositionMs, mediaDurationMs, mediaPlaybackRate
+        )
+    }
+
+    private fun updateSystemMediaPosition() {
+        if (activeMediaTabId == null) return
+        GeckoMediaPlaybackService.updatePosition(
+            mediaPositionMs,
+            mediaDurationMs,
+            mediaPlaybackRate
         )
     }
 

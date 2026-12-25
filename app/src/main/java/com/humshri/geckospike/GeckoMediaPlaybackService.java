@@ -16,6 +16,9 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.Handler;
+import android.os.Looper;
+import android.util.Log;
 
 public final class GeckoMediaPlaybackService extends Service {
     private static final String CHANNEL_ID = "humshri_media_playback";
@@ -30,6 +33,7 @@ public final class GeckoMediaPlaybackService extends Service {
     private static volatile Bitmap currentArtwork;
     private static volatile boolean serviceRunning;
     private static volatile boolean taskRemoved;
+    private static volatile GeckoMediaPlaybackService instance;
 
     private static volatile CommandListener commandListener;
 
@@ -71,6 +75,31 @@ public final class GeckoMediaPlaybackService extends Service {
         }
     }
 
+    /** Updates only the playback timeline; position callbacks must not restart the FGS. */
+    public static void updatePosition(long positionMs, long durationMs, float playbackRate) {
+        GeckoMediaPlaybackService service = instance;
+        if (service == null) return;
+        Runnable update = () -> {
+            if (instance != service || !service.foregroundStarted || service.mediaSession == null) return;
+            service.mediaPositionMs = positionMs;
+            boolean durationChanged = service.mediaDurationMs != durationMs;
+            service.mediaDurationMs = durationMs;
+            service.mediaPlaybackRate = playbackRate;
+            if (durationChanged) service.updateMetadata();
+            service.updatePlaybackState();
+            long now = android.os.SystemClock.elapsedRealtime();
+            if (now - service.lastPositionDiagnosticAtMs >= 30_000L) {
+                service.lastPositionDiagnosticAtMs = now;
+                Log.d("HumshriMedia", "Position-only MediaSession update; foreground service unchanged");
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            update.run();
+        } else {
+            service.mainHandler.post(update);
+        }
+    }
+
     public static void updateArtwork(Context context, Bitmap artwork) {
         if (taskRemoved) return;
         currentArtwork = artwork;
@@ -84,10 +113,15 @@ public final class GeckoMediaPlaybackService extends Service {
         context.stopService(new Intent(context, GeckoMediaPlaybackService.class));
     }
 
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private long lastPositionDiagnosticAtMs;
+
     @Override
     public void onCreate() {
         super.onCreate();
+        instance = this;
         serviceRunning = true;
+        Log.i("HumshriMedia", "Media playback service created");
         createNotificationChannel();
         fallbackArtwork = createFallbackArtwork();
         mediaSession = new MediaSession(this, "Humshri GeckoView");
@@ -149,7 +183,7 @@ public final class GeckoMediaPlaybackService extends Service {
             return START_NOT_STICKY;
         }
         if (ACTION_ARTWORK.equals(intent.getAction())) {
-            updateSession(isPlaying, mediaTitle, mediaArtist);
+            updateSession(mediaTitle, mediaArtist);
             Notification notification = buildNotification(isPlaying, mediaTitle, mediaArtist);
             if (foregroundStarted) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -174,7 +208,8 @@ public final class GeckoMediaPlaybackService extends Service {
         mediaPositionMs = intent.getLongExtra("positionMs", PlaybackState.PLAYBACK_POSITION_UNKNOWN);
         mediaDurationMs = intent.getLongExtra("durationMs", 0L);
         mediaPlaybackRate = intent.getFloatExtra("playbackRate", 1f);
-        updateSession(playing, title, artist);
+        Log.d("HumshriMedia", "Full media state update action=" + intent.getAction());
+        updateSession(title, artist);
         Notification notification = buildNotification(playing, title, artist);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -187,12 +222,18 @@ public final class GeckoMediaPlaybackService extends Service {
         return START_NOT_STICKY;
     }
 
-    private void updateSession(boolean playing, String title, String artist) {
+    private void updateSession(String title, String artist) {
+        mediaTitle = title == null || title.isEmpty() ? "Video playback" : title;
+        mediaArtist = artist == null || artist.isEmpty() ? "Humshri" : artist;
+        updateMetadata();
+        updatePlaybackState();
+        mediaSession.setActive(true);
+    }
+
+    private void updateMetadata() {
         MediaMetadata.Builder metadataBuilder = new MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE,
-                        title == null || title.isEmpty() ? "Video playback" : title)
-                .putString(MediaMetadata.METADATA_KEY_ARTIST,
-                        artist == null || artist.isEmpty() ? "Humshri" : artist);
+                .putString(MediaMetadata.METADATA_KEY_TITLE, mediaTitle)
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, mediaArtist);
         Bitmap artwork = currentArtwork;
         if (artwork != null) {
             metadataBuilder.putBitmap(MediaMetadata.METADATA_KEY_ART, artwork);
@@ -202,17 +243,18 @@ public final class GeckoMediaPlaybackService extends Service {
             metadataBuilder.putLong(MediaMetadata.METADATA_KEY_DURATION, mediaDurationMs);
         }
         mediaSession.setMetadata(metadataBuilder.build());
+    }
 
+    private void updatePlaybackState() {
         long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                 | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_STOP;
         if (mediaDurationMs > 0L) actions |= PlaybackState.ACTION_SEEK_TO;
         PlaybackState state = new PlaybackState.Builder()
                 .setActions(actions)
-                .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
-                        mediaPositionMs, playing ? mediaPlaybackRate : 0f)
+                .setState(isPlaying ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED,
+                        mediaPositionMs, isPlaying ? mediaPlaybackRate : 0f)
                 .build();
         mediaSession.setPlaybackState(state);
-        mediaSession.setActive(true);
     }
 
     private Notification buildNotification(boolean playing, String title, String artist) {
@@ -299,6 +341,8 @@ public final class GeckoMediaPlaybackService extends Service {
 
     @Override
     public void onDestroy() {
+        Log.i("HumshriMedia", "Media playback service destroyed");
+        if (instance == this) instance = null;
         serviceRunning = false;
         foregroundStarted = false;
         currentArtwork = null;
