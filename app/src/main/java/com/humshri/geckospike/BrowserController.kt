@@ -964,7 +964,10 @@ class BrowserController(
                 nativePipCloneSession = clone
                 nativePipDisplaySession = clone
                 previousClone?.let { oldClone ->
-                    if (oldClone !== clone) runCatching { oldClone.close() }
+                    if (oldClone !== clone) {
+                        runCatching { oldClone.compositorController.onPipModeChanged(false) }
+                        runCatching { oldClone.close() }
+                    }
                 }
                 if (recoveringNativePip) clearNativePipRecovery("replacement_clone_attached")
                 clone.loadUri("about:blank")
