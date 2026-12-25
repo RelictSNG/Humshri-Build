@@ -20,7 +20,7 @@ GECKOVIEW_VERSION = "163.0.20261218090400"
 EXPECTED_AAR_SHA256 = "64ca4b505cd9262a38b57977b068577a99c108d30c6cc2f62c31fb49173c44d6"
 EXPECTED_OMNI_SHA256 = "786c5433ee0ea05ecf3a0db3233b272cd7623c82f5e8364d244ff9ef7feaa203"
 EXPECTED_ACTOR_SHA256 = "0493dffc7da44f0d7d026cb78cc7dd865b55fa0daa8f9b1d9f7026efe205f961"
-EXPECTED_PATCHED_ACTOR_SHA256 = "679fdf94041eb8b2ea0d71eeb51a4d9f55d63cdc66146c800e39d6e175e45966"
+EXPECTED_PATCHED_ACTOR_SHA256 = "13071b533aa59aecb6265124b1d8cc3b8dd8ebc927298f0f0fc0ce3620f683d1"
 OMNI_PATH = "assets/omni.ja"
 ACTOR_PATH = "moz-src/toolkit/actors/PictureInPictureChild.sys.mjs"
 
@@ -73,6 +73,12 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
     if (this.frameReadyReject) {
       this.frameReadyReject(new Error(`PiP closed before first frame: ${reason}`));
     }
+    if (this.lastFrameFreeze) {
+      this.lastFrameFreeze();
+    }
+    if (this.lastFrameCleanup) {
+      this.lastFrameCleanup();
+    }
     let video = this.getWeakVideo();""",
             "closePictureInPicture cancellation hook",
         ),
@@ -81,6 +87,105 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
 
     originatingVideo.cloneElementVisually(playerVideo);""",
             """    this.setTextTrackFontSize();
+
+    // Keep the last presented PiP frame alive while the source video is reset
+    // or removed. A cross-origin canvas may be tainted, but remains displayable.
+    const snapshotCanvas = doc.createElement("canvas");
+    const snapshotContext = snapshotCanvas.getContext("2d", { alpha: false });
+    snapshotCanvas.setAttribute("aria-hidden", "true");
+    snapshotCanvas.style.cssText =
+      "position:absolute;top:0;left:0;width:100vw;height:100vh;" +
+      "object-fit:contain;object-position:center;background:#000;" +
+      "z-index:1;pointer-events:none;display:none;";
+    doc.body.insertBefore(snapshotCanvas, textTracks);
+
+    let snapshotFrozen = false;
+    let snapshotVisible = false;
+    let snapshotHasFrame = false;
+    let snapshotDisposed = false;
+    let snapshotFrameCallbackId = null;
+    let lastSnapshotAt = -Infinity;
+
+    const showLastFrame = () => {
+      snapshotFrozen = true;
+      if (snapshotHasFrame) {
+        snapshotCanvas.style.display = "block";
+        snapshotVisible = true;
+      }
+    };
+    const resumeLastFrame = () => {
+      snapshotFrozen = false;
+    };
+    const captureLastFrame = now => {
+      if (snapshotDisposed) {
+        return;
+      }
+      if (
+        !snapshotFrozen &&
+        snapshotContext &&
+        playerVideo.readyState >= 2 &&
+        playerVideo.videoWidth > 0 &&
+        playerVideo.videoHeight > 0 &&
+        now - lastSnapshotAt >= 250
+      ) {
+        const sourceWidth = playerVideo.videoWidth;
+        const sourceHeight = playerVideo.videoHeight;
+        const scale = Math.min(1, 960 / Math.max(sourceWidth, sourceHeight));
+        const width = Math.max(1, Math.round(sourceWidth * scale));
+        const height = Math.max(1, Math.round(sourceHeight * scale));
+        try {
+          if (snapshotCanvas.width !== width || snapshotCanvas.height !== height) {
+            snapshotCanvas.width = width;
+            snapshotCanvas.height = height;
+          }
+          snapshotContext.drawImage(playerVideo, 0, 0, width, height);
+          snapshotHasFrame = true;
+          lastSnapshotAt = now;
+          if (snapshotVisible) {
+            snapshotCanvas.style.display = "none";
+            snapshotVisible = false;
+          }
+        } catch (error) {
+          // Do not read back or export pixels; tainted canvases can still be shown.
+        }
+      }
+      if (!snapshotDisposed && typeof playerVideo.requestVideoFrameCallback === "function") {
+        try {
+          snapshotFrameCallbackId = playerVideo.requestVideoFrameCallback(captureLastFrame);
+        } catch (error) {
+          snapshotFrameCallbackId = null;
+        }
+      }
+    };
+    const cleanupLastFrame = () => {
+      if (snapshotDisposed) {
+        return;
+      }
+      snapshotDisposed = true;
+      if (
+        snapshotFrameCallbackId !== null &&
+        typeof playerVideo.cancelVideoFrameCallback === "function"
+      ) {
+        try {
+          playerVideo.cancelVideoFrameCallback(snapshotFrameCallbackId);
+        } catch (error) {}
+        snapshotFrameCallbackId = null;
+      }
+      originatingVideo.removeEventListener("emptied", showLastFrame);
+      originatingVideo.removeEventListener("error", showLastFrame);
+      originatingVideo.removeEventListener("playing", resumeLastFrame);
+      if (this.lastFrameFreeze === showLastFrame) {
+        this.lastFrameFreeze = null;
+      }
+      if (this.lastFrameCleanup === cleanupLastFrame) {
+        this.lastFrameCleanup = null;
+      }
+    };
+    this.lastFrameFreeze = showLastFrame;
+    this.lastFrameCleanup = cleanupLastFrame;
+    originatingVideo.addEventListener("emptied", showLastFrame);
+    originatingVideo.addEventListener("error", showLastFrame);
+    originatingVideo.addEventListener("playing", resumeLastFrame);
 
     // The clone promise for decoder-backed video confirms that its secondary
     // VideoFrameContainer is installed, not that the target has received a frame.
@@ -122,6 +227,7 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
       try {
         frameCallbackId = playerVideo.requestVideoFrameCallback((...frame) => {
           frameCallbackId = null;
+          captureLastFrame(frame[0]);
           cleanup();
           resolve(frame[1]);
         });
@@ -175,6 +281,49 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
       throw error;
     }""",
             "setupPlayer readiness barrier",
+        ),
+        (
+            """    this.stylePlayerVideo(originatingVideo, playerVideo);
+
+    this.onCueChange = this.onCueChange.bind(this);""",
+            """    this.stylePlayerVideo(originatingVideo, playerVideo);
+    snapshotCanvas.style.transform = playerVideo.style.transform;
+    snapshotCanvas.style.transformOrigin = playerVideo.style.transformOrigin;
+    snapshotCanvas.style.objectFit = playerVideo.style.objectFit || "contain";
+    snapshotCanvas.style.objectPosition = playerVideo.style.objectPosition || "center";
+
+    this.onCueChange = this.onCueChange.bind(this);""",
+            "copy playerVideo styles to snapshot",
+        ),
+        (
+            """    this.contentWindow.addEventListener(
+      "unload",
+      () => {
+        let v = this.getWeakVideo();
+        if (v) {
+          this.untrackOriginatingVideo(v);
+          v.stopCloningElementVisually();
+        }
+        this.weakVideo = null;
+      },
+      { once: true }
+    );""",
+            """    this.contentWindow.addEventListener(
+      "unload",
+      () => {
+        if (this.lastFrameCleanup) {
+          this.lastFrameCleanup();
+        }
+        let v = this.getWeakVideo();
+        if (v) {
+          this.untrackOriginatingVideo(v);
+          v.stopCloningElementVisually();
+        }
+        this.weakVideo = null;
+      },
+      { once: true }
+    );""",
+            "cleanup snapshot on unload",
         ),
     ]
     for old, new, label in replacements:
