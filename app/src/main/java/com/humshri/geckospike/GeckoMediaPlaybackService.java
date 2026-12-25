@@ -35,6 +35,26 @@ public final class GeckoMediaPlaybackService extends Service {
     private static volatile boolean taskRemoved;
     private static volatile GeckoMediaPlaybackService instance;
 
+    // Position callbacks can arrive before the foreground service has created its
+    // MediaSession. Keep only the newest callback until the session is ready.
+    private static final Object POSITION_UPDATE_LOCK = new Object();
+    private static long nextPositionSequence;
+    private static PositionUpdate pendingPositionUpdate;
+
+    private static final class PositionUpdate {
+        final long sequence;
+        final long positionMs;
+        final long durationMs;
+        final float playbackRate;
+
+        PositionUpdate(long sequence, long positionMs, long durationMs, float playbackRate) {
+            this.sequence = sequence;
+            this.positionMs = positionMs;
+            this.durationMs = durationMs;
+            this.playbackRate = playbackRate;
+        }
+    }
+
     private static volatile CommandListener commandListener;
 
     public interface CommandListener {
@@ -60,6 +80,10 @@ public final class GeckoMediaPlaybackService extends Service {
     public static void update(Context context, boolean playing, String title, String artist,
                               long positionMs, long durationMs, float playbackRate) {
         if (taskRemoved) return;
+        final long updateSequence;
+        synchronized (POSITION_UPDATE_LOCK) {
+            updateSequence = ++nextPositionSequence;
+        }
         Intent intent = new Intent(context, GeckoMediaPlaybackService.class)
                 .setAction(ACTION_UPDATE)
                 .putExtra("playing", playing)
@@ -67,7 +91,8 @@ public final class GeckoMediaPlaybackService extends Service {
                 .putExtra("artist", artist)
                 .putExtra("positionMs", positionMs)
                 .putExtra("durationMs", durationMs)
-                .putExtra("playbackRate", playbackRate);
+                .putExtra("playbackRate", playbackRate)
+                .putExtra("updateSequence", updateSequence);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
         } else {
@@ -78,25 +103,46 @@ public final class GeckoMediaPlaybackService extends Service {
     /** Updates only the playback timeline; position callbacks must not restart the FGS. */
     public static void updatePosition(long positionMs, long durationMs, float playbackRate) {
         GeckoMediaPlaybackService service = instance;
-        if (service == null) return;
-        Runnable update = () -> {
-            if (instance != service || !service.foregroundStarted || service.mediaSession == null) return;
-            service.mediaPositionMs = positionMs;
-            boolean durationChanged = service.mediaDurationMs != durationMs;
-            service.mediaDurationMs = durationMs;
-            service.mediaPlaybackRate = playbackRate;
-            if (durationChanged) service.updateMetadata();
-            service.updatePlaybackState();
-            long now = android.os.SystemClock.elapsedRealtime();
-            if (now - service.lastPositionDiagnosticAtMs >= 30_000L) {
-                service.lastPositionDiagnosticAtMs = now;
-                Log.d("HumshriMedia", "Position-only MediaSession update; foreground service unchanged");
+        synchronized (POSITION_UPDATE_LOCK) {
+            pendingPositionUpdate = new PositionUpdate(
+                    ++nextPositionSequence, positionMs, durationMs, playbackRate);
+        }
+        if (service != null) {
+            service.mainHandler.post(service::applyPendingPositionUpdate);
+        }
+    }
+
+    private void applyPendingPositionUpdate() {
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            mainHandler.post(this::applyPendingPositionUpdate);
+            return;
+        }
+        if (instance != this || !foregroundStarted || mediaSession == null) return;
+
+        PositionUpdate update;
+        synchronized (POSITION_UPDATE_LOCK) {
+            update = pendingPositionUpdate;
+            if (update == null) return;
+            if (update.sequence <= lastAppliedPositionSequence) {
+                pendingPositionUpdate = null;
+                return;
             }
-        };
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            update.run();
-        } else {
-            service.mainHandler.post(update);
+            pendingPositionUpdate = null;
+        }
+
+        if (update.sequence <= lastAppliedPositionSequence) return;
+        lastAppliedPositionSequence = update.sequence;
+        mediaPositionMs = update.positionMs;
+        boolean durationChanged = mediaDurationMs != update.durationMs;
+        mediaDurationMs = update.durationMs;
+        mediaPlaybackRate = update.playbackRate;
+        if (durationChanged) updateMetadata();
+        updatePlaybackState();
+
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - lastPositionDiagnosticAtMs >= 30_000L) {
+            lastPositionDiagnosticAtMs = now;
+            Log.d("HumshriMedia", "Position-only MediaSession update; foreground service unchanged");
         }
     }
 
@@ -115,6 +161,7 @@ public final class GeckoMediaPlaybackService extends Service {
 
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private long lastPositionDiagnosticAtMs;
+    private long lastAppliedPositionSequence;
 
     @Override
     public void onCreate() {
@@ -202,15 +249,23 @@ public final class GeckoMediaPlaybackService extends Service {
         boolean playing = intent.getBooleanExtra("playing", false);
         String title = intent.getStringExtra("title");
         String artist = intent.getStringExtra("artist");
-        isPlaying = playing;
-        mediaTitle = title == null || title.isEmpty() ? "Video playback" : title;
-        mediaArtist = artist == null || artist.isEmpty() ? "Humshri" : artist;
-        mediaPositionMs = intent.getLongExtra("positionMs", PlaybackState.PLAYBACK_POSITION_UNKNOWN);
-        mediaDurationMs = intent.getLongExtra("durationMs", 0L);
-        mediaPlaybackRate = intent.getFloatExtra("playbackRate", 1f);
-        Log.d("HumshriMedia", "Full media state update action=" + intent.getAction());
-        updateSession(title, artist);
-        Notification notification = buildNotification(playing, title, artist);
+        long updateSequence = intent.getLongExtra("updateSequence", 0L);
+        if (updateSequence >= lastAppliedPositionSequence) {
+            lastAppliedPositionSequence = updateSequence;
+            isPlaying = playing;
+            mediaTitle = title == null || title.isEmpty() ? "Video playback" : title;
+            mediaArtist = artist == null || artist.isEmpty() ? "Humshri" : artist;
+            mediaPositionMs = intent.getLongExtra("positionMs", PlaybackState.PLAYBACK_POSITION_UNKNOWN);
+            mediaDurationMs = intent.getLongExtra("durationMs", 0L);
+            mediaPlaybackRate = intent.getFloatExtra("playbackRate", 1f);
+            Log.d("HumshriMedia", "Full media state update action=" + intent.getAction()
+                    + " sequence=" + updateSequence);
+            updateSession(mediaTitle, mediaArtist);
+        } else {
+            Log.d("HumshriMedia", "Ignored stale full media update sequence=" + updateSequence
+                    + " lastApplied=" + lastAppliedPositionSequence);
+        }
+        Notification notification = buildNotification(isPlaying, mediaTitle, mediaArtist);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(NOTIFICATION_ID, notification,
@@ -219,6 +274,7 @@ public final class GeckoMediaPlaybackService extends Service {
             startForeground(NOTIFICATION_ID, notification);
         }
         foregroundStarted = true;
+        applyPendingPositionUpdate();
         return START_NOT_STICKY;
     }
 
