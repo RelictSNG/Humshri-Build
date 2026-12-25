@@ -5,3 +5,5 @@ Second trigger for Mozilla optimized-omnijar round-trip validation.
 Trigger exact GeckoView 163 actor export.
 
 Trigger candidate PiP actor patch validation.
+
+Retry after correcting exact actor patch hunk count.
