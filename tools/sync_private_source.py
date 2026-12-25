@@ -114,8 +114,8 @@ public_signing = """    signingConfigs {
     }
 """
 text, count = re.subn(
-    r"^(    buildFeatures \\{)",
-    public_signing + r"\\1",
+    r"^(    buildFeatures \{)",
+    public_signing + r"\1",
     text,
     count=1,
     flags=re.MULTILINE,
