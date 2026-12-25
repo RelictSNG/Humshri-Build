@@ -3,7 +3,7 @@
 ## Source
 - Private repo: RelictSNG/Humshri-GPT
 - Source branch: geckoview-spike
-- Merged source commit: 1e477a4d2e6cfd80067d639c5bedb05bff2a6722
+- Merged source commit: 331bbec63055ab0cf563d0ca6813dd5d63436f59
 - Private PR: https://github.com/RelictSNG/Humshri-GPT/pull/102
 - Version: 0.002.0036
 - versionCode: 39
@@ -19,6 +19,7 @@ POCO X4 GT (Xiaomi/22041216G), Android 14 / SDK 34, target SDK 35. In 0.002.0035
 - If no replacement video starts or the clone cannot be replaced, close PiP through the existing fallback.
 - Android-initiated/manual PiP closure cancels recovery.
 - Added diagnostics for recovery scheduling, replacement playback, request result, clone swap, timeout and fallback.
+- Final code review also sends compositor PiP mode false to the retired clone before closing it, then notifies the replacement clone of the active PiP mode.
 - No changes to global Gecko timeout preferences, fullscreen behavior, audio focus, or other sites.
 
 ## Changed files
