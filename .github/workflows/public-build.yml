@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: humshri-public-test-build
+  group: humshri-public-test-build-stable-v1
   cancel-in-progress: false
 
 jobs:
