@@ -10,7 +10,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: humshri-public-test-build-stable-v1
+  group: humshri-public-test-build-stable-v2
   cancel-in-progress: false
 
 jobs:
@@ -111,7 +111,7 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.android/debug.keystore
-          key: humshri-public-test-signing-v1-${{ runner.os }}
+          key: humshri-public-test-signing-v2-${{ runner.os }}
 
       - name: Create public test signing key when cache is empty
         if: steps.sync.outputs.build_needed == 'true'
