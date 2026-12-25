@@ -82,3 +82,14 @@ The stable-signed public build is now configured to use the exact validated sour
 ## Stable-signed public build
 
 Public build workflow run #83 (run ID `51866711959`) was triggered after private validation passed. It is pinned to the exact validated private source commit `3662cfb5fb4cb520cc0077f143e4d26078fe4831`, not a moving branch. It will sync the allowlisted source into this public test repository, run JS/credential checks and Gradle tests/build, verify the persistent `publicbuild2` signing key and APK metadata/checksum, then upload `Humshri.apk` plus reports. Artifact and signer verification are pending.
+
+
+### Public build preparation status (run #83)
+
+- Private source checkout pinned to `3662cfb5fb4cb520cc0077f143e4d26078fe4831` confirmed in public `SOURCE_REVISION.txt`.
+- Public snapshot sync passed.
+- JavaScript content-script checks passed.
+- Git credential persistence check passed.
+- GeckoView 163 AAR preparation passed.
+- Persistent `publicbuild2` signing-key cache restored and signer availability verified.
+- Gradle test/build step is running; APK signature, package/version, checksum and artifact upload are pending.
