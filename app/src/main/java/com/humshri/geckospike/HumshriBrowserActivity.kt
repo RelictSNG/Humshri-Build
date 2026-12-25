@@ -177,6 +177,11 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
         if (::browser.isInitialized) browser.onActivityResumed()
     }
 
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (::browser.isInitialized) browser.onActivityWindowFocusChanged(hasFocus)
+    }
+
     override fun onPause() {
         PipDiagnostics.record(this, "BROWSER_ON_PAUSE inPip=$isInPictureInPictureMode hasFocus=${hasWindowFocus()} finishing=$isFinishing")
         if (::browser.isInitialized) browser.onActivityPaused(isInPictureInPictureMode)
