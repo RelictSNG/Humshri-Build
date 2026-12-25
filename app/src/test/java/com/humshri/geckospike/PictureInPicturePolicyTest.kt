@@ -94,6 +94,39 @@ class PictureInPicturePolicyTest {
         assertFalse(nativePiPEligible(requestPending = true))
     }
 
+    @Test
+    fun acceptsGeckoTokenCallbackWhileNativeRequestIsPending() {
+        assertTrue(
+            PictureInPicturePolicy.shouldAcceptNativeGeckoCallback(
+                nativeTabMatches = true,
+                requestPending = true,
+                activityInPictureInPicture = false
+            )
+        )
+    }
+
+    @Test
+    fun acceptsGeckoTokenCallbackAfterNativePipTransition() {
+        assertTrue(
+            PictureInPicturePolicy.shouldAcceptNativeGeckoCallback(
+                nativeTabMatches = true,
+                requestPending = false,
+                activityInPictureInPicture = true
+            )
+        )
+    }
+
+    @Test
+    fun rejectsLateGeckoCallbackAfterNativePipHasEnded() {
+        assertFalse(
+            PictureInPicturePolicy.shouldAcceptNativeGeckoCallback(
+                nativeTabMatches = false,
+                requestPending = false,
+                activityInPictureInPicture = false
+            )
+        )
+    }
+
     private fun nativePiPEligible(
         hasSystemFeature: Boolean = true,
         isFullscreen: Boolean = true,

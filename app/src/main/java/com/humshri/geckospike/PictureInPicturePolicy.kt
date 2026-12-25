@@ -10,6 +10,13 @@ internal object PictureInPicturePolicy {
         requestPending: Boolean
     ): Boolean = isFullscreen || recentFullscreenExit || requestPending
 
+    /** Accept Gecko's asynchronous token callback only for the in-flight native Home handoff. */
+    fun shouldAcceptNativeGeckoCallback(
+        nativeTabMatches: Boolean,
+        requestPending: Boolean,
+        activityInPictureInPicture: Boolean
+    ): Boolean = nativeTabMatches && (requestPending || activityInPictureInPicture)
+
     /** Home-triggered PiP must be entered synchronously for the exact playing fullscreen tab. */
     fun shouldEnterNativePip(
         hasSystemFeature: Boolean,

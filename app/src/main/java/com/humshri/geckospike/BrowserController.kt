@@ -58,6 +58,14 @@ class BrowserController(
     private var mediaPlaybackRate = 1f
     private var pipRequestPending = false
     private var nativePipTabId: String? = null
+    private var nativePipSourceSession: GeckoSession? = null
+    private var nativePipCloneSession: GeckoSession? = null
+    private var nativeClonePipModeNotified = false
+    private var nativePipCleanupInProgress = false
+    var nativePipDisplaySession by mutableStateOf<GeckoSession?>(null)
+        private set
+    val displayedSession: GeckoSession
+        get() = nativePipDisplaySession ?: activeTab.session
     private var lastFullscreenTabId: String? = null
     private var lastFullscreenExitAtMs = 0L
     private var activityWasPaused = false
@@ -395,15 +403,20 @@ class BrowserController(
                     videoDetails: PictureInPictureController.VideoDetails
                 ) {
                     val eligibleFullscreenTransition = isFullscreenPipEligible(tab.id)
+                    val nativeHomeHandoff = PictureInPicturePolicy.shouldAcceptNativeGeckoCallback(
+                        nativeTabMatches = nativePipTabId == tab.id,
+                        requestPending = pipRequestPending,
+                        activityInPictureInPicture = (context as? Activity)?.isInPictureInPictureMode == true
+                    )
                     val rejectReason = when {
                         session !== tab.session -> "stale_session"
                         tab.id != activeTabId -> "inactive_tab"
-                        !eligibleFullscreenTransition -> "not_fullscreen_eligible"
+                        !eligibleFullscreenTransition && !nativeHomeHandoff -> "not_fullscreen_eligible"
                         placementToken.isBlank() -> "blank_placement_token"
-                        HumshriPipSessionHolder.hasActiveSession -> "pip_session_already_active"
+                        HumshriPipSessionHolder.hasActiveSession || nativePipCloneSession != null -> "pip_session_already_active"
                         else -> null
                     }
-                    PipDiagnostics.record(context, "GECKO_ENTER_CALLBACK tab=${tab.id} active=$activeTabId fullscreen=${fullscreenTabId == tab.id} recentFullscreen=${lastFullscreenTabId == tab.id} pending=$pipRequestPending eligible=$eligibleFullscreenTransition tokenPresent=${placementToken.isNotBlank()} video=${videoDetails.videoWidth}x${videoDetails.videoHeight} reject=${rejectReason ?: "none"}")
+                    PipDiagnostics.record(context, "GECKO_ENTER_CALLBACK tab=${tab.id} active=$activeTabId fullscreen=${fullscreenTabId == tab.id} recentFullscreen=${lastFullscreenTabId == tab.id} pending=$pipRequestPending nativeHomeHandoff=$nativeHomeHandoff eligible=$eligibleFullscreenTransition tokenPresent=${placementToken.isNotBlank()} video=${videoDetails.videoWidth}x${videoDetails.videoHeight} reject=${rejectReason ?: "none"}")
                     if (rejectReason != null) {
                         Log.w("HumshriGecko", "Rejected PiP callback: reason=$rejectReason tab=${tab.id}")
                         pipRequestPending = false
@@ -416,7 +429,16 @@ class BrowserController(
                 override fun onExitPictureInPicture(session: GeckoSession) {
                     PipDiagnostics.record(context, "GECKO_EXIT_CALLBACK tab=${tab.id} currentSession=${session === tab.session}")
                     if (session === tab.session) {
-                        HumshriPipSessionHolder.closeFromGecko(session)
+                        if (nativePipSourceSession === session) {
+                            val activity = context as? Activity
+                            finishNativePipClone(notifyGecko = false)
+                            if (activity?.isInPictureInPictureMode == true) {
+                                runCatching { activity.moveTaskToBack(true) }
+                                PipDiagnostics.record(context, "NATIVE_PIP_CLOSED_BY_GECKO_VIDEO_EXIT")
+                            }
+                        } else {
+                            HumshriPipSessionHolder.closeFromGecko(session)
+                        }
                     }
                 }
             }
@@ -472,6 +494,76 @@ class BrowserController(
         }
     }
 
+    private fun notifyNativeClonePipMode() {
+        val clone = nativePipCloneSession ?: return
+        val activity = context as? Activity
+        if (activity?.isInPictureInPictureMode != true || nativeClonePipModeNotified) return
+        runCatching { clone.compositorController.onPipModeChanged(true) }
+            .onSuccess {
+                nativeClonePipModeNotified = true
+                PipDiagnostics.record(context, "NATIVE_CLONE_COMPOSITOR_PIP_MODE true")
+            }
+            .onFailure { error ->
+                PipDiagnostics.record(context, "NATIVE_CLONE_COMPOSITOR_PIP_MODE_ERROR ${error.javaClass.simpleName}: ${error.message}")
+                Log.w("HumshriGecko", "Unable to notify Gecko PiP clone compositor", error)
+            }
+    }
+
+    private fun finishNativePipClone(notifyGecko: Boolean) {
+        val source = nativePipSourceSession ?: return
+        val clone = nativePipCloneSession ?: return
+        if (nativePipCleanupInProgress) return
+        nativePipCleanupInProgress = true
+        PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_BEGIN notifyGecko=$notifyGecko")
+
+        val view = attachedGeckoView
+        if (view?.getSession() === clone) {
+            runCatching {
+                view.releaseSession()
+                view.setSession(source)
+                source.setActive(true)
+                source.setFocused(true)
+            }.onFailure { error ->
+                PipDiagnostics.record(context, "NATIVE_CLONE_RESTORE_SOURCE_ERROR ${error.javaClass.simpleName}: ${error.message}")
+                Log.w("HumshriGecko", "Unable to restore source GeckoSession after PiP", error)
+            }
+        }
+        nativePipDisplaySession = null
+        nativePipCloneSession = null
+        nativePipSourceSession = null
+        nativeClonePipModeNotified = false
+        nativePipTabId = null
+        pipRequestPending = false
+
+        if (notifyGecko && source.isOpen) {
+            source.getSessionPictureInPicture().exit().accept(
+                { _: Void? ->
+                    PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_ACK")
+                    releaseNativePipClone(source, clone)
+                },
+                { error: Throwable? ->
+                    PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_ERROR ${error?.javaClass?.simpleName}: ${error?.message}")
+                    releaseNativePipClone(source, clone)
+                }
+            )
+        } else {
+            releaseNativePipClone(source, clone)
+        }
+    }
+
+    private fun releaseNativePipClone(source: GeckoSession, clone: GeckoSession) {
+        runCatching { clone.compositorController.onPipModeChanged(false) }
+        runCatching { clone.close() }
+        val wasDeactivationDeferred = runCatching {
+            source.getSessionPictureInPicture().setKeepActive(false)
+        }.getOrDefault(false)
+        if (attachedGeckoView?.getSession() !== source || wasDeactivationDeferred) {
+            if (attachedGeckoView?.getSession() !== source) runCatching { source.setActive(false) }
+        }
+        nativePipCleanupInProgress = false
+        PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_COMPLETE sourceVisible=${attachedGeckoView?.getSession() === source} deferred=$wasDeactivationDeferred")
+    }
+
     private fun openPictureInPicture(
         sourceTab: BrowserTab,
         placementToken: String,
@@ -502,23 +594,52 @@ class BrowserController(
             PipDiagnostics.record(context, "PIP_CLONE_OPEN_BEGIN")
             clone.open(runtime)
             PipDiagnostics.record(context, "PIP_CLONE_OPEN_OK")
-            HumshriPipSessionHolder.begin(
-                context = context,
-                pipSession = clone,
-                sourceSession = sourceTab.session,
-                sourceTabId = sourceTab.id,
-                videoWidth = width,
-                videoHeight = height
-            )
-            PipDiagnostics.record(context, "PIP_ACTIVITY_START_BEGIN newTask=true")
-            activity!!.startActivity(Intent(activity, HumshriPipActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            PipDiagnostics.record(context, "PIP_ACTIVITY_START_RETURNED")
+            if (nativePipTabId == sourceTab.id) {
+                PipDiagnostics.record(context, "NATIVE_CLONE_ATTACH_BEGIN tab=${sourceTab.id}")
+                sourceTab.session.getSessionPictureInPicture().setKeepActive(true)
+                nativePipSourceSession = sourceTab.session
+                nativePipCloneSession = clone
+                nativePipDisplaySession = clone
+                val view = attachedGeckoView
+                if (view == null) {
+                    throw IllegalStateException("Browser GeckoView is not attached for native PiP clone")
+                }
+                view.releaseSession()
+                view.setSession(clone)
+                clone.loadUri("about:blank")
+                if (width > 0 && height > 0 && activity!!.isInPictureInPictureMode) {
+                    val ratio = (width.toFloat() / height.toFloat()).coerceIn(1f / 2.39f, 2.39f)
+                    activity.setPictureInPictureParams(
+                        PictureInPictureParams.Builder()
+                            .setAspectRatio(Rational((ratio * 1000f).toInt().coerceAtLeast(1), 1000))
+                            .build()
+                    )
+                }
+                PipDiagnostics.record(context, "NATIVE_CLONE_ATTACHED viewSessionIsClone=${view.getSession() === clone} activityInPip=${activity!!.isInPictureInPictureMode}")
+                notifyNativeClonePipMode()
+            } else {
+                HumshriPipSessionHolder.begin(
+                    context = context,
+                    pipSession = clone,
+                    sourceSession = sourceTab.session,
+                    sourceTabId = sourceTab.id,
+                    videoWidth = width,
+                    videoHeight = height
+                )
+                PipDiagnostics.record(context, "PIP_ACTIVITY_START_BEGIN newTask=true")
+                activity!!.startActivity(Intent(activity, HumshriPipActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                PipDiagnostics.record(context, "PIP_ACTIVITY_START_RETURNED")
+            }
             Log.i("HumshriGecko", "Opened dedicated PiP Activity for tab=${sourceTab.id}")
         } catch (error: Throwable) {
             PipDiagnostics.record(context, "OPEN_PIP_EXCEPTION type=${error.javaClass.simpleName} message=${error.message}")
             Log.e("HumshriGecko", "Unable to launch dedicated PiP Activity", error)
-            runCatching { clone.close() }
-            HumshriPipSessionHolder.closeFromBrowser(sourceTab.session)
+            if (nativePipSourceSession === sourceTab.session) {
+                finishNativePipClone(notifyGecko = true)
+            } else {
+                runCatching { clone.close() }
+                HumshriPipSessionHolder.closeFromBrowser(sourceTab.session)
+            }
         } finally {
             pipRequestPending = false
         }
@@ -585,9 +706,43 @@ class BrowserController(
             .setAspectRatio(Rational(16, 9))
             .build()
 
-        // Crucial ordering: request Android PiP while this Activity is still foreground.
-        // Do not wait for Gecko's asynchronous placement-token callback before entering PiP.
+        // Ask Gecko to create the token-backed video clone, but enter Android PiP
+        // synchronously in this foreground Activity before the Home transition.
+        // The delegate attaches the clone to this Activity's PiP-sized GeckoView.
         nativePipTabId = activeTab.id
+        pipRequestPending = true
+        PipDiagnostics.record(context, "GECKO_PIP_REQUEST_BEGIN tab=${activeTab.id} thread=${Thread.currentThread().name}")
+        try {
+            activeTab.session.getSessionPictureInPicture().request().accept(
+                { _: Void? ->
+                    hostActivity.runOnUiThread {
+                        val cloneAttached = nativePipCloneSession != null
+                        PipDiagnostics.record(context, "GECKO_PIP_REQUEST_COMPLETED tab=${activeTab.id} cloneAttached=$cloneAttached")
+                        if (!cloneAttached && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
+                            runCatching { hostActivity.moveTaskToBack(true) }
+                            PipDiagnostics.record(context, "NATIVE_PIP_ABORTED_NO_VIDEO_CLONE")
+                        }
+                    }
+                },
+                { error: Throwable? ->
+                    hostActivity.runOnUiThread {
+                        PipDiagnostics.record(context, "GECKO_PIP_REQUEST_FAILED type=${error?.javaClass?.simpleName} message=${error?.message}")
+                        if (nativePipSourceSession == null && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
+                            PipDiagnostics.record(context, "GECKO_PIP_REQUEST_FAILED_WITHOUT_CLONE")
+                            runCatching { hostActivity.moveTaskToBack(true) }
+                                .onSuccess { PipDiagnostics.record(context, "NATIVE_PIP_ABORTED_WITHOUT_GECKO_CLONE") }
+                                .onFailure { PipDiagnostics.record(context, "NATIVE_PIP_ABORT_FAILED ${it.javaClass.simpleName}: ${it.message}") }
+                        }
+                    }
+                }
+            )
+        } catch (error: Throwable) {
+            pipRequestPending = false
+            nativePipTabId = null
+            PipDiagnostics.record(context, "GECKO_PIP_REQUEST_THROW type=${error.javaClass.simpleName} message=${error.message}")
+            Log.w("HumshriGecko", "Unable to request Gecko video clone", error)
+            return false
+        }
         PipDiagnostics.record(context, "NATIVE_PIP_ENTER_BEGIN tab=${activeTab.id} activity=${hostActivity.javaClass.simpleName}")
         val entered = try {
             hostActivity.enterPictureInPictureMode(pipParams)
@@ -615,26 +770,17 @@ class BrowserController(
             context,
             "ANDROID_PIP_MODE_CHANGED inPip=$inPip sourceTab=$sourceTabId active=$activeTabId"
         )
-        if (sourceTab?.session?.isOpen == true) {
-            runCatching {
-                sourceTab.session.compositorController.onPipModeChanged(inPip)
-            }.onFailure { error ->
-                PipDiagnostics.record(
-                    context,
-                    "GECKO_COMPOSITOR_PIP_NOTIFY_ERROR type=${error.javaClass.simpleName} message=${error.message}"
-                )
-                Log.w("HumshriGecko", "Unable to notify Gecko compositor of PiP mode", error)
-            }
-        } else {
-            PipDiagnostics.record(context, "GECKO_COMPOSITOR_PIP_NOTIFY_SKIPPED sessionUnavailable=true")
-        }
-
         if (inPip) {
             pipRequestPending = false
             if (sourceTab != null) nativePipTabId = sourceTab.id
+            notifyNativeClonePipMode()
         } else {
             pipRequestPending = false
-            nativePipTabId = null
+            if (nativePipCloneSession != null) {
+                finishNativePipClone(notifyGecko = true)
+            } else {
+                nativePipTabId = null
+            }
         }
     }
 
@@ -821,12 +967,15 @@ class BrowserController(
     fun attachGeckoView(tabId: String, view: GeckoView) {
         if (tabId == activeTabId) {
             attachedGeckoView = view
-            val activeSession = tabs.firstOrNull { it.id == tabId }?.session
+            val activeSession = nativePipDisplaySession
+                ?: tabs.firstOrNull { it.id == tabId }?.session
             view.post {
                 if (attachedGeckoView === view && activeSession?.isOpen == true && tabId == activeTabId) {
                     runCatching {
+                        if (view.getSession() !== activeSession) view.setSession(activeSession)
                         activeSession.setActive(true)
                         activeSession.setFocused(true)
+                        if (activeSession === nativePipCloneSession) notifyNativeClonePipMode()
                     }
                 }
             }
@@ -845,7 +994,9 @@ class BrowserController(
 
     fun releaseGeckoView(tabId: String, view: GeckoView, capturePreview: Boolean = true) {
         if (attachedGeckoView === view) attachedGeckoView = null
-        val shouldCapturePreview = capturePreview && !skipNextPreviewCapture
+        val shouldCapturePreview = capturePreview &&
+            view.getSession() !== nativePipCloneSession &&
+            !skipNextPreviewCapture
         if (skipNextPreviewCapture) skipNextPreviewCapture = false
         val capture = if (shouldCapturePreview) runCatching { view.capturePixels() }.getOrNull() else null
         runCatching { view.releaseSession() }

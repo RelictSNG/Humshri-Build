@@ -255,8 +255,8 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
                 .onSizeChanged { rootSize = it }
         ) {
             if (!activeTab.isHome) {
-                val displayedSession = activeTab.session
-                key(activeTab.id, controller.viewGeneration) {
+                val displayedSession = controller.displayedSession
+                key(activeTab.id, controller.viewGeneration, displayedSession) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx -> GeckoView(ctx).apply {
