@@ -3,7 +3,7 @@
 Date: 2026-12-26
 Private repository: `RelictSNG/Humshri-GPT`
 Validation ref: `ci/validate-pip-surface-handoff-0046`
-Private source SHA at checkpoint: `b642e447239543abf27d68293ca86dc62e4a80d9`
+Private source SHA at checkpoint: `3662cfb5fb4cb520cc0077f143e4d26078fe4831`
 Version: `0.002.0046`, versionCode `49`
 GeckoView: `163.0.20261218090400`
 
@@ -56,3 +56,8 @@ No APK has been uploaded or published. PR #117 remains open/unmerged. Do not req
 ## First CI compile correction
 
 Validation run #13 initially checked source `7515935a2ccae71aed74e9ca852b7bd4aaeb0cc9`. Gitleaks, zizmor, JavaScript validation, and checkout-credential checks passed. Kotlin compilation identified a stale call to `HumshriPipSessionHolder.isSourceSession` in crash recovery. The holder's actual identity API is `isShowingSource`; the call was corrected in the active branch. A full rerun was started against the latest source SHA `b642e447239543abf27d68293ca86dc62e4a80d9`. No APK has been published.
+
+
+## Second CI compile correction
+
+The next rerun checked the updated source and cleared the stale `isSourceSession` reference. Kotlin then identified a visibility mismatch: public `HumshriPipActivity.adoptSession(PendingPipSession)` exposed an internal parameter type. The method is now `internal`, matching its use only within the application module. The latest source SHA queued for validation is `3662cfb5fb4cb520cc0077f143e4d26078fe4831`.
