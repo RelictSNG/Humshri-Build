@@ -97,13 +97,40 @@ text, count = re.subn(
 )
 assert count == 1, "Could not remove PostHog Android SDK dependency"
 
+# The public test app uses a dedicated persistent test key. Do not rely on
+# AGP's implicit debug signing selection: bind the exact keystore restored by CI.
+public_signing = """    signingConfigs {
+        create("publicTest") {
+            storeFile = file(System.getProperty("user.home") + "/.android/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("publicTest")
+        }
+    }
+"""
+text, count = re.subn(
+    r"^(    buildFeatures \\{)",
+    public_signing + r"\\1",
+    text,
+    count=1,
+    flags=re.MULTILINE,
+)
+assert count == 1, "Could not inject explicit public test signing configuration"
+
 forbidden = (
     "posthog",
     "geckoViewTestKeystore",
-    "signingConfigs",
+    "geckoViewTest",
 )
 assert not any(item.lower() in text.lower() for item in forbidden), "Analytics or private signing reference remains"
 assert 'applicationId = "com.humshri.geckospike.publicbuild2"' in text
+assert 'create("publicTest")' in text
+assert 'signingConfig = signingConfigs.getByName("publicTest")' in text
 
 
 version_name = re.search(r'^\s*versionName = "([^"]+)"', text, re.MULTILINE)
