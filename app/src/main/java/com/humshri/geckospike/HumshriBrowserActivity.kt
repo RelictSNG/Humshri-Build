@@ -61,8 +61,8 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
         )
         GeckoPreferenceController.setGeckoPrefs(audioPreferences).accept(
             { results ->
-                val allEnabled = results.values.all { it }
-                PipDiagnostics.record(this, "GECKO_AUDIO_SESSION_PREFS allEnabled=$allEnabled values=$results")
+                val allEnabled = results?.values?.all { it } == true
+                PipDiagnostics.record(this, "GECKO_AUDIO_SESSION_PREFS allEnabled=$allEnabled values=${results ?: "null"}")
                 installPipDiagnosticsExtension()
             },
             { error ->
