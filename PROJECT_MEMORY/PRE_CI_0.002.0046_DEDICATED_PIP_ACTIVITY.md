@@ -93,3 +93,21 @@ Public build workflow run #83 (run ID `51866711959`) was triggered after private
 - GeckoView 163 AAR preparation passed.
 - Persistent `publicbuild2` signing-key cache restored and signer availability verified.
 - Gradle test/build step is running; APK signature, package/version, checksum and artifact upload are pending.
+
+
+## Final public artifact verification
+
+Public build run #83 completed successfully (run ID `51866711959`, job `160354046201`). All workflow steps passed. The run checked out exact private source SHA `3662cfb5fb4cb520cc0077f143e4d26078fe4831`.
+
+- `Humshri.apk` size: 221,716,846 bytes.
+- Package: `com.humshri.geckospike.publicbuild2`.
+- Version: `0.002.0046`, versionCode `49`.
+- APK SHA-256: `4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3`.
+- Signer certificate SHA-256: `ad962cfc3c83092eb9446a9cbe96d1d43f40077bf058fb43473eebf43b081a80`, matches the established publicbuild2 signer.
+- Artifact ID: `17880641046`; artifact name `Humshri-83-3662cfb5fb4cb520cc0077f143e4d26078fe4831`.
+- Artifact ZIP size: 118,019,132 bytes; expiry: `2027-01-01T23:55:02Z`.
+- Independently extracted and hashed APK: checksum matches `dist/SHA256SUMS.txt` exactly.
+- Test result XMLs in artifact: 70 tests, 0 failures, 0 errors, 0 skipped.
+- GeckoView 163 AAR patch integrity: all 5,007 omni entries verified; preload boundary preserved; ZIP CRC passed; all non-omni AAR entries unchanged.
+
+The public artifact is ready for physical POCO X4 GT validation. Ads are not addressed by this PiP candidate; separate uBlock Origin research is saved in the private project.
