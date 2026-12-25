@@ -106,6 +106,33 @@ jobs:
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
+      - name: Restore persistent public test signing key
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.android/debug.keystore
+          key: humshri-public-test-signing-v1-${{ runner.os }}
+
+      - name: Create public test signing key when cache is empty
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          if [ ! -s "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -dname "CN=Android Debug,O=Humshri Public Test,C=US"
+          fi
+
+      - name: Verify public test signing key is available
+        shell: bash
+        run: |
+          set -euo pipefail
+          keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+
       - name: Set up Gradle without caching
         if: steps.sync.outputs.build_needed == 'true'
         uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
@@ -135,7 +162,7 @@ jobs:
           EXPECTED_VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+).*/\1/p' app/build.gradle.kts | head -n1)"
           test -n "$EXPECTED_VERSION_NAME"
           test -n "$EXPECTED_VERSION_CODE"
-          test "$APP_ID" = "com.humshri.geckospike.publicbuild"
+          test "$APP_ID" = "com.humshri.geckospike.publicbuild2"
           test "$VERSION_NAME" = "$EXPECTED_VERSION_NAME"
           test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
           test -s SOURCE_REVISION.txt
@@ -145,7 +172,15 @@ jobs:
           (cd dist && sha256sum Humshri.apk > SHA256SUMS.txt)
           APKSIGNER="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           test -x "$APKSIGNER"
-          "$APKSIGNER" verify --verbose --print-certs dist/Humshri.apk
+          SIGNER_OUTPUT="$("$APKSIGNER" verify --verbose --print-certs dist/Humshri.apk)"
+          printf '%s\\n' "$SIGNER_OUTPUT"
+          ACTUAL_CERT_SHA256="$(printf '%s\\n' "$SIGNER_OUTPUT" | awk '/certificate SHA-256 digest:/{print $NF; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          KEY_INFO="$(keytool -list -v -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey)"
+          EXPECTED_CERT_SHA256="$(printf '%s\\n' "$KEY_INFO" | sed -n 's/.*SHA256: //p' | head -n1 | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          test -n "$ACTUAL_CERT_SHA256"
+          test -n "$EXPECTED_CERT_SHA256"
+          test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
+          echo "signingCertSha256=$ACTUAL_CERT_SHA256"
           test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
           echo "applicationId=$APP_ID"
           echo "versionName=$VERSION_NAME"
