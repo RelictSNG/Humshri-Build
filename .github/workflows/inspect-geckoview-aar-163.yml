@@ -47,16 +47,18 @@ jobs:
               omni_candidates = [n for n in names if n.endswith("omni.ja")]
               if not omni_candidates:
                   report.append("RESULT=NO_OMNIJAR_IN_AAR")
-              else:
-                  for omni_name in omni_candidates:
-                      data = z.read(omni_name)
-                      report.append(f"OMNIJAR_PATH={omni_name}")
-                      report.append(f"OMNIJAR_SIZE={len(data)}")
-                      report.append(f"OMNIJAR_SHA256={sha(data)}")
-                      omni_path = pathlib.Path("/tmp") / ("omni-" + str(len(data)) + ".ja")
-                      omni_path.write_bytes(data)
+              for omni_name in omni_candidates:
+                  data = z.read(omni_name)
+                  report.append(f"OMNIJAR_PATH={omni_name}")
+                  report.append(f"OMNIJAR_SIZE={len(data)}")
+                  report.append(f"OMNIJAR_SHA256={sha(data)}")
+                  report.append("OMNIJAR_MAGIC_HEX=" + data[:32].hex())
+                  omni_path = pathlib.Path("/tmp") / ("omni-" + str(len(data)) + ".ja")
+                  omni_path.write_bytes(data)
+                  try:
                       with zipfile.ZipFile(omni_path) as oz:
                           inner = oz.namelist()
+                          report.append("OMNIJAR_FORMAT=ZIP")
                           report.append(f"OMNIJAR_ENTRIES={len(inner)}")
                           wanted = [
                               n for n in inner
@@ -74,14 +76,19 @@ jobs:
                               for i, line in enumerate(text.splitlines(), 1):
                                   if any(k in line for k in ("cloneElementVisually", "requestVideoFrameCallback", "async setupPlayer", "setupPlayer(")):
                                       report.append(f"{name}:{i}:{line.strip()}")
+                  except zipfile.BadZipFile:
+                      report.append("OMNIJAR_FORMAT=NOT_ZIP")
+                      report.append("RESULT=NEED_FORMAT_SPECIFIC_DECODER")
           pathlib.Path("inspection.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
           print("\n".join(report))
           PY
       - name: Upload inspection report only
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: geckoview-163-aar-inspection
           path: |
             inspection.txt
             aar-sha256.txt
+          if-no-files-found: warn
           retention-days: 7
