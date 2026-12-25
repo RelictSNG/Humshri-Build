@@ -192,3 +192,5 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 - Five occurrences corrected in the private source. No PiP behavior changed.
 - Retry pins exact corrected source SHA `3f68e033af180ee8e7a9bb243f3601691bc1c7f8`.
 - Failed run produced no APK and no artifact is to be used.
+
+- Trigger note: corrected source pin committed; this contents update starts the isolated retry workflow.
