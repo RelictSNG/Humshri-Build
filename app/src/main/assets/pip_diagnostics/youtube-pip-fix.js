@@ -63,39 +63,10 @@
     }
   });
 
-  // YouTube may call exitFullscreen while Android PiP is active. The wrapper
-  // above intentionally suppresses that call to keep Gecko PiP alive. Replay
-  // the exit after the viewport has returned to its normal size, otherwise
-  // the restored browser remains stuck in site fullscreen.
-  let wasInPipMode = inPipMode();
-  let fullscreenExitGeneration = 0;
-  const checkPipExit = () => {
-    const currentlyInPipMode = inPipMode();
-    const exitedPip = wasInPipMode && !currentlyInPipMode;
-    wasInPipMode = currentlyInPipMode;
-    if (!exitedPip) return;
-
-    const generation = ++fullscreenExitGeneration;
-    const exitIfStillFullscreen = () => {
-      if (generation !== fullscreenExitGeneration || inPipMode()) return;
-      if (!document.fullscreenElement) return;
-      try {
-        const result = originalExitFullscreen.call(document);
-        if (result && typeof result.catch === "function") {
-          result.catch(() => {});
-        }
-      } catch (_) {}
-    };
-
-    requestAnimationFrame(() => {
-      requestAnimationFrame(() => {
-        window.setTimeout(exitIfStillFullscreen, 180);
-      });
-    });
-  };
-
-  window.addEventListener("resize", checkPipExit, { passive: true });
-  window.visualViewport?.addEventListener("resize", checkPipExit, { passive: true });
+  // Fullscreen exit after Android PiP closes is requested explicitly by the
+  // embedder through the isolated WebExtension content script. The source
+  // GeckoSession stays at its full-size keep-alive viewport during native PiP,
+  // so resize-based PiP-exit detection is not reliable here.
 
   Object.defineProperty(window, "__firefoxPiPFix", {
     configurable: false,

@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import org.mozilla.geckoview.GeckoSession
+import org.mozilla.geckoview.WebExtension
 
 class BrowserTab(
     val id: String,
@@ -27,4 +28,6 @@ class BrowserTab(
     var previewBitmap by mutableStateOf<Bitmap?>(null)
     var isMediaPlaying by mutableStateOf(false)
     var mediaSession: MediaSession? = null
+    var pipControlPort: WebExtension.Port? = null
+    var pendingPipFullscreenExit = false
 }

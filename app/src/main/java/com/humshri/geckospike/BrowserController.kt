@@ -202,6 +202,32 @@ class BrowserController(
                     }
                     return null
                 }
+
+                override fun onConnect(port: WebExtension.Port) {
+                    tab.pipControlPort = port
+                    port.setDelegate(object : WebExtension.PortDelegate {
+                        override fun onDisconnect(disconnectedPort: WebExtension.Port) {
+                            if (tab.pipControlPort === disconnectedPort) {
+                                tab.pipControlPort = null
+                                PipDiagnostics.record(context, "WEB_PIP_CONTROL_DISCONNECTED tab=${tab.id}")
+                            }
+                        }
+                    })
+                    PipDiagnostics.record(context, "WEB_PIP_CONTROL_CONNECTED tab=${tab.id}")
+                    if (tab.pendingPipFullscreenExit) {
+                        runCatching { port.postMessage(JSONObject().put("type", "exitFullscreen")) }
+                            .onSuccess {
+                                tab.pendingPipFullscreenExit = false
+                                PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_QUEUED_COMMAND_SENT tab=${tab.id}")
+                            }
+                            .onFailure { error ->
+                                PipDiagnostics.record(
+                                    context,
+                                    "NATIVE_PIP_FULLSCREEN_EXIT_QUEUED_COMMAND_FAILED ${error.javaClass.simpleName}: ${error.message}"
+                                )
+                            }
+                    }
+                }
             },
             PIP_DIAGNOSTICS_NATIVE_APP
         )
@@ -1056,7 +1082,7 @@ class BrowserController(
                 { _: Void? ->
                     PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_ACK")
                     closeUnderlay()
-                    releaseNativePipClone(source, clone)
+                    releaseNativePipClone(source, clone, requestFullscreenExit = notifyGecko)
                 },
                 { error: Throwable? ->
                     PipDiagnostics.record(context, "NATIVE_CLONE_GECKO_EXIT_ERROR ${error?.javaClass?.simpleName}: ${error?.message}")
@@ -1070,7 +1096,11 @@ class BrowserController(
         }
     }
 
-    private fun releaseNativePipClone(source: GeckoSession, clone: GeckoSession) {
+    private fun releaseNativePipClone(
+        source: GeckoSession,
+        clone: GeckoSession,
+        requestFullscreenExit: Boolean
+    ) {
         runCatching { clone.compositorController.onPipModeChanged(false) }
         runCatching { clone.close() }
         val wasDeactivationDeferred = runCatching {
@@ -1080,7 +1110,32 @@ class BrowserController(
             if (attachedGeckoView?.getSession() !== source) runCatching { source.setActive(false) }
         }
         nativePipCleanupInProgress = false
-        PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_COMPLETE sourceVisible=${attachedGeckoView?.getSession() === source} deferred=$wasDeactivationDeferred")
+        val sourceVisible = attachedGeckoView?.getSession() === source
+        PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_COMPLETE sourceVisible=$sourceVisible deferred=$wasDeactivationDeferred")
+        if (requestFullscreenExit && sourceVisible) {
+            val sourceTab = tabs.firstOrNull { it.session === source }
+            val port = sourceTab?.pipControlPort
+            if (sourceTab == null) {
+                PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_NOT_SENT reason=source_tab_unavailable")
+            } else {
+                sourceTab.pendingPipFullscreenExit = true
+                if (port == null) {
+                    PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_QUEUED reason=control_port_unavailable")
+                } else {
+                    runCatching {
+                        port.postMessage(JSONObject().put("type", "exitFullscreen"))
+                    }.onSuccess {
+                        sourceTab.pendingPipFullscreenExit = false
+                        PipDiagnostics.record(context, "NATIVE_PIP_FULLSCREEN_EXIT_COMMAND_SENT tab=${sourceTab.id}")
+                    }.onFailure { error ->
+                        PipDiagnostics.record(
+                            context,
+                            "NATIVE_PIP_FULLSCREEN_EXIT_COMMAND_FAILED ${error.javaClass.simpleName}: ${error.message}"
+                        )
+                    }
+                }
+            }
+        }
     }
 
     private fun openPictureInPicture(

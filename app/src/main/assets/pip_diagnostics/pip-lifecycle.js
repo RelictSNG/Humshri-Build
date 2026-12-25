@@ -62,6 +62,46 @@
     } catch (_) {}
   };
 
+  // Only the top-level YouTube document owns the site's fullscreen state.
+  // Keep this port in the isolated content-script world so its DOM API call is
+  // not affected by youtube-pip-fix.js's MAIN-world exitFullscreen wrapper.
+  if (window === window.top) {
+    try {
+      const controlPort = browser.runtime.connectNative(NATIVE_APP);
+      controlPort.onMessage.addListener((message) => {
+        if (!message || message.type !== "exitFullscreen") return;
+        const hadFullscreen = Boolean(document.fullscreenElement);
+        if (!hadFullscreen) {
+          send("native_exit_fullscreen_noop", null, { hadFullscreen: false });
+          return;
+        }
+        try {
+          const result = document.exitFullscreen();
+          Promise.resolve(result).then(
+            () => send("native_exit_fullscreen_complete", null, {
+              hadFullscreen: true,
+              fullscreenAfter: Boolean(document.fullscreenElement)
+            }),
+            (error) => send("native_exit_fullscreen_failed", null, {
+              hadFullscreen: true,
+              error: String(error && error.message || error).slice(0, 160)
+            })
+          );
+        } catch (error) {
+          send("native_exit_fullscreen_failed", null, {
+            hadFullscreen: true,
+            error: String(error && error.message || error).slice(0, 160)
+          });
+        }
+      });
+      send("native_control_port_connected", null, { topFrame: true });
+    } catch (error) {
+      send("native_control_port_failed", null, {
+        error: String(error && error.message || error).slice(0, 160)
+      });
+    }
+  }
+
   const trackVideo = (video, reason) => {
     if (!(video instanceof HTMLVideoElement)) return;
     const parent = video.parentElement
