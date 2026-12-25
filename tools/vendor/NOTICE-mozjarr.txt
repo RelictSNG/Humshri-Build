@@ -1,0 +1,10 @@
+MozJAR Recompressor 1.0.3
+Source: https://github.com/JustOff/mozjarr
+Pinned source commit: c9d3cf485eed80e590d8857fb2201c73655ee747
+Vendored as tools/vendor/mozjarr.py for reading and writing Mozilla optimized omnijar files.
+
+The vendored source is licensed under the Mozilla Public License, version 2.0.
+Copyright (c) 2021 JustOff.
+Copyright (c) 2013-2020 Mozilla and individual contributors.
+
+The original license notice is retained in mozjarr.py.
