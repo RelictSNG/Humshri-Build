@@ -61,13 +61,14 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
         )
         GeckoPreferenceController.setGeckoPrefs(audioPreferences).accept(
             { results ->
-                PipDiagnostics.record(this, "GECKO_AUDIO_SESSION_PREFS $results")
+                val allEnabled = results.values.all { it }
+                PipDiagnostics.record(this, "GECKO_AUDIO_SESSION_PREFS allEnabled=$allEnabled values=$results")
                 installPipDiagnosticsExtension()
             },
             { error ->
                 PipDiagnostics.record(
                     this,
-                    "GECKO_AUDIO_SESSION_PREFS_FAILED ${error.javaClass.simpleName}: ${error.message}"
+                    "GECKO_AUDIO_SESSION_PREFS_FAILED ${error?.javaClass?.simpleName ?: "unknown"}: ${error?.message.orEmpty()}"
                 )
                 installPipDiagnosticsExtension()
             }
@@ -86,7 +87,7 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
             { error ->
                 PipDiagnostics.record(
                     this,
-                    "PIP_DIAGNOSTICS_EXTENSION_FAILED ${error.javaClass.simpleName}: ${error.message}"
+                    "PIP_DIAGNOSTICS_EXTENSION_FAILED ${error?.javaClass?.simpleName ?: "unknown"}: ${error?.message.orEmpty()}"
                 )
                 startBrowser(null)
             }

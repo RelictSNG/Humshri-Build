@@ -103,9 +103,15 @@ class BrowserController(
         restoredId: String? = null,
         restoredTitle: String? = null,
         restoredLastActive: Long? = null,
-        restoredSessionState: String? = null
+        restoredSessionState: String? = null,
+        initialReferrer: String? = null,
+        preserveInitialUrl: Boolean = false
     ) {
-        val targetUrl = BrowserNavigationPolicy.normalizeYoutubeUrl(initialUrl)
+        val targetUrl = if (preserveInitialUrl) {
+            initialUrl
+        } else {
+            BrowserNavigationPolicy.normalizeYoutubeUrl(initialUrl)
+        }
         val youtubeUrlMigrated = targetUrl != initialUrl
         val sessionSettings = GeckoSessionSettings.Builder()
             .usePrivateMode(privateMode)
@@ -134,7 +140,11 @@ class BrowserController(
             session.restoreState(restored)
             tab.serializedSessionState = restoredSessionState
         } else if (!tab.isHome && targetUrl.isNotBlank()) {
-            session.loadUri(targetUrl)
+            val loader = GeckoSession.Loader().uri(targetUrl)
+            initialReferrer
+                ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+                ?.let { referrer -> loader.referrer(referrer) }
+            session.load(loader)
             tab.isLoading = true
             if (youtubeUrlMigrated) tab.serializedSessionState = null
         }
@@ -167,7 +177,7 @@ class BrowserController(
                     val extra = payload.optJSONObject("extra")?.toString()?.take(300) ?: "{}"
                     PipDiagnostics.record(
                         context,
-                        "WEB_VIDEO_EVENT tab=${tab.id} top=${sender.isTopLevel} frame=$frame event=$event url=$href referrer=$referrer visibility=$visibility video=$video extra=$extra"
+                        "WEB_VIDEO_EVENT tab=${tab.id} top=${sender.isTopLevel()} frame=$frame event=$event url=$href referrer=$referrer visibility=$visibility video=$video extra=$extra"
                     )
                     return null
                 }
@@ -275,17 +285,47 @@ class BrowserController(
                     triggerUri = request.triggerUri,
                     targetUri = requestedUri
                 )
-                if (requestedUri.contains("youtube.com", ignoreCase = true)) {
+                val isYoutubeTarget = requestedUri.contains("youtube.com", ignoreCase = true)
+                val navigationTarget = if (
+                    normalizeYoutube && !mobileYoutubeUri.isNullOrBlank()
+                ) mobileYoutubeUri else requestedUri
+
+                if (isYoutubeTarget) {
                     PipDiagnostics.record(
                         context,
-                        "NAV_YOUTUBE_REQUEST tab=${tab.id} redirect=${request.isRedirect} gesture=${request.hasUserGesture} trigger=${BrowserNavigationPolicy.describeNavigationUrl(request.triggerUri)} target=${BrowserNavigationPolicy.describeNavigationUrl(requestedUri)} normalize=${normalizeYoutube}"
+                        "NAV_YOUTUBE_REQUEST tab=${tab.id} targetType=${request.target} redirect=${request.isRedirect} gesture=${request.hasUserGesture} trigger=${BrowserNavigationPolicy.describeNavigationUrl(request.triggerUri)} target=${BrowserNavigationPolicy.describeNavigationUrl(requestedUri)} normalized=${BrowserNavigationPolicy.describeNavigationUrl(navigationTarget)} normalize=${normalizeYoutube}"
                     )
                 }
+
+                if (request.target == GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) {
+                    if ((!request.hasUserGesture && !(request.isRedirect && normalizeYoutube)) ||
+                        requestedUri.isBlank()
+                    ) {
+                        return GeckoResult.fromValue(AllowOrDeny.DENY)
+                    }
+                    if (settings.openLinksInNewTab) {
+                        createTab(
+                            privateMode = tab.isIncognito,
+                            initialUrl = navigationTarget,
+                            activate = !settings.openNewTabsInBackground,
+                            initialReferrer = request.triggerUri,
+                            preserveInitialUrl = isYoutubeTarget
+                        )
+                    } else {
+                        navigateTab(
+                            tab,
+                            navigationTarget,
+                            referrer = request.triggerUri,
+                            preserveInitialUrl = isYoutubeTarget
+                        )
+                    }
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
+
                 if (normalizeYoutube &&
-                    !mobileYoutubeUri.isNullOrBlank() && mobileYoutubeUri != requestedUri &&
-                    request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
+                    !mobileYoutubeUri.isNullOrBlank() && mobileYoutubeUri != requestedUri
                 ) {
-                    Log.i("HumshriGecko", "Routing Google-origin YouTube redirect to mobile host with original referrer")
+                    Log.i("HumshriGecko", "Routing YouTube navigation to mobile host with original referrer")
                     val loader = GeckoSession.Loader().uri(mobileYoutubeUri)
                     request.triggerUri
                         ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
@@ -293,20 +333,7 @@ class BrowserController(
                     session.load(loader)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
-                if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) return null
-                if (!request.hasUserGesture || request.uri.isNullOrBlank()) {
-                    return GeckoResult.fromValue(AllowOrDeny.DENY)
-                }
-                if (settings.openLinksInNewTab) {
-                    createTab(
-                        privateMode = tab.isIncognito,
-                        initialUrl = request.uri,
-                        activate = !settings.openNewTabsInBackground
-                    )
-                } else {
-                    navigateTab(tab, request.uri)
-                }
-                return GeckoResult.fromValue(AllowOrDeny.DENY)
+                return null
             }
 
             override fun onCanGoBack(session: GeckoSession, canGoBack: Boolean) {
@@ -941,15 +968,24 @@ class BrowserController(
         lastContextLink = null
     }
 
-    private fun navigateTab(tab: BrowserTab, uri: String) {
+    private fun navigateTab(
+        tab: BrowserTab,
+        uri: String,
+        referrer: String? = null,
+        preserveInitialUrl: Boolean = false
+    ) {
         if (uri.isBlank()) return
-        val targetUri = BrowserNavigationPolicy.normalizeYoutubeUrl(uri)
+        val targetUri = if (preserveInitialUrl) uri else BrowserNavigationPolicy.normalizeYoutubeUrl(uri)
         tab.isHome = false
         tab.url = targetUri
         tab.title = targetUri
         tab.isLoading = true
         tab.lastActive = System.currentTimeMillis()
-        tab.session.loadUri(targetUri)
+        val loader = GeckoSession.Loader().uri(targetUri)
+        referrer
+            ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+            ?.let { source -> loader.referrer(source) }
+        tab.session.load(loader)
         persist()
     }
 
