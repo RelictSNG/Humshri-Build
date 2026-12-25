@@ -108,7 +108,7 @@ jobs:
 
       - name: Restore persistent public test signing key
         if: steps.sync.outputs.build_needed == 'true'
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.android/debug.keystore
           key: humshri-public-test-signing-v2-${{ runner.os }}
@@ -190,6 +190,13 @@ jobs:
           echo "versionCode=$VERSION_CODE"
           echo "sourceCommit=$(sed -n 's/^source_commit=//p' SOURCE_REVISION.txt)"
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
+
+      - name: Save persistent public test signing key
+        if: always() && steps.sync.outputs.build_needed == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.android/debug.keystore
+          key: humshri-public-test-signing-v2-${{ runner.os }}
 
       - name: Upload APK, checksum, source revision, and unit-test results
         if: steps.sync.outputs.build_needed == 'true'
