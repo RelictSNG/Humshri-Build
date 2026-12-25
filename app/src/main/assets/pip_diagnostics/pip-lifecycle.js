@@ -16,6 +16,14 @@
     }
   };
 
+  const pageBackgroundPlayInterventionActive = () => {
+    try {
+      return window.wrappedJSObject?.__humshriBackgroundPlayFix === true;
+    } catch (_) {
+      return false;
+    }
+  };
+
   const safeUrl = (value) => {
     if (!value) return "";
     try {
@@ -56,6 +64,7 @@
         visibility: document.visibilityState,
         frame: window === window.top ? "top" : "frame",
         pipInterventionActive: pagePipInterventionActive(),
+        backgroundPlayInterventionActive: pageBackgroundPlayInterventionActive(),
         video: state,
         extra
       }).catch(() => {});
@@ -136,6 +145,9 @@
     window.addEventListener(name, () => send("document_" + name, null), true);
   }
   document.addEventListener("visibilitychange", () => send("document_visibilitychange", null), true);
+  document.addEventListener("__humshri_visibilitychange_suppressed", (event) => {
+    send("document_visibilitychange_suppressed", null, event.detail || {});
+  }, true);
   document.addEventListener("fullscreenchange", () => send("document_fullscreenchange", null), true);
   document.addEventListener("MozStopPictureInPicture", (event) => {
     send("document_moz_stop_picture_in_picture", event.target instanceof HTMLVideoElement ? event.target : null);

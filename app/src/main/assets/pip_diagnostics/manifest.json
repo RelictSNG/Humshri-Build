@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Humshri PiP lifecycle diagnostics",
-  "version": "0.002.0034",
-  "description": "Applies the Mozilla mobile YouTube PiP compatibility fix and collects minimal media lifecycle diagnostics.",
+  "version": "0.002.0044",
+  "description": "Applies Mozilla's YouTube PiP and background-play compatibility fixes and collects minimal media lifecycle diagnostics.",
   "incognito": "not_allowed",
   "browser_specific_settings": {
     "gecko": {
@@ -11,13 +11,20 @@
   },
   "content_scripts": [
     {
+      "matches": ["*://*.youtube.com/*", "*://*.youtube-nocookie.com/*"],
+      "js": ["youtube-background-play.js"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
       "matches": ["*://youtube.com/*", "*://www.youtube.com/*", "*://m.youtube.com/*"],
       "js": ["youtube-pip-fix.js"],
       "run_at": "document_start",
       "world": "MAIN"
     },
     {
-      "matches": ["*://youtube.com/*", "*://*.youtube.com/*"],
+      "matches": ["*://youtube.com/*", "*://*.youtube.com/*", "*://youtube-nocookie.com/*", "*://*.youtube-nocookie.com/*"],
       "js": ["pip-lifecycle.js"],
       "all_frames": true,
       "run_at": "document_start"
