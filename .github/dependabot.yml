@@ -7,6 +7,8 @@ updates:
       day: monday
       time: "07:00"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       gradle-minor-patch:
@@ -21,6 +23,8 @@ updates:
       day: monday
       time: "07:30"
       timezone: Europe/Paris
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     groups:
       actions-minor-patch:
