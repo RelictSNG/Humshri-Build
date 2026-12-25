@@ -1,5 +1,8 @@
 name: Humshri public test build
 
+# Stable-signed build of the CI-validated 0.002.0046 candidate.
+# Pinned private source commit: 3662cfb5fb4cb520cc0077f143e4d26078fe4831.
+
 # Pushing to main synchronizes the latest private GeckoView source and runs a fresh public validation build.
 on:
   workflow_dispatch:
@@ -40,7 +43,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: fix/pip-exit-frame-and-media-duration-0045-rebased
+          ref: 3662cfb5fb4cb520cc0077f143e4d26078fe4831
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
