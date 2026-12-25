@@ -154,7 +154,7 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 Date: 2026-12-25
 Public validation branch: `validation/geckoview-0.002.0020-diagnostics`
 Private source repository: `RelictSNG/Humshri-GPT`
-Exact private source commit to checkout read-only: `17b912299c345efe1b3700afe47a0a1e349cadae`
+Exact private source commit to checkout read-only: `e9b0057c17d607751c811f8acae9157ce1262d9c`
 Expected public package: `com.humshri.geckospike.publicbuild`
 Expected versionName: `0.002.0020`; versionCode: `23`
 Artifact: `Humshri-0.002.0020-diagnostics`
@@ -175,3 +175,9 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 - Emulator can check build/install/launch and log-copy UI only. PiP behavior must be tested on POCO X4 GT.
 - Cost limit remains $0.
 - Checkpoint written before changing the workflow source pin or triggering CI.
+
+
+### Final pre-build source review correction
+- Final source implementation SHA pinned for this validation: `e9b0057c17d607751c811f8acae9157ce1262d9c` (diagnostic-only code and version 0.002.0020; the following private-repository checkpoint commit only records review notes and does not change application source).
+- Strict review corrected the nullable active-tab capture in the async PiP request callback and safely handles a missing AppOpsManager service.
+- No functional PiP policy or lifecycle change was introduced.
