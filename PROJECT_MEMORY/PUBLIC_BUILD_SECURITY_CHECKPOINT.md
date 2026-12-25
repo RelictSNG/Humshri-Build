@@ -183,3 +183,5 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 - No functional PiP policy or lifecycle change was introduced.
 
 - Trigger note: final reviewed workflow pin committed atomically with this checkpoint; build is initiated by the subsequent contents-API push event.
+
+- Parallel validation branch created to avoid a stale queued run; source pin and build inputs are unchanged.
