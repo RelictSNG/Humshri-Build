@@ -1,0 +1,53 @@
+name: Export exact GeckoView 163 PiP actor source
+
+on:
+  push:
+    branches:
+      - inspect-geckoview-aar-163
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact GeckoView Beta AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          URL="https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-beta-arm64-v8a/163.0.20261218090400/geckoview-beta-arm64-v8a-163.0.20261218090400.aar"
+          curl --fail --location --retry 3 --output /tmp/geckoview-163.aar "$URL"
+      - name: Extract exact actor from optimized omnijar
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet six brotli
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/JustOff/mozjarr/c9d3cf485eed80e590d8857fb2201c73655ee747/mozjarr.py --output /tmp/mozjarr.py
+          PYTHONPATH=/tmp python3 - <<'PY'
+          import hashlib
+          import pathlib
+          import zipfile
+          from mozjarr import JarReader
+          with zipfile.ZipFile("/tmp/geckoview-163.aar") as aar:
+              data = aar.read("assets/omni.ja")
+          pathlib.Path("/tmp/omni.ja").write_bytes(data)
+          jar = JarReader(file="/tmp/omni.ja")
+          target = "moz-src/toolkit/actors/PictureInPictureChild.sys.mjs"
+          actor = jar[target].read()
+          out = pathlib.Path("actor-source/moz-src/toolkit/actors/PictureInPictureChild.sys.mjs")
+          out.parent.mkdir(parents=True, exist_ok=True)
+          out.write_bytes(actor)
+          print("AAR_OMNI_SHA256=" + hashlib.sha256(data).hexdigest())
+          print("ACTOR_SHA256=" + hashlib.sha256(actor).hexdigest())
+          print("ACTOR_BYTES=" + str(len(actor)))
+          print("OPTIMIZED=" + str(jar.is_optimized))
+          print("PRELOAD_LAST=" + str(jar.last_preloaded))
+          PY
+      - name: Upload exact actor source
+        uses: actions/upload-artifact@v4
+        with:
+          name: geckoview-163-pip-actor-source
+          path: actor-source/**
+          retention-days: 7
