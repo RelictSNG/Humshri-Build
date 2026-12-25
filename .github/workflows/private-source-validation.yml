@@ -14,6 +14,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: private-source-validation
@@ -83,6 +84,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          cd private-source
           REPORT="$RUNNER_TEMP/gitleaks-private.sarif"
           LOG="$RUNNER_TEMP/gitleaks-private.log"
           set +e
