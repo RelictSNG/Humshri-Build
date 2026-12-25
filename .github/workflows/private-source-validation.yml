@@ -4,6 +4,10 @@ name: Humshri private-source validation (zero-cost runner)
 # Never add pull_request / pull_request_target triggers: it uses a read-only
 # credential to clone a private repository.
 on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/private-source-validation.yml"
   workflow_dispatch:
     inputs:
       source_ref:
@@ -27,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      SOURCE_REF: ${{ inputs.source_ref }}
+      SOURCE_REF: ${{ inputs.source_ref || 'automation/security-workflows' }}
     steps:
       - name: Validate requested private branch name
         shell: bash
@@ -49,7 +53,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: ${{ inputs.source_ref }}
+          ref: ${{ inputs.source_ref || 'automation/security-workflows' }}
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 0
