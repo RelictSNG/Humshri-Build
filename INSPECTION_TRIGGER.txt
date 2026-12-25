@@ -9,3 +9,5 @@ Trigger candidate PiP actor patch validation.
 Retry after correcting exact actor patch hunk count.
 
 Retry after fixing patch hunk counts and blank-line context.
+
+Trigger deterministic source-rewrite patch validation.
