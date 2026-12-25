@@ -797,8 +797,10 @@ class BrowserController(
             null
         }
 
-        if (pendingView?.getSession() === pendingClone) {
-            runCatching { pendingView.releaseSession() }
+        pendingView?.let { view ->
+            if (view.getSession() === pendingClone) {
+                runCatching { view.releaseSession() }
+            }
         }
         if (pendingView != null) {
             runCatching { (pendingView.parent as? ViewGroup)?.removeView(pendingView) }
@@ -983,8 +985,10 @@ class BrowserController(
 
         val pendingClone = nativePipPendingCloneSession
         val pendingView = nativePipPendingCloneView
-        if (pendingView?.getSession() === pendingClone) {
-            runCatching { pendingView.releaseSession() }
+        pendingView?.let { view ->
+            if (view.getSession() === pendingClone) {
+                runCatching { view.releaseSession() }
+            }
         }
         if (pendingView != null) {
             runCatching { (pendingView.parent as? ViewGroup)?.removeView(pendingView) }
