@@ -19,91 +19,30 @@ Features and compatibility may change as development continues. A successful bui
 
 ## Try the Android test build
 
-You can download the latest available APK directly from this repository:
+A public APK is a test candidate, not a stable release. Before installing one:
 
 1. Open the [Actions page](../../actions).
-2. Select the most recent run of **Humshri public test build** with a **green success** status.
-3. Open that run and find the **Artifacts** section at the bottom.
-4. Download the Humshri APK artifact and extract the ZIP file.
-5. Install `Humshri.apk` on your Android device.
+2. Find a successful **Humshri public test build** run.
+3. Find the corresponding **Humshri Android emulator smoke** run and confirm it passed for the same build.
+4. Download the APK artifact from the build run and extract `Humshri.apk`.
 
-The test build currently targets Android 8.0 (Oreo) and newer. Android may ask you to allow installation from the browser or file manager you used to download the APK.
+The emulator smoke test installs the exact signed APK, launches Humshri, and verifies that the home screen appears without an immediate crash. It does **not** certify YouTube playback, PiP frame cadence, background/lock-screen playback, OEM lifecycle behavior, or performance on a physical phone.
 
-**Build artifacts are temporary** and may expire after a limited period. If no successful run or artifact is available, check back after the next build.
+The test build currently targets Android 8.0 (Oreo) and newer. Android may ask you to allow installation from the browser or file manager used to download the APK.
+
+**Build artifacts are temporary** and may expire after a limited period.
 
 ## Build status and source
 
-**Current test build:** `0.002.0046` (version code 49).
+- Latest CI-built candidate: **0.002.0046** (version code **49**).
+- Public build run: [#83](https://github.com/RelictSNG/Humshri-Build/actions/runs/51866711959).
+- The exact source revision passed 70/70 JUnit tests in the private-source validation pipeline; the signed public APK was built and its package, version, GeckoView actor patch, and signing certificate were verified.
+- Physical-device status: **0.002.0045 was rejected for PiP quality**. Candidate 0.002.0046 still requires POCO X4 GT acceptance. Do not interpret CI success as proof that PiP or background playback is fixed.
+- YouTube preroll ads are not blocked by this candidate; ad-blocking is a separate unfinished feature.
 
-**Current test build:** `0.002.0045` (version code 48).
+The public source snapshot is curated from the private development repository. The build artifact includes its exact source revision and APK checksum so test results can be tied to the binary that was produced.
 
-**Current test build:** `0.002.0044` (version code 47).
-
-**Current test build:** `0.002.0044` (version code 47).
-
-**Current test build:** `0.002.0044` (version code 47).
-
-**Current test build:** `0.002.0043` (version code 46).
-
-**Current test build:** `0.002.0043` (version code 46).
-
-**Current test build:** `0.002.0043` (version code 46).
-
-**Current test build:** `0.002.0042` (version code 45).
-
-**Current test build:** `0.002.0041` (version code 44).
-
-**Current test build:** `0.002.0041` (version code 44).
-
-**Current test build:** `0.002.0040` (version code 43).
-
-**Current test build:** `0.002.0039` (version code 42).
-
-**Current test build:** `0.002.0039` (version code 42).
-
-**Current test build:** `0.002.0038` (version code 41).
-
-**Current test build:** `0.002.0038` (version code 41).
-
-**Current test build:** `0.002.0038` (version code 41).
-
-**Current test build:** `0.002.0037` (version code 40).
-
-**Current test build:** `0.002.0036` (version code 39).
-
-**Current test build:** `0.002.0036` (version code 39).
-
-**Current test build:** `0.002.0036` (version code 39).
-
-**Current test build:** `0.002.0035` (version code 38).
-
-**Current test build:** `0.002.0034` (version code 37).
-
-**Current test build:** `0.002.0034` (version code 37).
-
-**Current test build:** `0.002.0033` (version code 36).
-
-**Current test build:** `0.002.0032` (version code 35).
-
-**Current test build:** `0.002.0032` (version code 35).
-
-**Current test build:** `0.002.0031` (version code 34).
-
-**Current test build:** `0.002.0029` (version code 32).
-
-**Current test build:** `0.002.0028` (version code 31).
-
-**Current test build:** `0.002.0027` (version code 30).
-
-**Current test build:** `0.002.0026` (version code 29).
-
-**Latest successful build:** `0.002.0026` (version code 29).
-
-**Media-service candidate being validated:** `0.002.0027` (version code 30). This candidate restores the 0.002.0024 YouTube redirect behavior and avoids restarting the media foreground service for every playback-position callback. It preserves PiP and background-resume code. Its physical-device behavior is not yet verified.
-
-The source code in this repository is the public project snapshot used for the test build. The GitHub Actions workflow runs the automated unit tests and creates an installable debug APK. You can inspect the code, workflow, and build history directly in this repository.
-
-A successful workflow confirms that the automated checks and APK build completed; it is not a guarantee that the app works correctly on every device. Real-device testing is still important.
+A successful build and emulator smoke test reduce the chance of shipping a broken startup, but they do not guarantee correct behavior on every Android device. Real-device testing remains required for media, PiP, and OEM-specific behavior.
 
 ## Technology
 
