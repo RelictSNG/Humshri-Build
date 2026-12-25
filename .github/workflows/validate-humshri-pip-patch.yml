@@ -1,0 +1,66 @@
+name: Validate Humshri GeckoView 163 PiP actor patch
+
+on:
+  push:
+    branches:
+      - inspect-geckoview-aar-163
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout inspection branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: inspect-geckoview-aar-163
+          persist-credentials: false
+
+      - name: Checkout public build tools
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: RelictSNG/Humshri-Build
+          ref: main
+          path: build-tools
+          persist-credentials: false
+
+      - name: Checkout candidate private source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: 0.002.0039-pip-first-frame-handoff
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          persist-credentials: false
+
+      - name: Download exact GeckoView 163 AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 \
+            https://maven.mozilla.org/maven2/org/mozilla/geckoview/geckoview-beta-arm64-v8a/163.0.20261218090400/geckoview-beta-arm64-v8a-163.0.20261218090400.aar \
+            --output /tmp/geckoview-163.aar
+
+      - name: Apply exact actor patch and verify the repacked AAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet six brotli
+          python3 build-tools/tools/patch_geckoview_aar.py \
+            --aar /tmp/geckoview-163.aar \
+            --patch private-source/geckoview-spike/gecko-patches/163/PictureInPictureChild.sys.mjs.patch \
+            --out /tmp/geckoview-163-patched.aar \
+            --info GECKOVIEW_PATCH_INFO.txt
+          test -s /tmp/geckoview-163-patched.aar
+          test -s GECKOVIEW_PATCH_INFO.txt
+
+      - name: Upload GeckoView patch verification
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: geckoview-163-pip-patch-validation
+          path: GECKOVIEW_PATCH_INFO.txt
+          if-no-files-found: error
+          retention-days: 7
