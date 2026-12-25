@@ -62,17 +62,71 @@ class BrowserNavigationPolicyTest {
     }
 
     @Test
-    fun automaticRedirectsAreNeverRewrittenDuringAuthentication() {
+    fun googleSearchRedirectsToYoutubeAreNormalized() {
+        assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.com/search?q=video",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+        assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.pl/url?sa=t&url=https%3A%2F%2Fyoutube.com",
+            targetUri = "https://youtube.com/watch?v=abc"
+        ))
+        assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://google.co.uk/aclk?adurl=...",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+    }
+
+    @Test
+    fun authenticationAndUnrelatedRedirectsAreNotRewritten() {
         assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
             hasUserGesture = false,
             isRedirect = true,
-            desktopYoutubeAppRequest = false
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://accounts.google.com/ServiceLogin",
+            targetUri = "https://www.youtube.com/watch?v=abc"
         ))
         assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
-            hasUserGesture = true,
+            hasUserGesture = false,
             isRedirect = true,
-            desktopYoutubeAppRequest = true
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.com/search?q=video",
+            targetUri = "https://www.youtube.com/signin?action_handle_signin=true"
         ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://example.com/search?q=video",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.com/",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.com.evil.example/search?q=video",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+    }
+
+    @Test
+    fun directYoutubeNavigationAndDesktopModeKeepExistingBehavior() {
         assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
             hasUserGesture = true,
             isRedirect = false,
@@ -82,6 +136,15 @@ class BrowserNavigationPolicyTest {
             hasUserGesture = false,
             isRedirect = false,
             desktopYoutubeAppRequest = true
+        ))
+        // An explicit desktop parameter on an authentication redirect must not
+        // override the redirect-origin safety policy.
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = true,
+            isRedirect = true,
+            desktopYoutubeAppRequest = true,
+            triggerUri = "https://accounts.google.com/",
+            targetUri = "https://www.youtube.com/watch?v=abc&app=desktop"
         ))
     }
 
