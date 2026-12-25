@@ -18,7 +18,36 @@ jobs:
       contents: read
       pull-requests: read
     steps:
+      - name: Check whether GitHub Dependency Graph is enabled
+        id: dependency-graph
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          response_file="$(mktemp)"
+          status="$(curl --silent --show-error --output "$response_file" --write-out '%{http_code}' \
+            --header "Accept: application/vnd.github+json" \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE_SHA...$HEAD_SHA")"
+          if [ "$status" = "200" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "GitHub Dependency Graph is enabled."
+          elif [ "$status" = "404" ] && grep -qi "dependency graph" "$response_file"; then
+            echo "::warning::GitHub Dependency Graph is disabled for this repository. Dependency Review is skipped until it is enabled in Settings > Code security and analysis > Dependency graph."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            cat "$response_file"
+            echo "::error::Could not verify GitHub Dependency Graph availability (HTTP $status)."
+            exit 1
+          fi
+          rm -f "$response_file"
+
       - name: Review dependency changes
+        if: steps.dependency-graph.outputs.enabled == 'true'
         uses: actions/dependency-review-action@a1d282b36b6f3519aa1f3fc636f609c47dddb294 # v5.0.0
         with:
           fail-on-severity: moderate
