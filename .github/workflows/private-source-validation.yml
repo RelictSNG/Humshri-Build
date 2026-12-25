@@ -84,7 +84,8 @@ jobs:
           echo "$INSTALL_DIR" >> "$GITHUB_PATH"
           "$INSTALL_DIR/gitleaks" version
 
-      - name: Scan private Git history for secrets (redacted; no report uploaded)
+      - name: Scan private Git history for secrets (redacted; metadata only)
+        id: gitleaks
         shell: bash
         run: |
           set -euo pipefail
@@ -98,10 +99,29 @@ jobs:
           RESULT=$?
           set -e
           if [ "$RESULT" -eq 0 ]; then
+            echo "findings=false" >> "$GITHUB_OUTPUT"
             echo "Gitleaks: no findings in the selected private Git history."
           elif [ "$RESULT" -eq 2 ]; then
-            echo "::error::Gitleaks found potential secrets. Details are intentionally withheld from public logs; inspect privately and rotate any confirmed credential."
-            exit 1
+            echo "findings=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::Gitleaks found potential secrets. Only rule IDs and file locations are printed; secret values and raw reports remain private."
+            python3 - "$REPORT" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text())
+          findings = []
+          for run in report.get("runs", []):
+              for item in run.get("results", []):
+                  rule = item.get("ruleId", "unknown")
+                  locations = item.get("locations", [])
+                  for location in locations:
+                      physical = location.get("physicalLocation", {})
+                      uri = physical.get("artifactLocation", {}).get("uri", "unknown")
+                      line = physical.get("region", {}).get("startLine", "?")
+                      findings.append((rule, uri, line))
+          print(f"Potential secret findings: {len(findings)}")
+          for rule, uri, line in findings[:50]:
+              print(f"rule={rule} location={uri}:{line}")
+          PY
           else
             echo "::error::Gitleaks scanner failed (exit $RESULT). Raw diagnostics are intentionally withheld from public logs."
             exit "$RESULT"
@@ -117,6 +137,7 @@ jobs:
           color: false
 
       - name: Validate private GeckoView JavaScript assets
+        id: js
         shell: bash
         run: |
           set -euo pipefail
@@ -258,11 +279,29 @@ jobs:
           echo "No checkout credentials persisted in private-source/.git/config."
 
       - name: Final validation summary
-        if: success()
+        if: always()
         env:
           SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          GITLEAKS_FINDINGS: ${{ steps.gitleaks.outputs.findings }}
+          JS_OUTCOME: ${{ steps.js.outcome }}
+          GRADLE_OUTCOME: ${{ steps.gradle.outcome }}
         run: |
           echo "Private source ref: $SOURCE_REF"
           echo "Private source commit: $SOURCE_SHA"
-          echo "Security scans, JS checks, Gradle tests and debug APK assembly passed."
+          echo "JavaScript validation: $JS_OUTCOME"
+          echo "Gradle validation: $GRADLE_OUTCOME"
+          echo "Potential secret findings: ${GITLEAKS_FINDINGS:-unknown}"
           echo "No APK, source archive, test report or raw private log was uploaded."
+          if [ "$JS_OUTCOME" != "success" ] || [ "$GRADLE_OUTCOME" != "success" ]; then
+            echo "::error::Build validation did not complete successfully."
+            exit 1
+          fi
+          if [ "$GITLEAKS_FINDINGS" = "true" ]; then
+            echo "::error::Build checks completed, but Gitleaks findings must be reviewed before release."
+            exit 1
+          fi
+          if [ "$GITLEAKS_FINDINGS" != "false" ]; then
+            echo "::error::Gitleaks result is unknown; refusing to report validation success."
+            exit 1
+          fi
+          echo "Security scans, JS checks, Gradle tests and debug APK assembly passed."
