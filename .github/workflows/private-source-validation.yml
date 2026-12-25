@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      SOURCE_REF: ${{ inputs.source_ref || 'ci/validate-youtube-pip-transition-20261225-final3' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'ci/validate-pip-surface-handoff-0046' }}
     steps:
       - name: Validate requested private branch name
         shell: bash
