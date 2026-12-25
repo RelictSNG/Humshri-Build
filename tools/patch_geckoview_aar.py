@@ -20,7 +20,7 @@ GECKOVIEW_VERSION = "163.0.20261218090400"
 EXPECTED_AAR_SHA256 = "64ca4b505cd9262a38b57977b068577a99c108d30c6cc2f62c31fb49173c44d6"
 EXPECTED_OMNI_SHA256 = "786c5433ee0ea05ecf3a0db3233b272cd7623c82f5e8364d244ff9ef7feaa203"
 EXPECTED_ACTOR_SHA256 = "0493dffc7da44f0d7d026cb78cc7dd865b55fa0daa8f9b1d9f7026efe205f961"
-EXPECTED_PATCHED_ACTOR_SHA256 = "13071b533aa59aecb6265124b1d8cc3b8dd8ebc927298f0f0fc0ce3620f683d1"
+EXPECTED_PATCHED_ACTOR_SHA256 = "021513d05ead66958110a55ef4d37e2e315aeaa8b13b8bcf1922366d18be5b5b"
 OMNI_PATH = "assets/omni.ja"
 ACTOR_PATH = "moz-src/toolkit/actors/PictureInPictureChild.sys.mjs"
 
@@ -88,8 +88,9 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
     originatingVideo.cloneElementVisually(playerVideo);""",
             """    this.setTextTrackFontSize();
 
-    // Keep the last presented PiP frame alive while the source video is reset
-    // or removed. A cross-origin canvas may be tainted, but remains displayable.
+    // Snapshot the real source video: Gecko's visual-clone target has no media
+    // readyState, so Canvas 2D cannot draw from playerVideo. A cross-origin
+    // canvas may be tainted, but remains displayable.
     const snapshotCanvas = doc.createElement("canvas");
     const snapshotContext = snapshotCanvas.getContext("2d", { alpha: false });
     snapshotCanvas.setAttribute("aria-hidden", "true");
@@ -123,13 +124,13 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
       if (
         !snapshotFrozen &&
         snapshotContext &&
-        playerVideo.readyState >= 2 &&
-        playerVideo.videoWidth > 0 &&
-        playerVideo.videoHeight > 0 &&
+        originatingVideo.readyState >= 2 &&
+        originatingVideo.videoWidth > 0 &&
+        originatingVideo.videoHeight > 0 &&
         now - lastSnapshotAt >= 250
       ) {
-        const sourceWidth = playerVideo.videoWidth;
-        const sourceHeight = playerVideo.videoHeight;
+        const sourceWidth = originatingVideo.videoWidth;
+        const sourceHeight = originatingVideo.videoHeight;
         const scale = Math.min(1, 960 / Math.max(sourceWidth, sourceHeight));
         const width = Math.max(1, Math.round(sourceWidth * scale));
         const height = Math.max(1, Math.round(sourceHeight * scale));
@@ -138,7 +139,7 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
             snapshotCanvas.width = width;
             snapshotCanvas.height = height;
           }
-          snapshotContext.drawImage(playerVideo, 0, 0, width, height);
+          snapshotContext.drawImage(originatingVideo, 0, 0, width, height);
           snapshotHasFrame = true;
           lastSnapshotAt = now;
           if (snapshotVisible) {
@@ -331,6 +332,15 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
         if count != 1:
             raise RuntimeError(f"Expected exactly one source anchor for {label}, found {count}")
         text = text.replace(old, new, 1)
+
+    if (
+        "originatingVideo.readyState >= 2" not in text
+        or "snapshotContext.drawImage(originatingVideo," not in text
+        or "snapshotContext.drawImage(playerVideo," in text
+        or "playerVideo.readyState >= 2" in text
+    ):
+        raise RuntimeError("PiP last-frame snapshot must use the real source video")
+
     return text.encode("utf-8")
 
 
