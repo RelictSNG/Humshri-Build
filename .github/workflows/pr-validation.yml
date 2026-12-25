@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 50
     steps:
       - name: Checkout pull request source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -43,6 +43,19 @@ jobs:
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Create ephemeral debug signing key for PR validation
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Humshri,C=US"
 
       - name: Prepare the same patched GeckoView AAR as the public build
         shell: bash
@@ -72,7 +85,7 @@ jobs:
           echo "HUMSHRI_GECKOVIEW_PATCHED_MAVEN=$GITHUB_WORKSPACE/local-maven" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: "9.3.1"
           cache-disabled: true
