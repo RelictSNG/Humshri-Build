@@ -194,3 +194,5 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 - Failed run produced no APK and no artifact is to be used.
 
 - Trigger note: corrected source pin committed; this contents update starts the isolated retry workflow.
+
+- Isolated final retry branch created with the corrected source pin; build configuration is otherwise unchanged.
