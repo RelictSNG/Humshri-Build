@@ -33,6 +33,8 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 ## Build status and source
 
+**Current test build:** `0.002.0026` (version code 29).
+
 **Latest successful build:** `0.002.0025` (version code 28).
 
 **Rollback candidate being validated:** `0.002.0026` (version code 29). This candidate restores the 0.002.0024 YouTube redirect behavior while preserving the confirmed PiP and background-resume changes. Its physical-device behavior is not yet verified.

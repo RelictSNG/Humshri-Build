@@ -226,11 +226,9 @@ class BrowserController(
                     BrowserNavigationPolicy::isDesktopYoutubeAppRequest
                 ) == true
                 if (BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
-                        hasUserGesture = request.hasUserGesture,
-                        isRedirect = request.isRedirect,
-                        desktopYoutubeAppRequest = desktopYoutubeRedirect,
-                        triggerUri = request.triggerUri,
-                        targetUri = requestedUri
+                        request.hasUserGesture,
+                        request.isRedirect,
+                        desktopYoutubeRedirect
                     ) &&
                     !mobileYoutubeUri.isNullOrBlank() && mobileYoutubeUri != requestedUri &&
                     request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
