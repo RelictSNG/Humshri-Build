@@ -181,3 +181,5 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 - Final source implementation SHA pinned for this validation: `e9b0057c17d607751c811f8acae9157ce1262d9c` (diagnostic-only code and version 0.002.0020; the following private-repository checkpoint commit only records review notes and does not change application source).
 - Strict review corrected the nullable active-tab capture in the async PiP request callback and safely handles a missing AppOpsManager service.
 - No functional PiP policy or lifecycle change was introduced.
+
+- Trigger note: final reviewed workflow pin committed atomically with this checkpoint; build is initiated by the subsequent contents-API push event.
