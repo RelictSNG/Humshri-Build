@@ -30,7 +30,7 @@ text = source_gradle.read_text(encoding="utf-8")
 # Keep the public test app installable beside the private app.
 text, count = re.subn(
     r'applicationId = "com\.humshri\.geckospike"',
-    'applicationId = "com.humshri.geckospike.publicbuild"',
+    'applicationId = "com.humshri.geckospike.publicbuild2"',
     text,
     count=1,
 )
@@ -103,7 +103,7 @@ forbidden = (
     "signingConfigs",
 )
 assert not any(item.lower() in text.lower() for item in forbidden), "Analytics or private signing reference remains"
-assert 'applicationId = "com.humshri.geckospike.publicbuild"' in text
+assert 'applicationId = "com.humshri.geckospike.publicbuild2"' in text
 
 
 version_name = re.search(r'^\s*versionName = "([^"]+)"', text, re.MULTILINE)
@@ -300,6 +300,6 @@ for path in scan_paths:
 print(f"source_commit={source_commit}")
 print(f"version_name={version_name.group(1)}")
 print(f"version_code={version_code.group(1)}")
-print("public_application_id=com.humshri.geckospike.publicbuild")
+print("public_application_id=com.humshri.geckospike.publicbuild2")
 print("analytics=disabled")
 print("private_signing_material=excluded")
