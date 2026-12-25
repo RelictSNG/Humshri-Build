@@ -20,7 +20,7 @@ GECKOVIEW_VERSION = "163.0.20261218090400"
 EXPECTED_AAR_SHA256 = "64ca4b505cd9262a38b57977b068577a99c108d30c6cc2f62c31fb49173c44d6"
 EXPECTED_OMNI_SHA256 = "786c5433ee0ea05ecf3a0db3233b272cd7623c82f5e8364d244ff9ef7feaa203"
 EXPECTED_ACTOR_SHA256 = "0493dffc7da44f0d7d026cb78cc7dd865b55fa0daa8f9b1d9f7026efe205f961"
-EXPECTED_PATCHED_ACTOR_SHA256 = "17a29097ca6086358afc226ec2adf2fd9c54cb71c9b2967a6985175221ade3f2"
+EXPECTED_PATCHED_ACTOR_SHA256 = "13071b533aa59aecb6265124b1d8cc3b8dd8ebc927298f0f0fc0ce3620f683d1"
 OMNI_PATH = "assets/omni.ja"
 ACTOR_PATH = "moz-src/toolkit/actors/PictureInPictureChild.sys.mjs"
 
@@ -173,7 +173,6 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
       }
       originatingVideo.removeEventListener("emptied", showLastFrame);
       originatingVideo.removeEventListener("error", showLastFrame);
-      originatingVideo.removeEventListener("MozStopPictureInPicture", showLastFrame);
       originatingVideo.removeEventListener("playing", resumeLastFrame);
       if (this.lastFrameFreeze === showLastFrame) {
         this.lastFrameFreeze = null;
@@ -186,7 +185,6 @@ def apply_actor_patch(original_actor: bytes) -> bytes:
     this.lastFrameCleanup = cleanupLastFrame;
     originatingVideo.addEventListener("emptied", showLastFrame);
     originatingVideo.addEventListener("error", showLastFrame);
-    originatingVideo.addEventListener("MozStopPictureInPicture", showLastFrame);
     originatingVideo.addEventListener("playing", resumeLastFrame);
 
     // The clone promise for decoder-backed video confirms that its secondary
