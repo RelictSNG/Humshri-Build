@@ -1,5 +1,6 @@
 name: Humshri public test build
 
+# Pushing to main synchronizes the latest private GeckoView source and runs a fresh public validation build.
 on:
   workflow_dispatch:
   push:
