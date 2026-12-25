@@ -3,7 +3,7 @@
 Date: 2026-12-25
 Private source repository: `RelictSNG/Humshri-GPT`
 Source branch: `geckoview-spike`
-Source merge commit: `73b00d1b5da3ade225ff357915a93318d438c5cd`
+Source merge commit: `3edd05d41d8db08de07066f9d272c8decb646e0f`
 Version: `0.002.0041`
 Version code: `44`
 
@@ -17,6 +17,10 @@ On POCO X4 GT, 0.002.0039 still displayed a black interval of a few seconds duri
 - Queue the command if the control port is not yet connected; clear the port when the content script disconnects.
 - Invoke `document.exitFullscreen()` in the isolated content-script world, outside the MAIN-world YouTube suppression wrapper.
 - Preserve in-PiP suppression, clone handoff, first-frame experiment and confirmed `clone.loadUri("about:blank")` navigation.
+
+## Compile correction after first attempt
+- Initial run #74 reached Kotlin compilation and failed because two PiP cleanup call sites omitted the new `requestFullscreenExit` argument.
+- Both failure and non-Gecko cleanup paths now pass the existing `notifyGecko` policy. Source merge: PR #110, merge commit `4a361a3f2398effb28bcab5fa5524566b46e38fa`.
 
 ## Validation requirements
 - Run unit tests and assemble APK.
