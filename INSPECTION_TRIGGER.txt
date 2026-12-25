@@ -3,3 +3,5 @@ Temporary trigger for GeckoView 163 AAR inspection workflow. Research only; no a
 Second trigger for Mozilla optimized-omnijar round-trip validation.
 
 Trigger exact GeckoView 163 actor export.
+
+Trigger candidate PiP actor patch validation.
