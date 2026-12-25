@@ -11,7 +11,7 @@ android {
     compileSdk = 37
     compileSdkMinor = 0
     defaultConfig {
-        applicationId = "com.humshri.geckospike.publicbuild"
+        applicationId = "com.humshri.geckospike.publicbuild2"
         minSdk = 26
         targetSdk = 35
         versionCode = 27
