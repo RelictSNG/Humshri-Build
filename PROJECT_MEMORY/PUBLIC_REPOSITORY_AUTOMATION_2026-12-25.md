@@ -20,6 +20,9 @@
 - Matching build environment: JDK 17, Android SDK 37/build-tools 37.0.0, Gradle 9.3.1, GeckoView `163.0.20261218090400`.
 - GitHub Secret Scanning is the preferred free public-repo baseline; settings and push protection are not yet inspected/enabled.
 
+## Dependency Review preflight hardening planned
+- The public Dependency Review check currently skips on both HTTP 403 and 404. Official GitHub API documentation distinguishes 403 (private repo without Advanced Security or fork) from 404 (resource not found). Since this repository is public, only 404 should be treated as the expected disabled-graph case; 403 must fail loudly as an access/permission problem rather than silently bypassing the check.
+
 ## Additional build-trigger safeguard planned for this PR
 - Merging workflow/documentation-only changes into `main` currently triggers the trusted `public-build.yml` because it listens to every push on `main`. That would rebuild and publish an unchanged APK for this automation-only PR.
 - Before merge, restrict the push trigger to application/build inputs and the public-build workflow itself. Keep `workflow_dispatch` unchanged. The trusted workflow will still build immediately after its own private-source sync because that sync happens inside the same run; its GITHUB_TOKEN push does not start a second workflow run.
