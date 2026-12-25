@@ -61,3 +61,19 @@ Validation run #13 initially checked source `7515935a2ccae71aed74e9ca852b7bd4aae
 ## Second CI compile correction
 
 The next rerun checked the updated source and cleared the stale `isSourceSession` reference. Kotlin then identified a visibility mismatch: public `HumshriPipActivity.adoptSession(PendingPipSession)` exposed an internal parameter type. The method is now `internal`, matching its use only within the application module. The latest source SHA queued for validation is `3662cfb5fb4cb520cc0077f143e4d26078fe4831`.
+
+
+## Private-source CI passed
+
+Validation run #13, job `160351933525`, checked out exact private source SHA `3662cfb5fb4cb520cc0077f143e4d26078fe4831` from `ci/validate-pip-surface-handoff-0046`.
+
+- Gitleaks: no findings.
+- zizmor: passed.
+- JavaScript validation: passed.
+- Kotlin compile: passed.
+- Unit tests: 70 passed, 0 failures, 0 errors, 0 skipped.
+- Debug APK assembled: 223,037,099 bytes.
+- Checkout credentials: not persisted.
+- The validation job did not publish an APK.
+
+The stable-signed public build is now configured to use the exact validated source commit `3662cfb5fb4cb520cc0077f143e4d26078fe4831`. Its package/version, signer, checksum and artifact must be verified before a POCO X4 GT installation is requested.
