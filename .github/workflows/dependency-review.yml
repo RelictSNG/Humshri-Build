@@ -36,8 +36,9 @@ jobs:
           if [ "$status" = "200" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
             echo "GitHub Dependency Graph is available."
-          elif [ "$status" = "403" ] || [ "$status" = "404" ]; then
-            echo "::warning::GitHub Dependency Review is unavailable (Dependency Graph disabled or API access denied). Enable Dependency Graph in Settings > Code security and analysis > Dependency graph; this check is skipped until the API becomes available."
+          elif [ "$status" = "404" ]; then
+            api_message="$(jq -r '.message // "Resource not found"' "$response_file")"
+            echo "::warning::GitHub Dependency Graph is not available (HTTP 404: $api_message). Enable Dependency Graph in Settings > Code security and analysis > Dependency graph; this check is skipped until it is enabled."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             cat "$response_file"
