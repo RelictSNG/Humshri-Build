@@ -33,6 +33,8 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 ## Build status and source
 
+**Current test build:** `0.002.0036` (version code 39).
+
 **Current test build:** `0.002.0035` (version code 38).
 
 **Current test build:** `0.002.0034` (version code 37).

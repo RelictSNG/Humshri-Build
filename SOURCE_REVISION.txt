@@ -1,3 +1,3 @@
-source_commit=e5b2718d8401b8172ed79f36cec0d276f35644ee
-version_name=0.002.0035
-version_code=38
+source_commit=1e477a4d2e6cfd80067d639c5bedb05bff2a6722
+version_name=0.002.0036
+version_code=39
