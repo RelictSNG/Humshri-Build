@@ -13,7 +13,7 @@ on:
       source_ref:
         description: Private Humshri-GPT branch to validate
         required: true
-        default: ci/validate-youtube-pip-transition-20261225-latest
+        default: ci/validate-youtube-pip-transition-20261225-final
         type: string
 
 permissions:
@@ -31,7 +31,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 55
     env:
-      SOURCE_REF: ${{ inputs.source_ref || 'ci/validate-youtube-pip-transition-20261225-latest' }}
+      SOURCE_REF: ${{ inputs.source_ref || 'ci/validate-youtube-pip-transition-20261225-final' }}
     steps:
       - name: Validate requested private branch name
         shell: bash
