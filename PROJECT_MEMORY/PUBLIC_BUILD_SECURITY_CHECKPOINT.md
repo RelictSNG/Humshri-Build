@@ -202,3 +202,5 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 - The preceding build still failed because `$hasWindowFocus()` is parsed as a variable template, not a method call. Corrected to `${hasWindowFocus()}` in all five log strings.
 - Exact source SHA for this retry: `91109b8a3a046a6382b4a41d03fc37e8e91b3467`.
 - Diagnostic-only; no browser/PiP behavior changed. Earlier failed builds produced no usable APK.
+
+- Trigger note: final Kotlin string-template correction pinned; run isolated validation against the exact source SHA above.
