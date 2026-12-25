@@ -9,6 +9,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +67,10 @@ class BrowserController(
     private var nativePipTabId: String? = null
     private var nativePipSourceSession: GeckoSession? = null
     private var nativePipCloneSession: GeckoSession? = null
+    private var nativePipSourceKeepAliveView: GeckoView? = null
+    private var nativePipSourceKeepAliveParent: FrameLayout? = null
+    private var nativePipSourceViewportWidth = 0
+    private var nativePipSourceViewportHeight = 0
     private var nativeClonePipModeNotified = false
     private var nativePipCleanupInProgress = false
     var nativePipDisplaySession by mutableStateOf<GeckoSession?>(null)
@@ -617,6 +625,115 @@ class BrowserController(
             }
     }
 
+    private fun prepareNativePipSourceView(activity: Activity, source: GeckoSession): Boolean {
+        if (nativePipSourceKeepAliveView != null) return true
+        val mainView = attachedGeckoView ?: return false
+        val parent = activity.findViewById<ViewGroup>(android.R.id.content) as? FrameLayout
+            ?: return false
+        val metrics = activity.resources.displayMetrics
+        val width = mainView.width.takeIf { it > 0 } ?: metrics.widthPixels
+        val height = mainView.height.takeIf { it > 0 } ?: metrics.heightPixels
+        if (width <= 0 || height <= 0) return false
+
+        val keepAliveView = GeckoView(activity)
+        keepAliveView.alpha = 0f
+        keepAliveView.isClickable = false
+        keepAliveView.isFocusable = false
+        keepAliveView.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
+        var mainViewReleased = false
+        try {
+            source.getSessionPictureInPicture().setKeepActive(true)
+            parent.addView(
+                keepAliveView,
+                0,
+                FrameLayout.LayoutParams(width, height, Gravity.TOP or Gravity.START)
+            )
+            keepAliveView.measure(
+                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+            )
+            keepAliveView.layout(0, 0, width, height)
+            mainView.releaseSession()
+            mainViewReleased = true
+            keepAliveView.setSession(source)
+            source.setActive(true)
+
+            nativePipSourceKeepAliveView = keepAliveView
+            nativePipSourceKeepAliveParent = parent
+            nativePipSourceSession = source
+            nativePipSourceViewportWidth = width
+            nativePipSourceViewportHeight = height
+            PipDiagnostics.record(
+                context,
+                "NATIVE_SOURCE_VIEWPORT_PRESERVED width=$width height=$height mainView=${mainView.width}x${mainView.height} keepAliveLayout=${width}x${height}"
+            )
+            return true
+        } catch (error: Throwable) {
+            PipDiagnostics.record(
+                context,
+                "NATIVE_SOURCE_VIEWPORT_PREPARE_FAILED type=${error.javaClass.simpleName} message=${error.message}"
+            )
+            runCatching { keepAliveView.releaseSession() }
+            if (mainViewReleased) runCatching { mainView.setSession(source) }
+            runCatching { parent.removeView(keepAliveView) }
+            runCatching { source.getSessionPictureInPicture().setKeepActive(false) }
+            return false
+        }
+    }
+
+    private fun restorePreparedNativePipSourceView() {
+        val source = nativePipSourceSession ?: return
+        val keepAliveView = nativePipSourceKeepAliveView ?: return
+        val mainView = attachedGeckoView
+        if (mainView == null) {
+            PipDiagnostics.record(context, "NATIVE_SOURCE_VIEWPORT_RESTORE_DEFERRED noMainView=true")
+            return
+        }
+
+        var sourceRestoredToMain = mainView.getSession() === source
+        try {
+            keepAliveView.releaseSession()
+            if (!sourceRestoredToMain) {
+                if (mainView.getSession() != null) mainView.releaseSession()
+                mainView.setSession(source)
+                sourceRestoredToMain = mainView.getSession() === source
+            }
+            if (!sourceRestoredToMain) {
+                throw IllegalStateException("Source GeckoSession was not attached to the main GeckoView")
+            }
+            source.setActive(true)
+            source.setFocused(true)
+        } catch (error: Throwable) {
+            PipDiagnostics.record(
+                context,
+                "NATIVE_SOURCE_VIEWPORT_RESTORE_FAILED type=${error.javaClass.simpleName} message=${error.message}"
+            )
+            Log.w("HumshriGecko", "Unable to restore source GeckoView after PiP", error)
+            if (!sourceRestoredToMain) {
+                runCatching {
+                    keepAliveView.setSession(source)
+                    source.setActive(true)
+                }
+                PipDiagnostics.record(context, "NATIVE_SOURCE_VIEWPORT_RETAINED_IN_KEEPALIVE")
+                return
+            }
+        }
+
+        runCatching { nativePipSourceKeepAliveParent?.removeView(keepAliveView) }
+        val deferred = runCatching {
+            source.getSessionPictureInPicture().setKeepActive(false)
+        }.getOrDefault(false)
+        nativePipSourceKeepAliveView = null
+        nativePipSourceKeepAliveParent = null
+        nativePipSourceSession = null
+        nativePipSourceViewportWidth = 0
+        nativePipSourceViewportHeight = 0
+        PipDiagnostics.record(
+            context,
+            "NATIVE_SOURCE_VIEWPORT_RESTORED mainView=${mainView.width}x${mainView.height} deferred=$deferred"
+        )
+    }
+
     private fun finishNativePipClone(notifyGecko: Boolean) {
         val source = nativePipSourceSession ?: return
         val clone = nativePipCloneSession ?: return
@@ -625,7 +742,12 @@ class BrowserController(
         PipDiagnostics.record(context, "NATIVE_CLONE_CLEANUP_BEGIN notifyGecko=$notifyGecko")
 
         val view = attachedGeckoView
-        if (view?.getSession() === clone) {
+        if (nativePipSourceKeepAliveView != null) {
+            if (view?.getSession() === clone) {
+                runCatching { view.releaseSession() }
+            }
+            restorePreparedNativePipSourceView()
+        } else if (view?.getSession() === clone) {
             runCatching {
                 view.releaseSession()
                 view.setSession(source)
@@ -712,7 +834,11 @@ class BrowserController(
                 if (view == null) {
                     throw IllegalStateException("Browser GeckoView is not attached for native PiP clone")
                 }
-                view.releaseSession()
+                when (view.getSession()) {
+                    sourceTab.session -> view.releaseSession()
+                    null -> Unit // The source session is already attached to the full-size keep-alive view.
+                    else -> throw IllegalStateException("Browser GeckoView is occupied by an unexpected session")
+                }
                 view.setSession(clone)
                 clone.loadUri("about:blank")
                 if (width > 0 && height > 0 && activity!!.isInPictureInPictureMode) {
@@ -742,8 +868,13 @@ class BrowserController(
         } catch (error: Throwable) {
             PipDiagnostics.record(context, "OPEN_PIP_EXCEPTION type=${error.javaClass.simpleName} message=${error.message}")
             Log.e("HumshriGecko", "Unable to launch dedicated PiP Activity", error)
-            if (nativePipSourceSession === sourceTab.session) {
+            if (nativePipCloneSession === clone && nativePipSourceSession === sourceTab.session) {
                 finishNativePipClone(notifyGecko = true)
+            } else if (nativePipSourceSession === sourceTab.session) {
+                runCatching { clone.close() }
+                restorePreparedNativePipSourceView()
+                nativePipTabId = null
+                pipRequestPending = false
             } else {
                 runCatching { clone.close() }
                 HumshriPipSessionHolder.closeFromBrowser(sourceTab.session)
@@ -814,12 +945,16 @@ class BrowserController(
             .setAspectRatio(Rational(16, 9))
             .build()
 
-        // Ask Gecko to create the token-backed video clone, but enter Android PiP
-        // synchronously in this foreground Activity before the Home transition.
-        // The delegate attaches the clone to this Activity's PiP-sized GeckoView.
+        // Keep the source page on its original full-size GeckoView before Android
+        // resizes this Activity to PiP bounds. The visible GeckoView will host the
+        // token-backed clone once Gecko returns it.
         nativePipTabId = activeTab.id
         pipRequestPending = true
-        PipDiagnostics.record(context, "GECKO_PIP_REQUEST_BEGIN tab=${activeTab.id} thread=${Thread.currentThread().name}")
+        val sourceViewportPrepared = prepareNativePipSourceView(hostActivity, activeTab.session)
+        PipDiagnostics.record(
+            context,
+            "GECKO_PIP_REQUEST_BEGIN tab=${activeTab.id} thread=${Thread.currentThread().name} sourceViewportPrepared=$sourceViewportPrepared sourceViewport=${nativePipSourceViewportWidth}x${nativePipSourceViewportHeight}"
+        )
         try {
             activeTab.session.getSessionPictureInPicture().request().accept(
                 { _: Void? ->
@@ -829,17 +964,25 @@ class BrowserController(
                         if (!cloneAttached && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
                             runCatching { hostActivity.moveTaskToBack(true) }
                             PipDiagnostics.record(context, "NATIVE_PIP_ABORTED_NO_VIDEO_CLONE")
+                        } else if (!cloneAttached && !hostActivity.isInPictureInPictureMode) {
+                            restorePreparedNativePipSourceView()
+                            nativePipTabId = null
+                            pipRequestPending = false
                         }
                     }
                 },
                 { error: Throwable? ->
                     hostActivity.runOnUiThread {
                         PipDiagnostics.record(context, "GECKO_PIP_REQUEST_FAILED type=${error?.javaClass?.simpleName} message=${error?.message}")
-                        if (nativePipSourceSession == null && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
+                        if (nativePipCloneSession == null && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
                             PipDiagnostics.record(context, "GECKO_PIP_REQUEST_FAILED_WITHOUT_CLONE")
                             runCatching { hostActivity.moveTaskToBack(true) }
                                 .onSuccess { PipDiagnostics.record(context, "NATIVE_PIP_ABORTED_WITHOUT_GECKO_CLONE") }
                                 .onFailure { PipDiagnostics.record(context, "NATIVE_PIP_ABORT_FAILED ${it.javaClass.simpleName}: ${it.message}") }
+                        } else if (nativePipCloneSession == null && !hostActivity.isInPictureInPictureMode) {
+                            restorePreparedNativePipSourceView()
+                            nativePipTabId = null
+                            pipRequestPending = false
                         }
                     }
                 }
@@ -847,6 +990,7 @@ class BrowserController(
         } catch (error: Throwable) {
             pipRequestPending = false
             nativePipTabId = null
+            restorePreparedNativePipSourceView()
             PipDiagnostics.record(context, "GECKO_PIP_REQUEST_THROW type=${error.javaClass.simpleName} message=${error.message}")
             Log.w("HumshriGecko", "Unable to request Gecko video clone", error)
             return false
@@ -866,6 +1010,8 @@ class BrowserController(
         PipDiagnostics.record(context, "NATIVE_PIP_ENTER_RETURNED entered=$entered inPipNow=${hostActivity.isInPictureInPictureMode}")
         if (!entered) {
             nativePipTabId = null
+            pipRequestPending = false
+            restorePreparedNativePipSourceView()
             return false
         }
         return true
@@ -887,6 +1033,7 @@ class BrowserController(
             if (nativePipCloneSession != null) {
                 finishNativePipClone(notifyGecko = true)
             } else {
+                restorePreparedNativePipSourceView()
                 nativePipTabId = null
             }
         }
@@ -1192,6 +1339,11 @@ class BrowserController(
 
     fun dispose() {
         audioFocusController.releaseAll()
+        if (nativePipCloneSession != null) {
+            finishNativePipClone(notifyGecko = false)
+        } else {
+            restorePreparedNativePipSourceView()
+        }
         HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
         downloadTransfer.cancelPendingDestinations(downloads)
         pendingDownloadDestination = null
