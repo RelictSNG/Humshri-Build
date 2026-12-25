@@ -33,27 +33,18 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 ## Build status and source
 
-**Current test build:** `0.002.0024` (version code 27).
+**Current test build:** `0.002.0025` (version code 28).
 
-**Current test build:** `0.002.0024` (version code 27).
 
-**Current test build:** `0.002.0024` (version code 27).
 
-**Current test build:** `0.002.0024` (version code 27).
 
-**Current test build:** `0.002.0024` (version code 27).
 
-**Current test build:** `0.002.0024` (version code 27).
 
-**Current test build:** `0.002.0024` (version code 27).
 
-**Current test build:** `0.002.0023` (version code 26).
 
-**Current test build:** `0.002.0022` (version code 25).
 
-**Current test build:** `0.002.0022` (version code 25).
 
-**Current test build:** `0.002.0014` (version code 17).
+
 
 The source code in this repository is the public project snapshot used for the test build. The GitHub Actions workflow runs the automated unit tests and creates an installable debug APK. You can inspect the code, workflow, and build history directly in this repository.
 
