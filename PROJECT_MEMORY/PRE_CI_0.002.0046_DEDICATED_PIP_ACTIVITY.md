@@ -111,3 +111,10 @@ Public build run #83 completed successfully (run ID `51866711959`, job `16035404
 - GeckoView 163 AAR patch integrity: all 5,007 omni entries verified; preload boundary preserved; ZIP CRC passed; all non-omni AAR entries unchanged.
 
 The public artifact is ready for physical POCO X4 GT validation. Ads are not addressed by this PiP candidate; separate uBlock Origin research is saved in the private project.
+
+
+## Repository/PR state
+
+- Private PR #117 remains open and unmerged; it was not modified or merged as part of this candidate.
+- Active candidate source branch is `ci/validate-pip-surface-handoff-0046` in the private repository.
+- Physical POCO X4 GT validation is still pending. Do not mark the PiP UX fixed based on CI alone.
