@@ -20,6 +20,11 @@
 - Matching build environment: JDK 17, Android SDK 37/build-tools 37.0.0, Gradle 9.3.1, GeckoView `163.0.20261218090400`.
 - GitHub Secret Scanning is the preferred free public-repo baseline; settings and push protection are not yet inspected/enabled.
 
+## Additional build-trigger safeguard planned for this PR
+- Merging workflow/documentation-only changes into `main` currently triggers the trusted `public-build.yml` because it listens to every push on `main`. That would rebuild and publish an unchanged APK for this automation-only PR.
+- Before merge, restrict the push trigger to application/build inputs and the public-build workflow itself. Keep `workflow_dispatch` unchanged. The trusted workflow will still build immediately after its own private-source sync because that sync happens inside the same run; its GITHUB_TOKEN push does not start a second workflow run.
+- This change is intended only to avoid unnecessary APK builds for docs/security-workflow-only changes; it must not omit any file that affects the Android build.
+
 ## Implemented on PR #13
 1. `.github/workflows/pr-validation.yml`: PR-only read-only validation. Checks JS syntax/tests, downloads and patches public GeckoView AAR, runs Gradle unit tests and debug assemble, verifies patched AAR in APK. No secrets, private checkout, write permission, signing cache or artifact publication. Creates a fresh ephemeral debug key because the app's public test signing config requires one.
 2. `.github/workflows/zizmor.yml`: workflow security audit on PR/main/schedule; pinned action commit `53290badfa369cb0bf7ad16342cb62c2fa47ac7b` (v0.8.0), scanner binary pinned to 1.31.1, annotations mode. Checkout action updated to v7.0.1.
