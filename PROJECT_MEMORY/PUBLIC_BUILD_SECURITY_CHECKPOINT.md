@@ -154,7 +154,7 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 Date: 2026-12-25
 Public validation branch: `validation/geckoview-0.002.0020-diagnostics`
 Private source repository: `RelictSNG/Humshri-GPT`
-Exact private source commit to checkout read-only: `3f68e033af180ee8e7a9bb243f3601691bc1c7f8`
+Exact private source commit to checkout read-only: `91109b8a3a046a6382b4a41d03fc37e8e91b3467`
 Expected public package: `com.humshri.geckospike.publicbuild`
 Expected versionName: `0.002.0020`; versionCode: `23`
 Artifact: `Humshri-0.002.0020-diagnostics`
@@ -178,7 +178,7 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 
 
 ### Final pre-build source review correction
-- Final source implementation SHA pinned for this validation: `3f68e033af180ee8e7a9bb243f3601691bc1c7f8` (diagnostic-only code and version 0.002.0020; the following private-repository checkpoint commit only records review notes and does not change application source).
+- Final source implementation SHA pinned for this validation: `91109b8a3a046a6382b4a41d03fc37e8e91b3467` (diagnostic-only code and version 0.002.0020; the following private-repository checkpoint commit only records review notes and does not change application source).
 - Strict review corrected the nullable active-tab capture in the async PiP request callback and safely handles a missing AppOpsManager service.
 - No functional PiP policy or lifecycle change was introduced.
 
@@ -190,9 +190,15 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 ### Diagnostic compile correction before retry
 - Initial build #38 failed only because diagnostic lifecycle logging used `hasWindowFocus` as a property; Kotlin requires `hasWindowFocus()`.
 - Five occurrences corrected in the private source. No PiP behavior changed.
-- Retry pins exact corrected source SHA `3f68e033af180ee8e7a9bb243f3601691bc1c7f8`.
+- Retry pins exact corrected source SHA `91109b8a3a046a6382b4a41d03fc37e8e91b3467`.
 - Failed run produced no APK and no artifact is to be used.
 
 - Trigger note: corrected source pin committed; this contents update starts the isolated retry workflow.
 
 - Isolated final retry branch created with the corrected source pin; build configuration is otherwise unchanged.
+
+
+### Kotlin string-template correction before final retry
+- The preceding build still failed because `$hasWindowFocus()` is parsed as a variable template, not a method call. Corrected to `${hasWindowFocus()}` in all five log strings.
+- Exact source SHA for this retry: `91109b8a3a046a6382b4a41d03fc37e8e91b3467`.
+- Diagnostic-only; no browser/PiP behavior changed. Earlier failed builds produced no usable APK.
