@@ -3,7 +3,7 @@
 Date: 2026-12-25
 Private source repository: `RelictSNG/Humshri-GPT`
 Source branch: `geckoview-spike`
-Source merge commit: `2edf01b86eaf493f14cc06d38aac86fdd5396dbf`
+Source merge commit: `ea8661a8c3a942981688c3d955c8ff98fa450cbd`
 Version: `0.002.0039`
 Version code: `42`
 
@@ -23,5 +23,5 @@ Version code: `42`
 - AAR ZIP CRC passed; all non-omnijar AAR entries remained byte-identical.
 - Node syntax validation passed.
 - Expected patched actor SHA-256: `679fdf94041eb8b2ea0d71eeb51a4d9f55d63cdc66146c800e39d6e175e45966`.
-- Required next validation: Gradle unit tests/build, verify final APK contains the patched actor SHA, package `Humshri.apk`, checksum and source revision.
+- Build attempt #51794663895 reached Kotlin compilation and caught two nullable GeckoView cleanup calls; both are corrected in source commit `ea8661a8c3a942981688c3d955c8ff98fa450cbd`. Required next validation: rerun Gradle unit tests/build, verify final APK contains the patched actor SHA, package `Humshri.apk`, checksum and source revision.
 - This is a physical PiP candidate, not a claim that the handoff is fixed. POCO X4 GT acceptance must confirm repeated YouTube video-element replacement, visible old frame until new first frame, audio continuity, clean close/return, and no crash.
