@@ -22,12 +22,16 @@ import android.graphics.Bitmap
 import org.mozilla.geckoview.GeckoSessionSettings
 import org.mozilla.geckoview.MediaSession
 import org.mozilla.geckoview.PictureInPictureController
+import org.mozilla.geckoview.WebExtension
+import org.json.JSONObject
 import java.util.UUID
+import java.net.URI
 
 class BrowserController(
     private val context: Context,
     private val runtime: GeckoRuntime,
-    val settings: BrowserSettingsStore
+    val settings: BrowserSettingsStore,
+    private val pipDiagnosticsExtension: WebExtension? = null
 ) {
     val tabs = mutableStateListOf<BrowserTab>()
     val library = BrowserLibraryStore(context)
@@ -45,7 +49,9 @@ class BrowserController(
     private var attachedGeckoView: GeckoView? = null
 
     private val sessionStore = BrowserSessionStore(context)
+    private val audioFocusController = BrowserAudioFocusController(context)
     private var activeMediaSession: MediaSession? = null
+    private val mediaSessionTypes = java.util.WeakHashMap<MediaSession, String>()
     private var activeMediaTabId: String? = null
     private var mediaPlaying = false
     private var mediaTitle = "Video playback"
@@ -135,7 +141,44 @@ class BrowserController(
         persist()
     }
 
+    private fun attachPipLifecycleDiagnostics(tab: BrowserTab) {
+        if (tab.isIncognito) return
+        val extension = pipDiagnosticsExtension ?: return
+        tab.session.getWebExtensionController().setMessageDelegate(
+            extension,
+            object : WebExtension.MessageDelegate {
+                override fun onMessage(
+                    nativeApp: String,
+                    message: Any,
+                    sender: WebExtension.MessageSender
+                ): GeckoResult<Any>? {
+                    if (nativeApp != PIP_DIAGNOSTICS_NATIVE_APP) return null
+                    val senderHost = runCatching { URI(sender.url).host?.lowercase() }.getOrNull()
+                    if (senderHost != "youtube.com" && senderHost?.endsWith(".youtube.com") != true) {
+                        return null
+                    }
+                    val payload = message as? JSONObject ?: return null
+                    val event = payload.optString("event", "unknown").take(80)
+                    val href = BrowserNavigationPolicy.describeNavigationUrl(payload.optString("href"))
+                    val referrer = BrowserNavigationPolicy.describeNavigationUrl(payload.optString("referrer"))
+                    val frame = payload.optString("frame", "unknown").take(16)
+                    val visibility = payload.optString("visibility", "unknown").take(16)
+                    val video = payload.optJSONObject("video")?.toString()?.take(500) ?: "none"
+                    val extra = payload.optJSONObject("extra")?.toString()?.take(300) ?: "{}"
+                    PipDiagnostics.record(
+                        context,
+                        "WEB_VIDEO_EVENT tab=${tab.id} top=${sender.isTopLevel} frame=$frame event=$event url=$href referrer=$referrer visibility=$visibility video=$video extra=$extra"
+                    )
+                    return null
+                }
+            },
+            PIP_DIAGNOSTICS_NATIVE_APP
+        )
+        PipDiagnostics.record(context, "WEB_VIDEO_DIAGNOSTICS_ATTACHED tab=${tab.id}")
+    }
+
     private fun configureSession(tab: BrowserTab) {
+        attachPipLifecycleDiagnostics(tab)
         tab.session.setContentDelegate(object : GeckoSession.ContentDelegate {
             override fun onTitleChange(session: GeckoSession, title: String?) {
                 if (title.isNullOrBlank()) return
@@ -225,16 +268,29 @@ class BrowserController(
                 val desktopYoutubeRedirect = requestedUri?.let(
                     BrowserNavigationPolicy::isDesktopYoutubeAppRequest
                 ) == true
-                if (BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
-                        request.hasUserGesture,
-                        request.isRedirect,
-                        desktopYoutubeRedirect
-                    ) &&
+                val normalizeYoutube = BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+                    hasUserGesture = request.hasUserGesture,
+                    isRedirect = request.isRedirect,
+                    desktopYoutubeAppRequest = desktopYoutubeRedirect,
+                    triggerUri = request.triggerUri,
+                    targetUri = requestedUri
+                )
+                if (request.isRedirect && requestedUri.contains("youtube.com", ignoreCase = true)) {
+                    PipDiagnostics.record(
+                        context,
+                        "NAV_YOUTUBE_REDIRECT tab=${tab.id} gesture=${request.hasUserGesture} trigger=${BrowserNavigationPolicy.describeNavigationUrl(request.triggerUri)} target=${BrowserNavigationPolicy.describeNavigationUrl(requestedUri)} normalize=${normalizeYoutube}"
+                    )
+                }
+                if (normalizeYoutube &&
                     !mobileYoutubeUri.isNullOrBlank() && mobileYoutubeUri != requestedUri &&
                     request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
                 ) {
-                    Log.i("HumshriGecko", "Routing YouTube desktop host to mobile host")
-                    session.loadUri(mobileYoutubeUri)
+                    Log.i("HumshriGecko", "Routing Google-origin YouTube redirect to mobile host with original referrer")
+                    val loader = GeckoSession.Loader().uri(mobileYoutubeUri)
+                    request.triggerUri
+                        ?.takeIf { it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true) }
+                        ?.let(loader::referrer)
+                    session.load(loader)
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
                 }
                 if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) return null
@@ -291,6 +347,17 @@ class BrowserController(
                 tab.mediaSession = mediaSession
             }
 
+            override fun onAudioSessionTypeChanged(
+                session: GeckoSession,
+                mediaSession: MediaSession,
+                type: String
+            ) {
+                if (session !== tab.session) return
+                mediaSessionTypes[mediaSession] = type
+                PipDiagnostics.record(context, "AUDIO_SESSION_TYPE_CHANGED tab=${tab.id} type=$type")
+                audioFocusController.onSessionTypeChanged(mediaSession, type)
+            }
+
             override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
                 PipDiagnostics.record(
                     context,
@@ -305,6 +372,7 @@ class BrowserController(
                     updateSystemMediaSession(mediaPlaying)
                     return
                 }
+                audioFocusController.onSessionDeactivated(mediaSession)
                 activeMediaSession = null
                 activeMediaTabId = null
                 tab.mediaSession = null
@@ -353,6 +421,11 @@ class BrowserController(
                 Log.i("HumshriGecko", "Media PLAY tab=" + tab.id)
                 PipDiagnostics.record(context, "MEDIA_PLAY tab=${tab.id} active=$activeTabId fullscreen=${fullscreenTabId == tab.id}")
                 tab.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
+                audioFocusController.onPlaybackStarted(
+                    mediaSession,
+                    tab.id,
+                    mediaSessionTypes[mediaSession] ?: "auto"
+                )
                 updateSystemMediaSession(true)
             }
 
@@ -370,6 +443,7 @@ class BrowserController(
                 Log.i("HumshriGecko", "Media PAUSE tab=" + tab.id)
                 PipDiagnostics.record(context, "MEDIA_PAUSE tab=${tab.id} active=$activeTabId")
                 tab.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
+                audioFocusController.onPlaybackPaused(mediaSession)
                 updateSystemMediaSession(false)
             }
 
@@ -394,6 +468,7 @@ class BrowserController(
                 mediaPlaying = false
                 tab.isMediaPlaying = false
                 tab.mediaSession = null
+                audioFocusController.onPlaybackStopped(mediaSession)
                 activeMediaSession = null
                 activeMediaTabId = null
                 tab.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
@@ -930,6 +1005,7 @@ class BrowserController(
             HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
         }
         if (activeMediaTabId == id) {
+            activeMediaSession?.let(audioFocusController::onPlaybackStopped)
             activeMediaSession = null
             activeMediaTabId = null
             mediaPlaying = false
@@ -956,6 +1032,7 @@ class BrowserController(
         }
         tabs.clear()
         activeTabId = ""
+        audioFocusController.releaseAll()
         activeMediaSession = null
         activeMediaTabId = null
         mediaPlaying = false
@@ -1078,6 +1155,7 @@ class BrowserController(
     }
 
     fun dispose() {
+        audioFocusController.releaseAll()
         HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
         downloadTransfer.cancelPendingDestinations(downloads)
         pendingDownloadDestination = null
@@ -1087,4 +1165,8 @@ class BrowserController(
     }
 
     private fun activeTabOrNull(): BrowserTab? = tabs.firstOrNull { it.id == activeTabId }
+
+    companion object {
+        private const val PIP_DIAGNOSTICS_NATIVE_APP = "humshri.pip"
+    }
 }

@@ -1,0 +1,164 @@
+(() => {
+  "use strict";
+
+  const NATIVE_APP = "humshri.pip";
+  const tracked = new WeakMap();
+  const parents = new WeakMap();
+  let nextVideoId = 1;
+  let lastViewportEvent = 0;
+  let lastMutationEvent = 0;
+
+  const safeUrl = (value) => {
+    if (!value) return "";
+    try {
+      const url = new URL(value, location.href);
+      return url.origin + url.pathname;
+    } catch (_) {
+      return "";
+    }
+  };
+
+  const send = (event, video, extra = {}) => {
+    const rect = video && video.getBoundingClientRect
+      ? video.getBoundingClientRect()
+      : null;
+    const state = video ? {
+      videoId: tracked.get(video) || 0,
+      connected: video.isConnected,
+      paused: video.paused,
+      ended: video.ended,
+      readyState: video.readyState,
+      networkState: video.networkState,
+      duration: Number.isFinite(video.duration) ? Math.round(video.duration * 1000) : -1,
+      currentTime: Number.isFinite(video.currentTime) ? Math.round(video.currentTime * 1000) : -1,
+      src: safeUrl(video.getAttribute("src") || ""),
+      currentSrc: safeUrl(video.currentSrc || ""),
+      width: video.videoWidth,
+      height: video.videoHeight,
+      rect: rect ? [Math.round(rect.x), Math.round(rect.y), Math.round(rect.width), Math.round(rect.height)] : [],
+      parent: video.parentElement ? video.parentElement.tagName.toLowerCase() + (video.parentElement.id ? "#" + video.parentElement.id : "") : ""
+    } : null;
+
+    try {
+      browser.runtime.sendNativeMessage(NATIVE_APP, {
+        event,
+        time: Date.now(),
+        href: safeUrl(location.href),
+        referrer: safeUrl(document.referrer),
+        visibility: document.visibilityState,
+        frame: window === window.top ? "top" : "frame",
+        video: state,
+        extra
+      }).catch(() => {});
+    } catch (_) {}
+  };
+
+  const trackVideo = (video, reason) => {
+    if (!(video instanceof HTMLVideoElement)) return;
+    const parent = video.parentElement
+      ? video.parentElement.tagName.toLowerCase() + (video.parentElement.id ? "#" + video.parentElement.id : "")
+      : "";
+    if (!tracked.has(video)) {
+      tracked.set(video, nextVideoId++);
+      parents.set(video, parent);
+      send("video_node_added", video, { reason });
+      for (const name of ["playing", "pause", "waiting", "stalled", "ended", "emptied",
+                          "loadstart", "loadedmetadata", "durationchange", "error", "seeking", "seeked"]) {
+        video.addEventListener(name, () => send("video_" + name, video), true);
+      }
+    } else if (parents.get(video) !== parent) {
+      const previousParent = parents.get(video) || "";
+      parents.set(video, parent);
+      send("video_node_reparented", video, { reason, previousParent, parent });
+    }
+  };
+
+  const scan = (root, reason) => {
+    if (!root) return;
+    if (root instanceof HTMLVideoElement) trackVideo(root, reason);
+    if (root.querySelectorAll) root.querySelectorAll("video").forEach((video) => trackVideo(video, reason));
+  };
+
+  document.addEventListener("play", (event) => {
+    if (event.target instanceof HTMLVideoElement) trackVideo(event.target, "play-capture");
+  }, true);
+
+  for (const name of ["pagehide", "pageshow", "beforeunload"]) {
+    window.addEventListener(name, () => send("document_" + name, null), true);
+  }
+  document.addEventListener("visibilitychange", () => send("document_visibilitychange", null), true);
+  document.addEventListener("fullscreenchange", () => send("document_fullscreenchange", null), true);
+  document.addEventListener("MozStopPictureInPicture", (event) => {
+    send("document_moz_stop_picture_in_picture", event.target instanceof HTMLVideoElement ? event.target : null);
+  }, true);
+  window.addEventListener("resize", () => {
+    const now = Date.now();
+    if (now - lastViewportEvent < 400) return;
+    lastViewportEvent = now;
+    send("viewport_resize", null, { width: innerWidth, height: innerHeight });
+  }, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", () => {
+      const now = Date.now();
+      if (now - lastViewportEvent < 400) return;
+      lastViewportEvent = now;
+      send("visual_viewport_resize", null, {
+        width: Math.round(window.visualViewport.width),
+        height: Math.round(window.visualViewport.height),
+        scale: window.visualViewport.scale
+      });
+    }, true);
+  }
+
+  const observer = new MutationObserver((records) => {
+    const now = Date.now();
+    for (const record of records) {
+      if (record.type === "attributes" && record.target instanceof HTMLVideoElement) {
+        trackVideo(record.target, "attribute");
+        if (record.attributeName === "src" || record.attributeName === "poster") {
+          send("video_attribute_" + record.attributeName, record.target);
+        }
+      } else if (record.type === "attributes" && record.target instanceof HTMLSourceElement) {
+        const video = record.target.closest("video");
+        if (video) {
+          trackVideo(video, "source-attribute");
+          send("video_source_attribute_" + record.attributeName, video);
+        }
+      }
+      for (const node of record.removedNodes) {
+        if (node instanceof HTMLVideoElement) {
+          trackVideo(node, "removed");
+          send("video_node_removed", node);
+        } else if (node.querySelectorAll) {
+          node.querySelectorAll("video").forEach((video) => {
+            trackVideo(video, "ancestor-removed");
+            send("video_ancestor_removed", video);
+          });
+        }
+      }
+      for (const node of record.addedNodes) scan(node, "dom-added");
+    }
+    if (now - lastMutationEvent >= 1500) {
+      lastMutationEvent = now;
+      const videos = document.querySelectorAll("video");
+      videos.forEach((video) => trackVideo(video, "mutation-scan"));
+      if (videos.length) send("video_dom_snapshot", videos[0], { count: videos.length });
+    }
+  });
+
+  const start = () => {
+    scan(document, "initial");
+    if (document.documentElement) {
+      observer.observe(document.documentElement, {
+        subtree: true,
+        childList: true,
+        attributes: true,
+        attributeFilter: ["src", "poster"]
+      });
+    }
+    send("document_observer_started", null);
+  };
+
+  if (document.documentElement) start();
+  else document.addEventListener("DOMContentLoaded", start, { once: true });
+})();

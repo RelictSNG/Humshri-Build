@@ -12,6 +12,8 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.mozilla.geckoview.GeckoRuntime
+import org.mozilla.geckoview.GeckoPreferenceController
+import org.mozilla.geckoview.WebExtension
 
 class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.CommandListener {
     private lateinit var runtime: GeckoRuntime
@@ -39,10 +41,65 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
         )
         settingsStore = BrowserSettingsStore(this)
         runtime = GeckoRuntime.create(applicationContext)
-        browser = BrowserController(this, runtime, settingsStore)
         GeckoMediaPlaybackService.setCommandListener(this)
-        setContent {
-            HumshriApp(browser, settingsStore)
+        setContent { }
+        prepareGeckoRuntime()
+    }
+
+    private fun prepareGeckoRuntime() {
+        val audioPreferences = listOf(
+            GeckoPreferenceController.SetGeckoPreference.setBoolPref(
+                "media.geckoview.audio_session_type.enabled",
+                true,
+                GeckoPreferenceController.PREF_BRANCH_USER
+            ),
+            GeckoPreferenceController.SetGeckoPreference.setBoolPref(
+                "dom.audio_session.enabled",
+                true,
+                GeckoPreferenceController.PREF_BRANCH_USER
+            )
+        )
+        GeckoPreferenceController.setGeckoPrefs(audioPreferences).accept(
+            { results ->
+                PipDiagnostics.record(this, "GECKO_AUDIO_SESSION_PREFS $results")
+                installPipDiagnosticsExtension()
+            },
+            { error ->
+                PipDiagnostics.record(
+                    this,
+                    "GECKO_AUDIO_SESSION_PREFS_FAILED ${error.javaClass.simpleName}: ${error.message}"
+                )
+                installPipDiagnosticsExtension()
+            }
+        )
+    }
+
+    private fun installPipDiagnosticsExtension() {
+        runtime.getWebExtensionController().ensureBuiltIn(
+            "resource://android/assets/pip_diagnostics/",
+            "humshri-pip-diagnostics@humshri.local"
+        ).accept(
+            { extension ->
+                PipDiagnostics.record(this, "PIP_DIAGNOSTICS_EXTENSION_READY")
+                startBrowser(extension)
+            },
+            { error ->
+                PipDiagnostics.record(
+                    this,
+                    "PIP_DIAGNOSTICS_EXTENSION_FAILED ${error.javaClass.simpleName}: ${error.message}"
+                )
+                startBrowser(null)
+            }
+        )
+    }
+
+    private fun startBrowser(extension: WebExtension?) {
+        runOnUiThread {
+            if (isFinishing || isDestroyed || ::browser.isInitialized) return@runOnUiThread
+            browser = BrowserController(this, runtime, settingsStore, extension)
+            setContent {
+                HumshriApp(browser, settingsStore)
+            }
         }
     }
 

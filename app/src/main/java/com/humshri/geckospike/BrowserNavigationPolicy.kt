@@ -61,16 +61,55 @@ internal object BrowserNavigationPolicy {
     }
 
     /**
-     * Only explicit user navigation or an explicit persisted desktop-app choice may
-     * trigger URL normalization. Automatic redirects must be allowed to complete:
-     * Google OAuth returns to YouTube through redirects, and reloading that redirect
-     * as a fresh navigation can discard the post-auth page state.
+     * Direct user navigation keeps the established mobile-host behavior.
+     *
+     * Redirects are normalized only when the redirect was initiated by a known
+     * Google Search/outbound URL and the destination is ordinary YouTube content.
+     * Google Accounts and YouTube sign-in/OAuth destinations are deliberately
+     * excluded so authentication state is never restarted by the embedder.
      */
     fun shouldNormalizeYoutubeNavigation(
         hasUserGesture: Boolean,
         isRedirect: Boolean,
-        desktopYoutubeAppRequest: Boolean
-    ): Boolean = !isRedirect && (hasUserGesture || desktopYoutubeAppRequest)
+        desktopYoutubeAppRequest: Boolean,
+        triggerUri: String? = null,
+        targetUri: String? = null
+    ): Boolean {
+        if (!isRedirect) return hasUserGesture || desktopYoutubeAppRequest
+        if (triggerUri.isNullOrBlank() || targetUri.isNullOrBlank()) return false
+        return isGoogleSearchOrOutbound(triggerUri) &&
+            isSafeYoutubeContentDestination(targetUri)
+    }
+
+    private fun isGoogleSearchOrOutbound(url: String): Boolean {
+        val parsed = runCatching { URI(url) }.getOrNull() ?: return false
+        if (parsed.scheme?.lowercase(Locale.ROOT) !in setOf("http", "https")) return false
+        val host = parsed.host?.lowercase(Locale.ROOT) ?: return false
+        val googleHost = host.matches(
+            Regex("^(?:www\\.)?google\\.(?:com|[a-z]{2}|co\\.[a-z]{2}|com\\.[a-z]{2})$")
+        )
+        if (!googleHost) return false
+        val path = parsed.path.orEmpty().lowercase(Locale.ROOT)
+        return path == "/search" || path.startsWith("/url") ||
+            path.startsWith("/aclk") || path.startsWith("/pagead/aclk")
+    }
+
+    fun describeNavigationUrl(url: String?): String {
+        if (url.isNullOrBlank()) return "none"
+        val parsed = runCatching { URI(url) }.getOrNull() ?: return "invalid"
+        val host = parsed.host?.lowercase(Locale.ROOT) ?: return "non-http"
+        val path = parsed.path.orEmpty().take(120)
+        return "$host$path"
+    }
+
+    private fun isSafeYoutubeContentDestination(url: String): Boolean {
+        val parsed = runCatching { URI(url) }.getOrNull() ?: return false
+        val host = parsed.host?.lowercase(Locale.ROOT) ?: return false
+        if (host !in youtubeHosts) return false
+        val path = parsed.path.orEmpty().lowercase(Locale.ROOT)
+        return !path.startsWith("/signin") && !path.startsWith("/oauth") &&
+            !path.startsWith("/login") && !path.startsWith("/servicelogin")
+    }
 
     fun isDesktopYoutubeAppRequest(url: String): Boolean {
         val parsed = runCatching { URI(url) }.getOrNull() ?: return false

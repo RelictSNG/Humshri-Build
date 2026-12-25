@@ -1,0 +1,25 @@
+{
+  "manifest_version": 2,
+  "name": "Humshri PiP lifecycle diagnostics",
+  "version": "1.0",
+  "description": "Collects minimal YouTube media and document lifecycle events for PiP diagnostics.",
+  "incognito": "not_allowed",
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "humshri-pip-diagnostics@humshri.local"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["*://youtube.com/*", "*://*.youtube.com/*"],
+      "js": ["pip-lifecycle.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    }
+  ],
+  "permissions": [
+    "geckoViewAddons",
+    "nativeMessaging",
+    "nativeMessagingFromContent"
+  ]
+}

@@ -62,7 +62,46 @@ class BrowserNavigationPolicyTest {
     }
 
     @Test
-    fun automaticRedirectsAreNeverRewrittenDuringAuthentication() {
+    fun googleSearchRedirectToYoutubeCanBeNormalized() {
+        assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.com/search?q=video",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+        assertTrue(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            hasUserGesture = false,
+            isRedirect = true,
+            desktopYoutubeAppRequest = false,
+            triggerUri = "https://www.google.pl/url?q=https%3A%2F%2Fwww.youtube.com%2Fwatch",
+            targetUri = "https://www.youtube.com/watch?v=abc"
+        ))
+    }
+
+    @Test
+    fun googleAccountsAndYoutubeAuthenticationRedirectsAreNotNormalized() {
+        val googleSearch = "https://www.google.com/search?q=video"
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            false, true, false, googleSearch,
+            "https://accounts.google.com/ServiceLogin?continue=https://youtube.com"
+        ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            false, true, false, googleSearch,
+            "https://www.youtube.com/signin?action=auth"
+        ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            false, true, false, "https://www.google.com.evil.example/search",
+            "https://www.youtube.com/watch?v=abc"
+        ))
+        assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+            false, true, false, "https://www.google.com/",
+            "https://www.youtube.com/watch?v=abc"
+        ))
+    }
+
+    @Test
+    fun directNavigationRulesRemainUnchanged() {
         assertFalse(BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
             hasUserGesture = false,
             isRedirect = true,
