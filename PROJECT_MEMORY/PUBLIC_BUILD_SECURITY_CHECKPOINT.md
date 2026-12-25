@@ -154,7 +154,7 @@ Expected versionName: `0.002.0019`; versionCode: `22`
 Date: 2026-12-25
 Public validation branch: `validation/geckoview-0.002.0020-diagnostics`
 Private source repository: `RelictSNG/Humshri-GPT`
-Exact private source commit to checkout read-only: `e9b0057c17d607751c811f8acae9157ce1262d9c`
+Exact private source commit to checkout read-only: `3f68e033af180ee8e7a9bb243f3601691bc1c7f8`
 Expected public package: `com.humshri.geckospike.publicbuild`
 Expected versionName: `0.002.0020`; versionCode: `23`
 Artifact: `Humshri-0.002.0020-diagnostics`
@@ -178,10 +178,17 @@ Artifact: `Humshri-0.002.0020-diagnostics`
 
 
 ### Final pre-build source review correction
-- Final source implementation SHA pinned for this validation: `e9b0057c17d607751c811f8acae9157ce1262d9c` (diagnostic-only code and version 0.002.0020; the following private-repository checkpoint commit only records review notes and does not change application source).
+- Final source implementation SHA pinned for this validation: `3f68e033af180ee8e7a9bb243f3601691bc1c7f8` (diagnostic-only code and version 0.002.0020; the following private-repository checkpoint commit only records review notes and does not change application source).
 - Strict review corrected the nullable active-tab capture in the async PiP request callback and safely handles a missing AppOpsManager service.
 - No functional PiP policy or lifecycle change was introduced.
 
 - Trigger note: final reviewed workflow pin committed atomically with this checkpoint; build is initiated by the subsequent contents-API push event.
 
 - Parallel validation branch created to avoid a stale queued run; source pin and build inputs are unchanged.
+
+
+### Diagnostic compile correction before retry
+- Initial build #38 failed only because diagnostic lifecycle logging used `hasWindowFocus` as a property; Kotlin requires `hasWindowFocus()`.
+- Five occurrences corrected in the private source. No PiP behavior changed.
+- Retry pins exact corrected source SHA `3f68e033af180ee8e7a9bb243f3601691bc1c7f8`.
+- Failed run produced no APK and no artifact is to be used.
