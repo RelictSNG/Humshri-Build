@@ -47,7 +47,7 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
     }
 
     private fun prepareGeckoRuntime() {
-        val audioPreferences = listOf(
+        val runtimePreferences = listOf(
             GeckoPreferenceController.SetGeckoPreference.setBoolPref(
                 "media.geckoview.audio_session_type.enabled",
                 true,
@@ -57,18 +57,26 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
                 "dom.audio_session.enabled",
                 true,
                 GeckoPreferenceController.PREF_BRANCH_USER
+            ),
+            // YouTube temporarily clears the active video's src during ad end cards.
+            // Gecko's default 1s emptied timeout closes PiP before the source is restored.
+            // Keep normal auto-close behavior, but allow a 10s recovery window.
+            GeckoPreferenceController.SetGeckoPreference.setIntPref(
+                "media.videocontrols.picture-in-picture.auto-close.timeoutMs",
+                10_000,
+                GeckoPreferenceController.PREF_BRANCH_USER
             )
         )
-        GeckoPreferenceController.setGeckoPrefs(audioPreferences).accept(
+        GeckoPreferenceController.setGeckoPrefs(runtimePreferences).accept(
             { results ->
-                val allEnabled = results?.values?.all { it } == true
-                PipDiagnostics.record(this, "GECKO_AUDIO_SESSION_PREFS allEnabled=$allEnabled values=${results ?: "null"}")
+                val allApplied = results?.values?.all { it } == true
+                PipDiagnostics.record(this, "GECKO_RUNTIME_PREFS allApplied=$allApplied values=${results ?: "null"}")
                 installPipDiagnosticsExtension()
             },
             { error ->
                 PipDiagnostics.record(
                     this,
-                    "GECKO_AUDIO_SESSION_PREFS_FAILED ${error?.javaClass?.simpleName ?: "unknown"}: ${error?.message.orEmpty()}"
+                    "GECKO_RUNTIME_PREFS_FAILED ${error?.javaClass?.simpleName ?: "unknown"}: ${error?.message.orEmpty()}"
                 )
                 installPipDiagnosticsExtension()
             }
