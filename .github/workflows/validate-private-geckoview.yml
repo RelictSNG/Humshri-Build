@@ -27,7 +27,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 4a30683acf9473c2e3daaf25350f3acbde0816ef
+          ref: 17b912299c345efe1b3700afe47a0a1e349cadae
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
@@ -38,7 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           SOURCE_SHA="$(git -C private-source rev-parse HEAD)"
-          test "$SOURCE_SHA" = "4a30683acf9473c2e3daaf25350f3acbde0816ef"
+          test "$SOURCE_SHA" = "17b912299c345efe1b3700afe47a0a1e349cadae"
           python3 tools/sync_private_source.py private-source/geckoview-spike "$SOURCE_SHA"
           echo "source_sha=$SOURCE_SHA" >> "$GITHUB_OUTPUT"
           echo "Candidate source sanitized; no source is committed or pushed."
@@ -90,7 +90,7 @@ jobs:
           test "$APP_ID" = "com.humshri.geckospike.publicbuild"
           test "$VERSION_NAME" = "$EXPECTED_VERSION_NAME"
           test "$VERSION_CODE" = "$EXPECTED_VERSION_CODE"
-          grep -Fxq "source_commit=4a30683acf9473c2e3daaf25350f3acbde0816ef" SOURCE_REVISION.txt
+          grep -Fxq "source_commit=17b912299c345efe1b3700afe47a0a1e349cadae" SOURCE_REVISION.txt
           test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
           mkdir -p dist
           cp "$APK" dist/Humshri.apk
@@ -103,14 +103,14 @@ jobs:
           echo "applicationId=$APP_ID"
           echo "versionName=$VERSION_NAME"
           echo "versionCode=$VERSION_CODE"
-          echo "sourceCommit=4a30683acf9473c2e3daaf25350f3acbde0816ef"
+          echo "sourceCommit=17b912299c345efe1b3700afe47a0a1e349cadae"
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
           sha256sum dist/Humshri.apk
 
       - name: Upload temporary test APK artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Humshri-0.002.0019-standalone-test
+          name: Humshri-0.002.0020-diagnostics
           path: |
             dist/Humshri.apk
             dist/SHA256SUMS.txt
