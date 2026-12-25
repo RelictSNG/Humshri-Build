@@ -18,7 +18,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Check whether GitHub Dependency Graph is enabled
+      - name: Check whether GitHub Dependency Graph is available
         id: dependency-graph
         shell: bash
         env:
@@ -35,9 +35,9 @@ jobs:
             "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE_SHA...$HEAD_SHA")"
           if [ "$status" = "200" ]; then
             echo "enabled=true" >> "$GITHUB_OUTPUT"
-            echo "GitHub Dependency Graph is enabled."
-          elif [ "$status" = "404" ] && grep -qi "dependency graph" "$response_file"; then
-            echo "::warning::GitHub Dependency Graph is disabled for this repository. Dependency Review is skipped until it is enabled in Settings > Code security and analysis > Dependency graph."
+            echo "GitHub Dependency Graph is available."
+          elif [ "$status" = "403" ] || [ "$status" = "404" ]; then
+            echo "::warning::GitHub Dependency Review is unavailable (Dependency Graph disabled or API access denied). Enable Dependency Graph in Settings > Code security and analysis > Dependency graph; this check is skipped until the API becomes available."
             echo "enabled=false" >> "$GITHUB_OUTPUT"
           else
             cat "$response_file"
