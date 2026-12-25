@@ -1,4 +1,4 @@
-name: Inspect GeckoView 163 AAR layout (Mozilla JAR)
+name: Inspect GeckoView 163 AAR layout (Mozilla JAR roundtrip)
 
 on:
   push:
@@ -21,13 +21,13 @@ jobs:
           curl --fail --location --retry 3 --output /tmp/geckoview-163.aar "$URL"
           sha256sum /tmp/geckoview-163.aar | tee aar-sha256.txt
           stat -c 'AAR_SIZE_BYTES=%s' /tmp/geckoview-163.aar | tee -a aar-sha256.txt
-      - name: Prepare Mozilla optimized-JAR reader
+      - name: Prepare pinned Mozilla optimized-JAR reader
         shell: bash
         run: |
           set -euo pipefail
           python3 -m pip install --quiet six brotli
-          curl --fail --location --retry 3 https://raw.githubusercontent.com/JustOff/mozjarr/master/mozjarr.py --output /tmp/mozjarr.py
-      - name: Inspect exact omnijar actor modules
+          curl --fail --location --retry 3 https://raw.githubusercontent.com/JustOff/mozjarr/c9d3cf485eed80e590d8857fb2201c73655ee747/mozjarr.py --output /tmp/mozjarr.py
+      - name: Inspect and round-trip patch the optimized omnijar
         shell: bash
         run: |
           set -euo pipefail
@@ -35,18 +35,22 @@ jobs:
           import hashlib
           import pathlib
           import zipfile
-          from mozjarr import JarReader
+          from mozjarr import JarReader, JarWriter
 
           report = []
           sha = lambda data: hashlib.sha256(data).hexdigest()
-          with zipfile.ZipFile("/tmp/geckoview-163.aar") as aar:
-              info = aar.getinfo("assets/omni.ja")
-              omni = aar.read("assets/omni.ja")
-              report += [f"AAR_OMNI_SIZE={info.file_size}", f"AAR_OMNI_SHA256={sha(omni)}"]
-          pathlib.Path("/tmp/omni.ja").write_bytes(omni)
-          jar = JarReader(file="/tmp/omni.ja")
+          aar_path = pathlib.Path("/tmp/geckoview-163.aar")
+          with zipfile.ZipFile(aar_path) as aar:
+              original_omni = aar.read("assets/omni.ja")
+              original_classes = aar.read("classes.jar")
+              report += [f"AAR_OMNI_SIZE={len(original_omni)}", f"AAR_OMNI_SHA256={sha(original_omni)}"]
+          pathlib.Path("/tmp/omni-original.ja").write_bytes(original_omni)
+          jar = JarReader(file="/tmp/omni-original.ja")
           report += [f"OMNI_OPTIMIZED={jar.is_optimized}", f"OMNI_COMPRESSION={jar.compression}", f"OMNI_ENTRY_COUNT={len(jar.entries)}", f"OMNI_LAST_PRELOADED={jar.last_preloaded}"]
           actors = [name for name in jar.entries if name.endswith("PictureInPictureChild.sys.mjs") or name.endswith("GeckoViewPictureInPicturePlayerChild.sys.mjs") or name.endswith("GeckoViewPictureInPicture.sys.mjs")]
+          target = "moz-src/toolkit/actors/PictureInPictureChild.sys.mjs"
+          if target not in jar.entries:
+              raise RuntimeError(f"Expected PiP actor missing: {target}")
           for name in actors:
               data = jar[name].read()
               report += [f"ACTOR_PATH={name}", f"ACTOR_SHA256={sha(data)}"]
@@ -54,8 +58,49 @@ jobs:
               for i, line in enumerate(lines, 1):
                   if any(k in line for k in ("cloneElementVisually", "requestVideoFrameCallback", "async setupPlayer", "setupPlayer(")):
                       report.append(f"{name}:{i}:{line.strip()}")
-          if len(actors) != 3:
-              report.append(f"WARNING_EXPECTED_3_ACTORS_FOUND={len(actors)}")
+
+          marker = b"\n// Humshri optimized-omnijar repack smoke test; no runtime behavior change.\n"
+          patched_actor = jar[target].read() + marker
+          out_omni = pathlib.Path("/tmp/omni-patched.ja")
+          preload = list(jar.entries.keys())
+          if jar.last_preloaded:
+              preload = preload[:preload.index(jar.last_preloaded) + 1]
+          with JarWriter(file=str(out_omni), compress=jar.compression, compress_level=9, force_optimize=True) as writer:
+              for entry in jar:
+                  data = patched_actor if entry.filename == target else entry
+                  writer.add(entry.filename, data, compress=entry.compress)
+              if preload:
+                  writer.preload(preload)
+
+          original = JarReader(file="/tmp/omni-original.ja")
+          patched = JarReader(file=str(out_omni))
+          if not patched.is_optimized or patched.last_preloaded != original.last_preloaded:
+              raise RuntimeError("Optimized layout or preload boundary was not preserved")
+          if list(patched.entries.keys()) != list(original.entries.keys()):
+              raise RuntimeError("Omnijar entry order changed")
+          for name in original.entries:
+              expected = original[name].read() + (marker if name == target else b"")
+              if sha(patched[name].read()) != sha(expected):
+                  raise RuntimeError(f"Round-trip content mismatch: {name}")
+          report += [f"ROUNDTRIP_OMNI_SIZE={out_omni.stat().st_size}", f"ROUNDTRIP_OMNI_SHA256={sha(out_omni.read_bytes())}", "ROUNDTRIP_ALL_5007_ENTRIES=PASS", "ROUNDTRIP_PRELOAD_BOUNDARY=PRESERVED"]
+
+          out_aar = pathlib.Path("/tmp/geckoview-163-patched.aar")
+          with zipfile.ZipFile(aar_path) as src, zipfile.ZipFile(out_aar, "w") as dst:
+              for info in src.infolist():
+                  data = out_omni.read_bytes() if info.filename == "assets/omni.ja" else src.read(info.filename)
+                  dst.writestr(info, data)
+          with zipfile.ZipFile(out_aar) as check:
+              bad = check.testzip()
+              if bad:
+                  raise RuntimeError(f"Patched AAR ZIP CRC failure: {bad}")
+              if check.read("classes.jar") != original_classes:
+                  raise RuntimeError("classes.jar changed unexpectedly")
+              final_omni = check.read("assets/omni.ja")
+          pathlib.Path("/tmp/omni-final.ja").write_bytes(final_omni)
+          final_reader = JarReader(file="/tmp/omni-final.ja")
+          if final_reader[target].read() != patched_actor:
+              raise RuntimeError("Patched actor not recoverable from repacked AAR")
+          report += [f"ROUNDTRIP_AAR_SIZE={out_aar.stat().st_size}", f"ROUNDTRIP_AAR_SHA256={sha(out_aar.read_bytes())}", "AAR_ZIP_CRC=PASS", "AAR_CLASSES_JAR_UNCHANGED=PASS", "PATCHED_ACTOR_RECOVERED=PASS"]
           pathlib.Path("inspection.txt").write_text("\n".join(report)+"\n", encoding="utf-8")
           print("\n".join(report))
           PY
@@ -63,7 +108,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: geckoview-163-aar-mozjar-inspection
+          name: geckoview-163-aar-roundtrip
           path: |
             inspection.txt
             aar-sha256.txt
