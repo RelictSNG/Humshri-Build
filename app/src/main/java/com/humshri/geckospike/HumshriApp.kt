@@ -1,6 +1,8 @@
 package com.humshri.geckospike
 
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -82,6 +84,53 @@ import java.util.Date
 fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
     val context = LocalContext.current
     val density = LocalDensity.current
+    var settingsRefresh by remember { mutableIntStateOf(0) }
+    val downloadDestinationLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val destination = if (result.resultCode == android.app.Activity.RESULT_OK) result.data?.data else null
+        controller.completeDownloadDestination(destination)
+    }
+    val downloadDirectoryLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            val persisted = runCatching {
+                context.contentResolver.takePersistableUriPermission(uri, flags)
+            }.isSuccess
+            if (persisted) {
+                settings.downloadDirectoryUri?.takeIf { it != uri.toString() }?.let { previous ->
+                    runCatching {
+                        context.contentResolver.releasePersistableUriPermission(
+                            android.net.Uri.parse(previous),
+                            flags
+                        )
+                    }
+                }
+                settings.downloadDirectoryUri = uri.toString()
+                settingsRefresh++
+            } else {
+                android.widget.Toast.makeText(
+                    context,
+                    "Не удалось сохранить доступ к выбранной папке",
+                    android.widget.Toast.LENGTH_LONG
+                ).show()
+            }
+        }
+    }
+
+    LaunchedEffect(controller.pendingDownloadDestination?.id) {
+        val request = controller.pendingDownloadDestination
+        if (request != null) {
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = request.mimeType
+                putExtra(Intent.EXTRA_TITLE, request.fileName)
+            }
+            downloadDestinationLauncher.launch(intent)
+        }
+    }
     val appVersion = remember(context) { runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "—" }
     val activeTab = controller.activeTab
     val tabs = controller.tabs
@@ -117,8 +166,9 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
         }
     }
 
-    LaunchedEffect(lastFloatingInteraction) {
+    LaunchedEffect(lastFloatingInteraction, floatingDragging) {
         floatingIdle = false
+        if (floatingDragging) return@LaunchedEffect
         delay(3000)
         floatingIdle = true
     }
@@ -173,7 +223,11 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
         }
     }
 
-    BackHandler(enabled = downloadsOpen || libraryScreen != null || showTabSwitcher || settingsOpen || quickPanel || fullPanel || closeAllDialog) {
+    BackHandler(
+        enabled = downloadsOpen || libraryScreen != null || showTabSwitcher ||
+            settingsOpen || quickPanel || fullPanel || closeAllDialog ||
+            activeTab.canGoBack || !activeTab.isHome
+    ) {
         when {
             downloadsOpen -> downloadsOpen = false
             libraryScreen != null -> libraryScreen = null
@@ -182,6 +236,7 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
             showTabSwitcher -> showTabSwitcher = false
             quickPanel -> quickPanel = false
             fullPanel -> fullPanel = false
+            else -> controller.goBack()
         }
     }
 
@@ -199,8 +254,8 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
                 .background(MaterialTheme.colorScheme.background)
                 .onSizeChanged { rootSize = it }
         ) {
-            if (!activeTab.isHome && !settingsOpen) {
-                val displayedSession = controller.pipSession ?: activeTab.session
+            if (!activeTab.isHome) {
+                val displayedSession = activeTab.session
                 key(activeTab.id, controller.viewGeneration) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
@@ -219,7 +274,7 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
                         onRelease = { view -> controller.releaseGeckoView(activeTab.id, view) }
                     )
                 }
-            } else if (!showTabSwitcher && !settingsOpen) {
+            } else if (!showTabSwitcher) {
                 HomeScreen(
                     value = address,
                     onValueChange = { address = it },
@@ -268,7 +323,6 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
                                     change.consume()
                                     floatingX = (floatingX + amount.x).coerceIn(-fabPx / 2f, rootSize.width - fabPx / 2f)
                                     floatingY = (floatingY + amount.y).coerceIn(-fabPx / 2f, rootSize.height - fabPx / 2f)
-                                    lastFloatingInteraction = System.currentTimeMillis()
                                 }
                             )
                         }
@@ -402,7 +456,32 @@ fun HumshriApp(controller: BrowserController, settings: BrowserSettingsStore) {
                         floatingOpacity = 1f
                         floatingX = 14f
                         floatingY = 205f
-                    }
+                    },
+                    onChooseDownloadDirectory = { downloadDirectoryLauncher.launch(null) },
+                    onDownloadAskLocationChange = { settings.askDownloadLocation = it; settingsRefresh++ },
+                    onClearDownloadDirectory = {
+                        settings.downloadDirectoryUri?.let { previous ->
+                            runCatching {
+                                context.contentResolver.releasePersistableUriPermission(
+                                    android.net.Uri.parse(previous),
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                                )
+                            }
+                        }
+                        settings.downloadDirectoryUri = null
+                        settingsRefresh++
+                    },
+                    onCopyPipDiagnostics = {
+                        val diagnostics = PipDiagnostics.read(context)
+                        context.getSystemService(ClipboardManager::class.java)
+                            ?.setPrimaryClip(ClipData.newPlainText("Humshri PiP diagnostics", diagnostics))
+                        android.widget.Toast.makeText(context, "Журнал PiP скопирован", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    onClearPipDiagnostics = {
+                        PipDiagnostics.clear(context)
+                        android.widget.Toast.makeText(context, "Журнал PiP очищен", android.widget.Toast.LENGTH_SHORT).show()
+                    },
+                    settingsRevision = settingsRefresh
                 )
             }
 
@@ -592,12 +671,6 @@ private fun FullPanel(
     )
     Surface(Modifier.fillMaxWidth().padding(8.dp).heightIn(max = 620.dp), shape = RoundedCornerShape(24.dp), tonalElevation = 8.dp, shadowElevation = 10.dp) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(10.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text("Инструменты", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                IconButton(onClick = { onAction("Свернуть") }) {
-                    Icon(Icons.Default.Close, contentDescription = "Закрыть панель")
-                }
-            }
             AddressBar(address, onAddressChange, onSubmit, "Адрес или поиск")
             rows.forEach { row ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
@@ -723,13 +796,21 @@ private fun TabSwitcher(
 @Composable
 private fun SettingsScreen(
     category: String, onCategoryChange: (String) -> Unit, settings: BrowserSettingsStore, appVersion: String,
-    onClose: () -> Unit, onResetInterface: () -> Unit
+    onClose: () -> Unit, onResetInterface: () -> Unit,
+    onChooseDownloadDirectory: () -> Unit,
+    onDownloadAskLocationChange: (Boolean) -> Unit,
+    onClearDownloadDirectory: () -> Unit,
+    onCopyPipDiagnostics: () -> Unit,
+    onClearPipDiagnostics: () -> Unit,
+    settingsRevision: Int
 ) {
-    val categories = listOf(
+    val categories = remember(settingsRevision) { listOf(
         "Вкладки" to "Открытие ссылок и поведение вкладок",
         "Поиск" to "Поисковая система по умолчанию",
-        "Внешний вид" to "Плавающая кнопка и оформление"
-    )
+        "Плавающая кнопка" to "Размер, прозрачность и положение кнопки",
+        "Загрузки" to "Уведомления и место сохранения файлов",
+        "Диагностика PiP" to "Сбор технического журнала для поиска причины"
+    ) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -795,7 +876,40 @@ private fun SettingsScreen(
                             }
                             SettingsResetButton("Сбросить настройки вкладок") { settings.resetTabs() }
                         }
-                        "Внешний вид" -> {
+                        "Загрузки" -> {
+                            SettingsGroup("МЕСТО СОХРАНЕНИЯ ФАЙЛОВ") {
+                                SettingsToggle(
+                                    "Спрашивать место для каждого файла",
+                                    "Показывать системный выбор имени и папки при каждой загрузке",
+                                    settings.askDownloadLocation
+                                ) { onDownloadAskLocationChange(it) }
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                                Column(
+                                    Modifier.fillMaxWidth().padding(16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Папка по умолчанию", style = MaterialTheme.typography.titleSmall)
+                                    Text(
+                                        if (settings.downloadDirectoryUri.isNullOrBlank()) {
+                                            "Папка загрузок Humshri (папка приложения)"
+                                        } else {
+                                            "Выбрана папка, указанная в системном хранилище"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        TextButton(onClick = onChooseDownloadDirectory) { Text("Выбрать папку") }
+                                        if (!settings.downloadDirectoryUri.isNullOrBlank()) {
+                                            TextButton(onClick = onClearDownloadDirectory) {
+                                                Text("Сбросить")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        "Плавающая кнопка" -> {
                             SettingsGroup("ПЛАВАЮЩАЯ КНОПКА") {
                                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Text("Размер: " + settings.floatingButtonSize + " dp")
@@ -805,7 +919,24 @@ private fun SettingsScreen(
                                     Text("Кнопка автоматически становится полупрозрачной после 3 секунд бездействия.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                             }
-                            SettingsResetButton("Сбросить оформление") { onResetInterface() }
+                            SettingsResetButton("Сбросить настройки кнопки") { onResetInterface() }
+                        }
+                        "Диагностика PiP" -> {
+                            SettingsGroup("ТЕХНИЧЕСКИЙ ЖУРНАЛ") {
+                                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Text(
+                                        "Журнал содержит этапы запроса PiP, ответы GeckoView и Android, состояние Activity и системное разрешение PiP. Адреса страниц, содержимое видео и токены не записываются.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Button(onClick = onCopyPipDiagnostics, modifier = Modifier.fillMaxWidth()) {
+                                        Text("Скопировать журнал PiP")
+                                    }
+                                    TextButton(onClick = onClearPipDiagnostics, modifier = Modifier.align(Alignment.End)) {
+                                        Text("Очистить журнал")
+                                    }
+                                }
+                            }
                         }
                         else -> {
                             SettingsGroup(category.uppercase()) {

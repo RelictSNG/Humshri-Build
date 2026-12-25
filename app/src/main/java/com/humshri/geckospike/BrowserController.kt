@@ -3,7 +3,10 @@ package com.humshri.geckospike
 import android.app.Activity
 import android.app.PictureInPictureParams
 import android.content.Context
+import android.net.Uri
+import android.content.Intent
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import android.util.Rational
 import androidx.compose.runtime.getValue
@@ -37,8 +40,9 @@ class BrowserController(
         private set
     var lastContextLink by mutableStateOf<String?>(null)
         private set
-    var pipSession by mutableStateOf<GeckoSession?>(null)
+    var pendingDownloadDestination by mutableStateOf<BrowserDownloadDestinationRequest?>(null)
         private set
+    private val queuedDownloadDestinations = java.util.ArrayDeque<BrowserDownloadDestinationRequest>()
     var viewGeneration by mutableIntStateOf(0)
         private set
     private var attachedGeckoView: GeckoView? = null
@@ -52,8 +56,12 @@ class BrowserController(
     private var mediaPositionMs = -1L
     private var mediaDurationMs = 0L
     private var mediaPlaybackRate = 1f
-    private var pipSourceTabId: String? = null
     private var pipRequestPending = false
+    private var nativePipTabId: String? = null
+    private var lastFullscreenTabId: String? = null
+    private var lastFullscreenExitAtMs = 0L
+    private var activityWasPaused = false
+    private var skipNextPreviewCapture = false
 
     val activeTab: BrowserTab
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
@@ -88,8 +96,12 @@ class BrowserController(
         restoredLastActive: Long? = null,
         restoredSessionState: String? = null
     ) {
+        val targetUrl = BrowserNavigationPolicy.normalizeYoutubeUrl(initialUrl)
+        val youtubeUrlMigrated = targetUrl != initialUrl
         val sessionSettings = GeckoSessionSettings.Builder()
             .usePrivateMode(privateMode)
+            .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+            .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
             .suspendMediaWhenInactive(false)
             .build()
         val session = GeckoSession(sessionSettings)
@@ -98,7 +110,7 @@ class BrowserController(
             id = restoredId ?: UUID.randomUUID().toString(),
             session = session,
             isIncognito = privateMode,
-            initialUrl = initialUrl,
+            initialUrl = targetUrl,
             initialTitle = restoredTitle ?: if (privateMode) "Приватная вкладка" else "Humshri"
         )
         if (restoredLastActive != null) tab.lastActive = restoredLastActive
@@ -106,15 +118,16 @@ class BrowserController(
         tabs.add(0, tab)
         if (activate || activeTabId.isBlank()) activeTabId = tab.id
 
-        val restored = restoredSessionState?.let {
+        val restored = if (youtubeUrlMigrated) null else restoredSessionState?.let {
             runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull()
         }
         if (restored != null) {
             session.restoreState(restored)
             tab.serializedSessionState = restoredSessionState
-        } else if (!tab.isHome && initialUrl.isNotBlank()) {
-            session.loadUri(initialUrl)
+        } else if (!tab.isHome && targetUrl.isNotBlank()) {
+            session.loadUri(targetUrl)
             tab.isLoading = true
+            if (youtubeUrlMigrated) tab.serializedSessionState = null
         }
         persist()
     }
@@ -130,8 +143,20 @@ class BrowserController(
             }
 
             override fun onFullScreen(session: GeckoSession, fullScreen: Boolean) {
-                if (session !== tab.session) return
-                fullscreenTabId = if (fullScreen) tab.id else null
+                if (session !== tab.session) {
+                    PipDiagnostics.record(context, "FULLSCREEN_CALLBACK_IGNORED staleSession=true tab=${tab.id}")
+                    return
+                }
+                if (fullScreen) {
+                    fullscreenTabId = tab.id
+                    lastFullscreenTabId = tab.id
+                    lastFullscreenExitAtMs = 0L
+                } else if (fullscreenTabId == tab.id) {
+                    fullscreenTabId = null
+                    lastFullscreenTabId = tab.id
+                    lastFullscreenExitAtMs = SystemClock.elapsedRealtime()
+                }
+                PipDiagnostics.record(context, "FULLSCREEN_CALLBACK full=$fullScreen tab=${tab.id} active=$activeTabId fullscreenTab=$fullscreenTabId lastFullscreenTab=$lastFullscreenTabId")
             }
 
             override fun onContextMenu(
@@ -149,7 +174,20 @@ class BrowserController(
                     runCatching { response.body?.close() }
                     return
                 }
-                downloadTransfer.accept(response, tab.isIncognito, downloads)
+                if (tab.isIncognito) {
+                    downloadTransfer.accept(response, true, downloads)
+                } else if (settings.askDownloadLocation) {
+                    val request = downloadTransfer.requestDestination(response, downloads)
+                    if (request != null) {
+                        if (pendingDownloadDestination == null) {
+                            pendingDownloadDestination = request
+                        } else {
+                            queuedDownloadDestinations.addLast(request)
+                        }
+                    }
+                } else {
+                    downloadTransfer.accept(response, false, downloads, settings.downloadDirectoryUri)
+                }
             }
 
             override fun onCrash(session: GeckoSession) {
@@ -179,6 +217,23 @@ class BrowserController(
                 session: GeckoSession,
                 request: GeckoSession.NavigationDelegate.LoadRequest
             ): GeckoResult<AllowOrDeny>? {
+                val requestedUri = request.uri
+                val mobileYoutubeUri = requestedUri?.let(BrowserNavigationPolicy::normalizeYoutubeUrl)
+                val desktopYoutubeRedirect = requestedUri?.let(
+                    BrowserNavigationPolicy::isDesktopYoutubeAppRequest
+                ) == true
+                if (BrowserNavigationPolicy.shouldNormalizeYoutubeNavigation(
+                        request.hasUserGesture,
+                        request.isRedirect,
+                        desktopYoutubeRedirect
+                    ) &&
+                    !mobileYoutubeUri.isNullOrBlank() && mobileYoutubeUri != requestedUri &&
+                    request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW
+                ) {
+                    Log.i("HumshriGecko", "Routing YouTube desktop host to mobile host")
+                    session.loadUri(mobileYoutubeUri)
+                    return GeckoResult.fromValue(AllowOrDeny.DENY)
+                }
                 if (request.target != GeckoSession.NavigationDelegate.TARGET_WINDOW_NEW) return null
                 if (!request.hasUserGesture || request.uri.isNullOrBlank()) {
                     return GeckoResult.fromValue(AllowOrDeny.DENY)
@@ -235,11 +290,17 @@ class BrowserController(
 
             override fun onDeactivated(session: GeckoSession, mediaSession: MediaSession) {
                 if (session !== tab.session || activeMediaSession !== mediaSession) return
+                // Gecko can deactivate a MediaSession while its owning tab is no longer
+                // attached to the visible GeckoView. Deactivation alone is not proof that
+                // playback stopped; onPause/onStop are the authoritative state callbacks.
+                if (tab.isMediaPlaying || mediaPlaying) {
+                    Log.i("HumshriGecko", "MediaSession deactivated while playback remains active; retaining controls for tab=${tab.id}")
+                    updateSystemMediaSession(mediaPlaying)
+                    return
+                }
                 activeMediaSession = null
                 activeMediaTabId = null
                 tab.mediaSession = null
-                tab.isMediaPlaying = false
-                mediaPlaying = false
                 GeckoMediaPlaybackService.stop(context)
             }
 
@@ -282,7 +343,8 @@ class BrowserController(
                 mediaPlaying = true
                 tab.isMediaPlaying = true
                 tab.mediaSession = mediaSession
-                Log.i("HumshriGecko", "Media PLAY tab=" + tab.id + " pip=" + (pipSession != null))
+                Log.i("HumshriGecko", "Media PLAY tab=" + tab.id)
+                PipDiagnostics.record(context, "MEDIA_PLAY tab=${tab.id} active=$activeTabId fullscreen=${fullscreenTabId == tab.id}")
                 tab.session.setPriorityHint(GeckoSession.PRIORITY_HIGH)
                 updateSystemMediaSession(true)
             }
@@ -291,7 +353,8 @@ class BrowserController(
                 if (session !== tab.session || activeMediaSession !== mediaSession) return
                 mediaPlaying = false
                 tab.isMediaPlaying = false
-                Log.i("HumshriGecko", "Media PAUSE tab=" + tab.id + " pip=" + (pipSession != null))
+                Log.i("HumshriGecko", "Media PAUSE tab=" + tab.id)
+                PipDiagnostics.record(context, "MEDIA_PAUSE tab=${tab.id} active=$activeTabId")
                 tab.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
                 updateSystemMediaSession(false)
             }
@@ -317,6 +380,9 @@ class BrowserController(
                 mediaPlaying = false
                 tab.isMediaPlaying = false
                 tab.mediaSession = null
+                activeMediaSession = null
+                activeMediaTabId = null
+                tab.session.setPriorityHint(GeckoSession.PRIORITY_DEFAULT)
                 GeckoMediaPlaybackService.stop(context)
             }
         })
@@ -328,21 +394,29 @@ class BrowserController(
                     placementToken: String,
                     videoDetails: PictureInPictureController.VideoDetails
                 ) {
-                    if (session !== tab.session || tab.id != activeTabId ||
-                        fullscreenTabId != tab.id || !mediaPlaying ||
-                        activeMediaTabId != tab.id || !pipRequestPending ||
-                        placementToken.isBlank()
-                    ) {
+                    val eligibleFullscreenTransition = isFullscreenPipEligible(tab.id)
+                    val rejectReason = when {
+                        session !== tab.session -> "stale_session"
+                        tab.id != activeTabId -> "inactive_tab"
+                        !eligibleFullscreenTransition -> "not_fullscreen_eligible"
+                        placementToken.isBlank() -> "blank_placement_token"
+                        HumshriPipSessionHolder.hasActiveSession -> "pip_session_already_active"
+                        else -> null
+                    }
+                    PipDiagnostics.record(context, "GECKO_ENTER_CALLBACK tab=${tab.id} active=$activeTabId fullscreen=${fullscreenTabId == tab.id} recentFullscreen=${lastFullscreenTabId == tab.id} pending=$pipRequestPending eligible=$eligibleFullscreenTransition tokenPresent=${placementToken.isNotBlank()} video=${videoDetails.videoWidth}x${videoDetails.videoHeight} reject=${rejectReason ?: "none"}")
+                    if (rejectReason != null) {
+                        Log.w("HumshriGecko", "Rejected PiP callback: reason=$rejectReason tab=${tab.id}")
                         pipRequestPending = false
-                        Log.w("HumshriGecko", "Rejected PiP request outside active fullscreen playback")
                         return
                     }
+                    Log.i("HumshriGecko", "Accepted Gecko PiP callback for fullscreen tab=${tab.id}")
                     openPictureInPicture(tab, placementToken, videoDetails)
                 }
 
                 override fun onExitPictureInPicture(session: GeckoSession) {
-                    if (session === tab.session && pipSourceTabId == tab.id) {
-                        finishPictureInPicture(notifyGecko = true)
+                    PipDiagnostics.record(context, "GECKO_EXIT_CALLBACK tab=${tab.id} currentSession=${session === tab.session}")
+                    if (session === tab.session) {
+                        HumshriPipSessionHolder.closeFromGecko(session)
                     }
                 }
             }
@@ -350,7 +424,9 @@ class BrowserController(
     }
 
     private fun recoverCrashedSession(tab: BrowserTab, crashedSession: GeckoSession) {
-        if (pipSourceTabId == tab.id) finishPictureInPicture(notifyGecko = false)
+        if (HumshriPipSessionHolder.isSourceSession(crashedSession)) {
+            HumshriPipSessionHolder.closeFromGecko(crashedSession)
+        }
         if (activeMediaTabId == tab.id) {
             activeMediaSession = null
             activeMediaTabId = null
@@ -358,12 +434,20 @@ class BrowserController(
             GeckoMediaPlaybackService.stop(context)
         }
 
-        val restoredState = tab.serializedSessionState?.let {
+        val normalizedTabUrl = BrowserNavigationPolicy.normalizeYoutubeUrl(tab.url)
+        val youtubeUrlMigrated = normalizedTabUrl != tab.url
+        if (youtubeUrlMigrated) {
+            tab.url = normalizedTabUrl
+            tab.serializedSessionState = null
+        }
+        val restoredState = if (youtubeUrlMigrated) null else tab.serializedSessionState?.let {
             runCatching { GeckoSession.SessionState.fromString(it) }.getOrNull()
         }
         val replacement = GeckoSession(
             GeckoSessionSettings.Builder()
                 .usePrivateMode(tab.isIncognito)
+                .userAgentMode(GeckoSessionSettings.USER_AGENT_MODE_MOBILE)
+                .viewportMode(GeckoSessionSettings.VIEWPORT_MODE_MOBILE)
                 .suspendMediaWhenInactive(false)
                 .build()
         )
@@ -375,7 +459,7 @@ class BrowserController(
             val restored = restoredState != null &&
                 runCatching { replacement.restoreState(restoredState) }.isSuccess
             if (!restored && !tab.isHome && tab.url.isNotBlank()) {
-                replacement.loadUri(tab.url)
+                replacement.loadUri(normalizedTabUrl)
             }
             Log.i("HumshriGecko", "Recovered crashed tab ${tab.id} at ${tab.url}")
             persist()
@@ -394,91 +478,163 @@ class BrowserController(
         videoDetails: PictureInPictureController.VideoDetails
     ) {
         val activity = context as? Activity
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity == null || pipSession != null) {
+        val earlyReason = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> "sdk_below_26"
+            activity == null -> "context_not_activity"
+            HumshriPipSessionHolder.hasActiveSession -> "pip_session_already_active"
+            else -> null
+        }
+        PipDiagnostics.record(context, "OPEN_PIP_BEGIN tab=${sourceTab.id} activity=${activity?.javaClass?.simpleName ?: "null"} sdk=${Build.VERSION.SDK_INT} tokenPresent=${placementToken.isNotBlank()} video=${videoDetails.videoWidth}x${videoDetails.videoHeight} reject=${earlyReason ?: "none"}")
+        if (earlyReason != null) {
             pipRequestPending = false
             return
         }
 
-        sourceTab.session.getSessionPictureInPicture().setKeepActive(true)
-        val pipSettings = GeckoSessionSettings.Builder()
-            .pictureInPictureToken(placementToken)
-            .suspendMediaWhenInactive(false)
-            .build()
-        val clone = GeckoSession(pipSettings)
-        clone.open(runtime)
-        pipSourceTabId = sourceTab.id
-        pipSession = clone
-
         val width = videoDetails.videoWidth.takeIf { it > 0 } ?: 16
         val height = videoDetails.videoHeight.takeIf { it > 0 } ?: 9
-        val ratio = (width.toFloat() / height.toFloat()).coerceIn(1f / 2.39f, 2.39f)
-        val params = PictureInPictureParams.Builder()
-            .setAspectRatio(Rational((ratio * 1000).toInt(), 1000))
-            .build()
-
-        val entered = runCatching { activity.enterPictureInPictureMode(params) }.getOrDefault(false)
-        pipRequestPending = false
-        if (!entered) {
-            Log.w("HumshriGecko", "Android rejected PiP entry")
-            finishPictureInPicture(notifyGecko = true)
+        val clone = GeckoSession(
+            GeckoSessionSettings.Builder()
+                .pictureInPictureToken(placementToken)
+                .suspendMediaWhenInactive(false)
+                .build()
+        )
+        try {
+            PipDiagnostics.record(context, "PIP_CLONE_OPEN_BEGIN")
+            clone.open(runtime)
+            PipDiagnostics.record(context, "PIP_CLONE_OPEN_OK")
+            HumshriPipSessionHolder.begin(
+                context = context,
+                pipSession = clone,
+                sourceSession = sourceTab.session,
+                sourceTabId = sourceTab.id,
+                videoWidth = width,
+                videoHeight = height
+            )
+            PipDiagnostics.record(context, "PIP_ACTIVITY_START_BEGIN newTask=true")
+            activity!!.startActivity(Intent(activity, HumshriPipActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            PipDiagnostics.record(context, "PIP_ACTIVITY_START_RETURNED")
+            Log.i("HumshriGecko", "Opened dedicated PiP Activity for tab=${sourceTab.id}")
+        } catch (error: Throwable) {
+            PipDiagnostics.record(context, "OPEN_PIP_EXCEPTION type=${error.javaClass.simpleName} message=${error.message}")
+            Log.e("HumshriGecko", "Unable to launch dedicated PiP Activity", error)
+            runCatching { clone.close() }
+            HumshriPipSessionHolder.closeFromBrowser(sourceTab.session)
+        } finally {
+            pipRequestPending = false
         }
     }
 
-    fun requestPictureInPictureForUserLeave() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || pipSession != null || pipRequestPending) return
-        val tab = tabs.firstOrNull { it.id == activeTabId } ?: return
-        if (fullscreenTabId != tab.id || !mediaPlaying || activeMediaTabId != tab.id) return
-
-        pipRequestPending = true
-        tab.session.getSessionPictureInPicture().request().accept(
-            { _: Void? ->
-                if (pipSession == null) {
-                    pipRequestPending = false
-                    Log.i("HumshriGecko", "PiP request completed without an Android PiP window")
-                }
-            },
-            { error: Throwable? ->
-                pipRequestPending = false
-                if (error != null) Log.w("HumshriGecko", "Gecko PiP request failed", error)
-            }
+    private fun isFullscreenPipEligible(tabId: String): Boolean {
+        val isCurrentlyFullscreen = fullscreenTabId == tabId
+        val isRecentFullscreenExit = lastFullscreenTabId == tabId &&
+            lastFullscreenExitAtMs > 0L &&
+            (SystemClock.elapsedRealtime() - lastFullscreenExitAtMs) in 0L..PictureInPicturePolicy.FULLSCREEN_EXIT_GRACE_MS
+        return PictureInPicturePolicy.isEligible(
+            isFullscreen = isCurrentlyFullscreen,
+            recentFullscreenExit = isRecentFullscreenExit,
+            requestPending = pipRequestPending
         )
     }
 
-    fun onAndroidPictureInPictureModeChanged(inPip: Boolean) {
-        if (!inPip && pipSession != null) finishPictureInPicture(notifyGecko = true)
-    }
+    fun requestPictureInPictureForUserLeave(): Boolean {
+        val tab = tabs.firstOrNull { it.id == activeTabId }
+        val activity = context as? Activity
+        val now = SystemClock.elapsedRealtime()
+        val recentFullscreenExit = tab != null &&
+            lastFullscreenTabId == tab.id &&
+            lastFullscreenExitAtMs > 0L &&
+            (now - lastFullscreenExitAtMs) in 0L..PictureInPicturePolicy.FULLSCREEN_EXIT_GRACE_MS
+        val hasPipFeature = context.packageManager.hasSystemFeature(
+            android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE
+        )
+        val eligible = tab != null && PictureInPicturePolicy.shouldEnterNativePip(
+            hasSystemFeature = hasPipFeature,
+            isFullscreen = fullscreenTabId == tab.id,
+            recentFullscreenExit = recentFullscreenExit,
+            mediaPlaying = mediaPlaying,
+            mediaTabMatches = activeMediaTabId == tab.id,
+            pipAlreadyActive = HumshriPipSessionHolder.hasActiveSession ||
+                activity?.isInPictureInPictureMode == true ||
+                nativePipTabId != null,
+            requestPending = pipRequestPending
+        )
+        val earlyReason = when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> "sdk_below_26"
+            activity == null -> "context_not_activity"
+            tab == null -> "no_active_tab"
+            !hasPipFeature -> "device_without_pip_feature"
+            nativePipTabId != null || HumshriPipSessionHolder.hasActiveSession -> "pip_already_active"
+            pipRequestPending -> "request_already_pending"
+            !mediaPlaying || activeMediaTabId != tab.id -> "active_tab_media_not_playing"
+            !eligible -> "fullscreen_policy_rejected"
+            else -> null
+        }
+        PipDiagnostics.record(
+            context,
+            "USER_LEAVE_NATIVE_PIP_REQUEST tab=${tab?.id ?: "null"} active=$activeTabId " +
+                "fullscreen=${fullscreenTabId == tab?.id} recentFullscreenExit=$recentFullscreenExit " +
+                "mediaPlaying=$mediaPlaying mediaTab=$activeMediaTabId feature=$hasPipFeature " +
+                "pipActive=${HumshriPipSessionHolder.hasActiveSession} pending=$pipRequestPending " +
+                "nativePipTab=$nativePipTabId eligible=$eligible reject=${earlyReason ?: "none"}"
+        )
+        if (earlyReason != null) return false
 
-    private fun finishPictureInPicture(notifyGecko: Boolean) {
-        val clone = pipSession ?: return
-        val sourceId = pipSourceTabId
-        val sourceTab = tabs.firstOrNull { it.id == sourceId }
-        pipSession = null
-        pipSourceTabId = null
-        pipRequestPending = false
+        val activeTab = tab ?: return false
+        val hostActivity = activity ?: return false
+        val pipParams = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
 
-        val releaseClone = {
-            runCatching { clone.close() }
-            if (sourceTab != null) {
-                val viewSkippedDeactivation = runCatching {
-                    sourceTab.session.getSessionPictureInPicture().setKeepActive(false)
-                }.getOrDefault(false)
-                if (viewSkippedDeactivation && sourceTab.id != activeTabId) {
-                    sourceTab.session.setActive(false)
-                }
-            }
+        // Crucial ordering: request Android PiP while this Activity is still foreground.
+        // Do not wait for Gecko's asynchronous placement-token callback before entering PiP.
+        nativePipTabId = activeTab.id
+        PipDiagnostics.record(context, "NATIVE_PIP_ENTER_BEGIN tab=${activeTab.id} activity=${hostActivity.javaClass.simpleName}")
+        val entered = try {
+            hostActivity.enterPictureInPictureMode(pipParams)
+        } catch (error: IllegalStateException) {
+            PipDiagnostics.record(
+                context,
+                "NATIVE_PIP_ENTER_EXCEPTION type=${error.javaClass.simpleName} message=${error.message}"
+            )
+            Log.w("HumshriGecko", "Android rejected synchronous PiP entry", error)
+            false
         }
 
-        if (notifyGecko && sourceTab != null && sourceTab.session.isOpen) {
-            Log.i("HumshriGecko", "PiP EXIT requested source=" + sourceTab.id + " mediaPlaying=" + sourceTab.isMediaPlaying)
-            sourceTab.session.getSessionPictureInPicture().exit().accept(
-                { _: Void? -> releaseClone() },
-                { error: Throwable? ->
-                    if (error != null) Log.w("HumshriGecko", "PiP close acknowledgement failed", error)
-                    releaseClone()
-                }
-            )
+        PipDiagnostics.record(context, "NATIVE_PIP_ENTER_RETURNED entered=$entered inPipNow=${hostActivity.isInPictureInPictureMode}")
+        if (!entered) {
+            nativePipTabId = null
+            return false
+        }
+        return true
+    }
+
+    fun onAndroidPictureInPictureModeChanged(inPip: Boolean) {
+        val sourceTabId = nativePipTabId ?: activeMediaTabId ?: activeTabId
+        val sourceTab = tabs.firstOrNull { it.id == sourceTabId }
+        PipDiagnostics.record(
+            context,
+            "ANDROID_PIP_MODE_CHANGED inPip=$inPip sourceTab=$sourceTabId active=$activeTabId"
+        )
+        if (sourceTab?.session?.isOpen == true) {
+            runCatching {
+                sourceTab.session.compositorController.onPipModeChanged(inPip)
+            }.onFailure { error ->
+                PipDiagnostics.record(
+                    context,
+                    "GECKO_COMPOSITOR_PIP_NOTIFY_ERROR type=${error.javaClass.simpleName} message=${error.message}"
+                )
+                Log.w("HumshriGecko", "Unable to notify Gecko compositor of PiP mode", error)
+            }
         } else {
-            releaseClone()
+            PipDiagnostics.record(context, "GECKO_COMPOSITOR_PIP_NOTIFY_SKIPPED sessionUnavailable=true")
+        }
+
+        if (inPip) {
+            pipRequestPending = false
+            if (sourceTab != null) nativePipTabId = sourceTab.id
+        } else {
+            pipRequestPending = false
+            nativePipTabId = null
         }
     }
 
@@ -514,6 +670,11 @@ class BrowserController(
         if (tabs.none { it.id == id }) return
         activeTabId = id
         tabs.first { it.id == id }.lastActive = System.currentTimeMillis()
+        // Keep the playing media session alive independently from the newly visible tab.
+        // This does not issue play/pause commands and does not change the active UI tab.
+        tabs.firstOrNull { it.id == activeMediaTabId && it.isMediaPlaying }?.session?.let { session ->
+            if (session.isOpen) runCatching { session.setActive(true) }
+        }
         persist()
     }
 
@@ -546,12 +707,13 @@ class BrowserController(
 
     private fun navigateTab(tab: BrowserTab, uri: String) {
         if (uri.isBlank()) return
+        val targetUri = BrowserNavigationPolicy.normalizeYoutubeUrl(uri)
         tab.isHome = false
-        tab.url = uri
-        tab.title = uri
+        tab.url = targetUri
+        tab.title = targetUri
         tab.isLoading = true
         tab.lastActive = System.currentTimeMillis()
-        tab.session.loadUri(uri)
+        tab.session.loadUri(targetUri)
         persist()
     }
 
@@ -603,7 +765,9 @@ class BrowserController(
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return
         val tab = tabs[index]
-        if (pipSourceTabId == id) finishPictureInPicture(notifyGecko = true)
+        if (HumshriPipSessionHolder.sourceTabId == id) {
+            HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
+        }
         if (activeMediaTabId == id) {
             activeMediaSession = null
             activeMediaTabId = null
@@ -624,7 +788,9 @@ class BrowserController(
 
     fun closeAllTabs() {
         tabs.toList().forEach { tab ->
-            if (pipSourceTabId == tab.id) finishPictureInPicture(notifyGecko = true)
+            if (HumshriPipSessionHolder.sourceTabId == tab.id) {
+                HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
+            }
             runCatching { tab.session.close() }
         }
         tabs.clear()
@@ -640,18 +806,57 @@ class BrowserController(
         if (tabs.isNotEmpty()) sessionStore.save(tabs, activeTabId)
     }
 
-    fun setActiveFocused(focused: Boolean) {
-        tabs.firstOrNull { it.id == activeTabId }?.session?.setFocused(focused)
+    fun onActivityPaused(isInPictureInPictureMode: Boolean) {
+        // PiP is still a visible Activity state, not an ordinary background transition.
+        // Avoid scheduling a GeckoView surface recreation merely because PiP paused us.
+        val enteringOrInPip = isInPictureInPictureMode || nativePipTabId != null
+        if (!enteringOrInPip) activityWasPaused = true
+        tabs.firstOrNull { it.id == activeTabId }?.session?.setFocused(false)
+        PipDiagnostics.record(
+            context,
+            "BROWSER_ACTIVITY_PAUSED inPip=$isInPictureInPictureMode nativeTransition=$enteringOrInPip"
+        )
     }
 
     fun attachGeckoView(tabId: String, view: GeckoView) {
-        if (tabId == activeTabId) attachedGeckoView = view
+        if (tabId == activeTabId) {
+            attachedGeckoView = view
+            val activeSession = tabs.firstOrNull { it.id == tabId }?.session
+            view.post {
+                if (attachedGeckoView === view && activeSession?.isOpen == true && tabId == activeTabId) {
+                    runCatching {
+                        activeSession.setActive(true)
+                        activeSession.setFocused(true)
+                    }
+                }
+            }
+            // Attaching the next tab can change Gecko's active-session focus. Reassert
+            // the playing tab's active state after the view has switched sessions.
+            val mediaTabId = activeMediaTabId
+            if (mediaPlaying && mediaTabId != null && mediaTabId != tabId) {
+                view.post {
+                    tabs.firstOrNull { it.id == mediaTabId && it.isMediaPlaying }?.session?.let { session ->
+                        if (session.isOpen) runCatching { session.setActive(true) }
+                    }
+                }
+            }
+        }
     }
 
     fun releaseGeckoView(tabId: String, view: GeckoView, capturePreview: Boolean = true) {
         if (attachedGeckoView === view) attachedGeckoView = null
-        val capture = if (capturePreview) runCatching { view.capturePixels() }.getOrNull() else null
+        val shouldCapturePreview = capturePreview && !skipNextPreviewCapture
+        if (skipNextPreviewCapture) skipNextPreviewCapture = false
+        val capture = if (shouldCapturePreview) runCatching { view.capturePixels() }.getOrNull() else null
         runCatching { view.releaseSession() }
+        if (tabId == activeMediaTabId && mediaPlaying) {
+            tabs.firstOrNull { it.id == tabId }?.session?.let { session ->
+                if (session.isOpen) {
+                    runCatching { session.setActive(true) }
+                    Log.i("HumshriGecko", "Kept media session active after GeckoView release for tab=$tabId")
+                }
+            }
+        }
         capture?.accept(
             { bitmap -> bitmap?.let { updateTabPreview(tabId, it) } },
             { Log.d("HumshriGecko", "Tab preview unavailable for " + tabId) }
@@ -684,20 +889,44 @@ class BrowserController(
         )
     }
 
+    fun completeDownloadDestination(destination: Uri?) {
+        val request = pendingDownloadDestination ?: return
+        pendingDownloadDestination = null
+        downloadTransfer.completeDestination(request.id, destination, downloads)
+        if (queuedDownloadDestinations.isNotEmpty()) {
+            pendingDownloadDestination = queuedDownloadDestinations.removeFirst()
+        }
+    }
+
     fun pauseMediaForTab(tabId: String) {
         tabs.firstOrNull { it.id == tabId }?.mediaSession?.pause()
     }
 
     fun onActivityResumed() {
-        // GeckoView owns compositor/session attachment across Activity lifecycle.
-        // Releasing and recreating the view here detached the live compositor on resume
-        // and could leave a black surface while the underlying session kept running.
-        setActiveFocused(true)
-        Log.i("HumshriGecko", "Activity resumed; retained GeckoView session attachment")
+        val session = activeTabOrNull()?.session ?: return
+        val recreateSurface = activityWasPaused && attachedGeckoView != null
+        activityWasPaused = false
+        if (recreateSurface) {
+            // Android can recycle the TextureView surface while the Activity is hidden.
+            // Recreate GeckoView itself so Gecko receives a fresh GeckoDisplay surface.
+            skipNextPreviewCapture = true
+            viewGeneration++
+            Log.i("HumshriGecko", "Activity resumed after background; recreating GeckoView surface")
+        }
+        runCatching {
+            if (session.isOpen) {
+                session.setActive(true)
+                session.setFocused(true)
+            }
+        }
+        Log.i("HumshriGecko", "Activity resumed; reasserted active/focused GeckoSession")
     }
 
     fun dispose() {
-        if (pipSession != null) finishPictureInPicture(notifyGecko = true)
+        HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
+        downloadTransfer.cancelPendingDestinations(downloads)
+        pendingDownloadDestination = null
+        queuedDownloadDestinations.clear()
         tabs.toList().forEach { runCatching { it.session.close() } }
         tabs.clear()
     }

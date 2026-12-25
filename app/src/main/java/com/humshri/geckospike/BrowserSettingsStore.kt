@@ -40,6 +40,19 @@ class BrowserSettingsStore(context: Context) {
         get() = prefs.getBoolean("open_new_tabs_background", false)
         set(value) { prefs.edit().putBoolean("open_new_tabs_background", value).apply() }
 
+    var askDownloadLocation: Boolean
+        get() = prefs.getBoolean("ask_download_location", false)
+        set(value) { prefs.edit().putBoolean("ask_download_location", value).apply() }
+
+    var downloadDirectoryUri: String?
+        get() = prefs.getString("download_directory_uri", null)
+        set(value) {
+            prefs.edit().apply {
+                if (value.isNullOrBlank()) remove("download_directory_uri")
+                else putString("download_directory_uri", value)
+            }.apply()
+        }
+
     var floatingButtonSize: Int
         get() = prefs.getInt("floating_button_size", 42).coerceIn(32, 64)
         set(value) { prefs.edit().putInt("floating_button_size", value.coerceIn(32, 64)).apply() }

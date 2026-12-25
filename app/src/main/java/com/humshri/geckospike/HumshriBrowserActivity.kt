@@ -2,7 +2,6 @@ package com.humshri.geckospike
 
 import android.app.ActivityManager
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -21,6 +20,7 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PipDiagnostics.record(this, "BROWSER_ON_CREATE ${PipDiagnostics.environment(this)}")
         title = "Humshri"
         val taskIcon = getDrawable(R.mipmap.ic_launcher)?.let { drawable ->
             val size = 128
@@ -64,18 +64,21 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
     }
 
     override fun onUserLeaveHint() {
+        PipDiagnostics.record(this, "BROWSER_ON_USER_LEAVE_HINT inPip=$isInPictureInPictureMode hasFocus=${hasWindowFocus()} finishing=$isFinishing")
         super.onUserLeaveHint()
-        if (::browser.isInitialized) browser.requestPictureInPictureForUserLeave()
+        if (::browser.isInitialized) {
+            val handled = browser.requestPictureInPictureForUserLeave()
+            PipDiagnostics.record(this, "BROWSER_ON_USER_LEAVE_HINT_NATIVE_PIP handled=$handled")
+        } else {
+            PipDiagnostics.record(this, "BROWSER_ON_USER_LEAVE_HINT browserNotInitialized=true")
+        }
     }
 
-    override fun onPictureInPictureModeChanged(
-        isInPictureInPictureMode: Boolean,
-        newConfig: Configuration
-    ) {
-        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        if (::browser.isInitialized) {
-            browser.onAndroidPictureInPictureModeChanged(isInPictureInPictureMode)
-        }
+    override fun onPictureInPictureRequested(): Boolean {
+        PipDiagnostics.record(this, "BROWSER_ON_PICTURE_IN_PICTURE_REQUESTED inPip=$isInPictureInPictureMode hasFocus=${hasWindowFocus()}")
+        val handled = ::browser.isInitialized && browser.requestPictureInPictureForUserLeave()
+        PipDiagnostics.record(this, "BROWSER_ON_PICTURE_IN_PICTURE_REQUESTED handled=$handled")
+        return handled || super.onPictureInPictureRequested()
     }
 
     override fun onPlayFromSystem() {
@@ -90,14 +93,34 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
         if (::browser.isInitialized) browser.seekMediaFromSystem(positionMs)
     }
 
+    override fun onStart() {
+        super.onStart()
+        PipDiagnostics.record(this, "BROWSER_ON_START inPip=$isInPictureInPictureMode")
+        HumshriPipSessionHolder.setBrowserActivityStarted(true)
+    }
+
+    override fun onStop() {
+        PipDiagnostics.record(this, "BROWSER_ON_STOP inPip=$isInPictureInPictureMode changingConfig=$isChangingConfigurations")
+        HumshriPipSessionHolder.setBrowserActivityStarted(false)
+        super.onStop()
+    }
+
     override fun onResume() {
         super.onResume()
+        PipDiagnostics.record(this, "BROWSER_ON_RESUME inPip=$isInPictureInPictureMode hasFocus=${hasWindowFocus()}")
         if (::browser.isInitialized) browser.onActivityResumed()
     }
 
     override fun onPause() {
-        if (::browser.isInitialized) browser.setActiveFocused(false)
+        PipDiagnostics.record(this, "BROWSER_ON_PAUSE inPip=$isInPictureInPictureMode hasFocus=${hasWindowFocus()} finishing=$isFinishing")
+        if (::browser.isInitialized) browser.onActivityPaused(isInPictureInPictureMode)
         super.onPause()
+    }
+
+    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        PipDiagnostics.record(this, "BROWSER_PIP_MODE_CHANGED inPip=$isInPictureInPictureMode")
+        if (::browser.isInitialized) browser.onAndroidPictureInPictureModeChanged(isInPictureInPictureMode)
     }
 
     override fun onDestroy() {

@@ -29,6 +29,7 @@ public final class GeckoMediaPlaybackService extends Service {
 
     private static volatile Bitmap currentArtwork;
     private static volatile boolean serviceRunning;
+    private static volatile boolean taskRemoved;
 
     private static volatile CommandListener commandListener;
 
@@ -42,6 +43,9 @@ public final class GeckoMediaPlaybackService extends Service {
 
     public static void setCommandListener(CommandListener listener) {
         commandListener = listener;
+        if (listener != null) {
+            taskRemoved = false;
+        }
     }
 
     public static void update(Context context, boolean playing, String title, String artist) {
@@ -51,6 +55,7 @@ public final class GeckoMediaPlaybackService extends Service {
 
     public static void update(Context context, boolean playing, String title, String artist,
                               long positionMs, long durationMs, float playbackRate) {
+        if (taskRemoved) return;
         Intent intent = new Intent(context, GeckoMediaPlaybackService.class)
                 .setAction(ACTION_UPDATE)
                 .putExtra("playing", playing)
@@ -67,6 +72,7 @@ public final class GeckoMediaPlaybackService extends Service {
     }
 
     public static void updateArtwork(Context context, Bitmap artwork) {
+        if (taskRemoved) return;
         currentArtwork = artwork;
         if (serviceRunning) {
             context.startService(new Intent(context, GeckoMediaPlaybackService.class)
@@ -264,6 +270,31 @@ public final class GeckoMediaPlaybackService extends Service {
     @Override
     public IBinder onBind(Intent intent) {
         return null;
+    }
+
+    @Override
+    public void onTaskRemoved(Intent rootIntent) {
+        // A media foreground service outlives its Activity when the user dismisses
+        // the browser task from Recents. Remove the system media notification and
+        // release the session instead of leaving a ghost playback card behind.
+        taskRemoved = true;
+        isPlaying = false;
+        CommandListener listener = commandListener;
+        if (listener != null) {
+            listener.onPauseFromSystem();
+        }
+        if (mediaSession != null) {
+            mediaSession.setPlaybackState(new PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_STOPPED,
+                            PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f)
+                    .setActions(0)
+                    .build());
+            mediaSession.setActive(false);
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        commandListener = null;
+        stopSelf();
+        super.onTaskRemoved(rootIntent);
     }
 
     @Override
