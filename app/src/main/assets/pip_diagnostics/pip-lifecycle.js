@@ -8,6 +8,14 @@
   let lastViewportEvent = 0;
   let lastMutationEvent = 0;
 
+  const pagePipInterventionActive = () => {
+    try {
+      return window.wrappedJSObject?.__firefoxPiPFix === true;
+    } catch (_) {
+      return false;
+    }
+  };
+
   const safeUrl = (value) => {
     if (!value) return "";
     try {
@@ -47,6 +55,7 @@
         referrer: safeUrl(document.referrer),
         visibility: document.visibilityState,
         frame: window === window.top ? "top" : "frame",
+        pipInterventionActive: pagePipInterventionActive(),
         video: state,
         extra
       }).catch(() => {});

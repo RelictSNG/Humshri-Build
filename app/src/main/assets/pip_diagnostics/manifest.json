@@ -1,8 +1,8 @@
 {
   "manifest_version": 2,
   "name": "Humshri PiP lifecycle diagnostics",
-  "version": "0.002.0031",
-  "description": "Collects minimal YouTube media and document lifecycle events for PiP diagnostics.",
+  "version": "0.002.0034",
+  "description": "Applies the Mozilla mobile YouTube PiP compatibility fix and collects minimal media lifecycle diagnostics.",
   "incognito": "not_allowed",
   "browser_specific_settings": {
     "gecko": {
@@ -10,6 +10,12 @@
     }
   },
   "content_scripts": [
+    {
+      "matches": ["*://youtube.com/*", "*://www.youtube.com/*", "*://m.youtube.com/*"],
+      "js": ["youtube-pip-fix.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    },
     {
       "matches": ["*://youtube.com/*", "*://*.youtube.com/*"],
       "js": ["pip-lifecycle.js"],
