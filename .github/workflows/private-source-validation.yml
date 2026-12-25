@@ -1,8 +1,8 @@
 name: Humshri private-source validation (zero-cost runner)
 
 # This workflow must remain on the trusted public main branch.
-# 2026-12-26 revalidation: private 0.002.0045 candidate after Kotlin scope and narrowly scoped Gitleaks fixes.
-# Current private validation head: 2cb4afcb412ea0ed912d0c4652b74f6237e9cdda (0045 candidate; exact historical signing-fingerprint exception scoped to both source records).
+# 2026-12-26 revalidation: private 0.002.0046 dedicated SurfaceView PiP Activity handoff.
+# Current private validation head: f445551082f00bfae8bff0bc1b3216145e57d14c (0046 candidate; explicit source-video frame probe + clone compositor first-composite gate).
 # Never add pull_request / pull_request_target triggers: it uses a read-only
 # credential to clone a private repository.
 on:
@@ -15,7 +15,7 @@ on:
       source_ref:
         description: Private Humshri-GPT branch to validate
         required: true
-        default: ci/validate-youtube-pip-transition-20261225-final3
+        default: ci/validate-pip-surface-handoff-0046
         type: string
 
 permissions:
