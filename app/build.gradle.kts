@@ -14,8 +14,8 @@ android {
         applicationId = "com.humshri.geckospike.publicbuild2"
         minSdk = 26
         targetSdk = 35
-        versionCode = 48
-        versionName = "0.002.0045"
+        versionCode = 49
+        versionName = "0.002.0046"
     }
     signingConfigs {
         create("publicTest") {
