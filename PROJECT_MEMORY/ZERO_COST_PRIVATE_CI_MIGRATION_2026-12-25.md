@@ -37,7 +37,12 @@ Restore automated Android/security validation for the private Humshri source rep
 
 ## Current status
 - Checkpoint created before workflow implementation.
-- Implementation and CI validation: pending.
+- Added `.github/workflows/private-source-validation.yml` on branch `automation/zero-cost-private-ci`.
+- Workflow is restricted to `workflow_dispatch` on public `main`; it checks out the selected private branch using the already-existing `HUMSHRI_SOURCE_READ_TOKEN`, with `persist-credentials: false` and read-only public-repository permissions.
+- It runs Gitleaks v8.30.1 (pinned SHA-256), zizmor v1.31.1, the private GeckoView JavaScript checks, and Gradle 9.3.1 unit tests plus debug APK assembly using the public GeckoView AAR patch helper.
+- It deliberately uploads no APK, source archive, test reports, SARIF, or raw logs. Gradle diagnostics are reduced to a small allowlisted summary before appearing in public logs.
+- Corrected the Gitleaks working directory to scan `private-source` rather than the public coordinator checkout.
+- Implementation is present on the feature branch; workflow execution and PR checks are pending. The workflow has not yet been run against the private PR branch.
 - Private PR #116: still open and unmerged; private Actions blocked by account billing gate.
 - No payment, spending-limit, or subscription changes made.
 - No browser runtime changes made; no APK claimed as fixed or physically tested.
