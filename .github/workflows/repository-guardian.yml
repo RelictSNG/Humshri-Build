@@ -1,0 +1,86 @@
+name: Humshri Repository Guardian
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/repository-guardian.yml"
+      - "cloudflare/repository-guardian-worker/**"
+      - "docs/REPOSITORY_GUARDIAN.md"
+      - "tools/repository_guardian.py"
+      - "tests/test_repository_guardian.py"
+  repository_dispatch:
+    types: [repository_guardian_event]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-repository-guardian
+  cancel-in-progress: false
+
+jobs:
+  tests:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Run deterministic Guardian tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m compileall -q tools/repository_guardian.py tests/test_repository_guardian.py
+          python -m unittest discover -s tests -p 'test_repository_guardian.py' -v
+
+  audit:
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted Guardian implementation
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Audit private and public repositories
+        id: audit
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PRIVATE_REPOSITORY: RelictSNG/Humshri-GPT
+        run: |
+          set -euo pipefail
+          python tools/repository_guardian.py \
+            --output "$RUNNER_TEMP/repository-guardian-report.json" \
+            --summary "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload machine-readable audit report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: repository-guardian-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/repository-guardian-report.json
+          if-no-files-found: warn
+          retention-days: 14

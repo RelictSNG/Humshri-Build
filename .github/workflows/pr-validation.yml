@@ -54,8 +54,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py
+          python3 -m py_compile tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/repository_guardian.py tests/test_repository_guardian.py
+          node --check cloudflare/repository-guardian-worker/src/index.js
           python3 -m unittest tools.test_android_emulator_smoke tools.ci.test_public_agent_pipeline
+          python3 -m unittest discover -s tests -p 'test_repository_guardian.py' -v
           bash -n tools/run_android_emulator_smoke.sh
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           python3 -m json.tool tools/ci/public-agent-pipeline-request.json > /dev/null
@@ -119,7 +121,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/repository-guardian.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
