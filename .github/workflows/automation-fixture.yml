@@ -56,6 +56,21 @@ jobs:
           expected_suite = [
               "tests.agent_runtime.test_pipeline_e2e",
               "tests.agent_runtime.test_agent_lease",
+              "tests.agent_runtime.test_actions_context",
+              "tests.agent_runtime.test_cloudflare_workers_ai",
+              "tests.agent_runtime.test_gemini_developer_api",
+              "tests.agent_runtime.test_github_issue_intake",
+              "tests.agent_runtime.test_issue_queue",
+              "tests.agent_runtime.test_run_issue_planner",
+              "tests.agent_runtime.test_run_developer_agent",
+              "tests.agent_runtime.test_run_draft_pr_publisher",
+              "tests.agent_runtime.test_run_reviewer_agent",
+              "tests.agent_runtime.test_run_issue_lease",
+              "tests.agent_runtime.test_run_issue_lease_renew",
+              "tests.agent_runtime.test_run_candidate_bundle",
+              "tests.agent_runtime.test_secret_scanner",
+              "tests.agent_runtime.test_patch_applier",
+              "tests.agent_runtime.test_prepare_candidate",
               "tests.agent_runtime.test_draft_pr_publisher",
               "tests.agent_runtime.test_run_agent_attestor",
               "tests.agent_runtime.test_reviewer_agent",
@@ -151,6 +166,21 @@ jobs:
               python -m unittest -v \
                 tests.agent_runtime.test_pipeline_e2e \
                 tests.agent_runtime.test_agent_lease \
+                tests.agent_runtime.test_actions_context \
+                tests.agent_runtime.test_cloudflare_workers_ai \
+                tests.agent_runtime.test_gemini_developer_api \
+                tests.agent_runtime.test_github_issue_intake \
+                tests.agent_runtime.test_issue_queue \
+                tests.agent_runtime.test_run_issue_planner \
+                tests.agent_runtime.test_run_developer_agent \
+                tests.agent_runtime.test_run_draft_pr_publisher \
+                tests.agent_runtime.test_run_reviewer_agent \
+                tests.agent_runtime.test_run_issue_lease \
+                tests.agent_runtime.test_run_issue_lease_renew \
+                tests.agent_runtime.test_run_candidate_bundle \
+                tests.agent_runtime.test_secret_scanner \
+                tests.agent_runtime.test_patch_applier \
+                tests.agent_runtime.test_prepare_candidate \
                 tests.agent_runtime.test_draft_pr_publisher \
                 tests.agent_runtime.test_run_agent_attestor \
                 tests.agent_runtime.test_reviewer_agent \
