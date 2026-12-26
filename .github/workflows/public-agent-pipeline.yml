@@ -216,6 +216,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "task_ready=false" >> "$GITHUB_OUTPUT"
           if ! python3 -m tools.agent_runtime.run_issue_queue > "$STATE_DIR/queue.stdout" 2> "$STATE_DIR/queue.stderr"; then
             echo "::error::Private task selection failed; diagnostics withheld."
             exit 1
@@ -229,10 +230,12 @@ jobs:
           [[ "$issue" =~ ^[1-9][0-9]*$ ]]
           printf '%s\n' "$issue" > "$STATE_DIR/issue_number"
           printf 'ready\n' > "$STATE_DIR/status"
+          echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One registry-approved task selected; private task metadata withheld."
 
       - name: Create bounded plan (Cloudflare only)
-        if: success()
+        id: plan
+        if: steps.queue.outputs.task_ready == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -248,6 +251,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "plan_ready=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "ready" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -274,9 +278,11 @@ jobs:
             exit 0
           fi
           printf 'planned\n' > "$STATE_DIR/status"
+          echo "plan_ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Acquire private durable lease
-        if: success()
+        id: lease
+        if: steps.plan.outputs.plan_ready == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -289,6 +295,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "lease_acquired=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi
           issue="$(cat "$STATE_DIR/issue_number")"
           pin="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
@@ -304,9 +311,11 @@ jobs:
             exit 0
           fi
           printf 'leased\n' > "$STATE_DIR/status"
+          echo "lease_acquired=true" >> "$GITHUB_OUTPUT"
 
       - name: Generate bounded Developer proposal (Cloudflare only)
-        if: success()
+        id: developer
+        if: steps.lease.outputs.lease_acquired == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -321,6 +330,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "proposal_ready=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "leased" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -335,9 +345,11 @@ jobs:
           fi
           test -s "$STATE_DIR/developer.out"
           printf 'proposal_ready\n' > "$STATE_DIR/status"
+          echo "proposal_ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Package bounded candidate in private workspace (no credentials)
-        if: success()
+        id: bundle
+        if: steps.developer.outputs.proposal_ready == 'true'
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
@@ -347,6 +359,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "bundle_ready=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "proposal_ready" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -360,22 +373,24 @@ jobs:
             exit 1
           fi
           printf 'bundled\n' > "$STATE_DIR/status"
+          echo "bundle_ready=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17 and Android SDK 37 for isolated candidate tests
-        if: success()
+        if: steps.renew_test.outputs.lease_renewed == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Install Android SDK 37
-        if: success()
+        if: steps.renew_test.outputs.lease_renewed == 'true'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Renew lease before candidate tests
-        if: success()
+        id: renew_test
+        if: steps.bundle.outputs.bundle_ready == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -388,6 +403,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "lease_renewed=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "bundled" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -402,9 +418,10 @@ jobs:
           fi
           grep -qx 'lease_renewed=true' "$STATE_DIR/renew-test.out"
           printf 'test_lease_renewed\n' > "$STATE_DIR/status"
+          echo "lease_renewed=true" >> "$GITHUB_OUTPUT"
 
       - name: Prepare candidate and resolve trusted offline dependencies
-        if: success()
+        if: steps.renew_test.outputs.lease_renewed == 'true'
         timeout-minutes: 15
         env:
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
@@ -479,7 +496,8 @@ jobs:
           echo "Trusted base dependency cache prepared; no secrets were mounted."
 
       - name: Run exact candidate Android unit tests offline (no secrets)
-        if: success()
+        id: candidate_tests
+        if: steps.renew_test.outputs.lease_renewed == 'true'
         timeout-minutes: 20
         shell: bash
         run: |
@@ -545,10 +563,12 @@ jobs:
             exit "$TEST_STATUS"
           fi
           printf 'tested\n' > "$STATE_DIR/status"
+          echo "tests_passed=true" >> "$GITHUB_OUTPUT"
           echo "Exact candidate passed offline Android unit tests; raw diagnostics remain private."
 
       - name: Renew lease before independent review
-        if: success()
+        id: renew_review
+        if: steps.candidate_tests.outputs.tests_passed == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -561,6 +581,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "lease_renewed=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "tested" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -575,9 +596,11 @@ jobs:
           fi
           grep -qx 'lease_renewed=true' "$STATE_DIR/renew-review.out"
           printf 'review_lease_renewed\n' > "$STATE_DIR/status"
+          echo "lease_renewed=true" >> "$GITHUB_OUTPUT"
 
       - name: Review candidate with independent Gemini provider only
-        if: success()
+        id: reviewer
+        if: steps.renew_review.outputs.lease_renewed == 'true'
         env:
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
@@ -591,6 +614,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "review_approved=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "review_lease_renewed" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -609,9 +633,11 @@ jobs:
             exit 0
           fi
           printf 'review_approved\n' > "$STATE_DIR/status"
+          echo "review_approved=true" >> "$GITHUB_OUTPUT"
 
       - name: Attest exact test and review evidence (private write token only)
-        if: success()
+        id: attestor
+        if: steps.reviewer.outputs.review_approved == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -625,6 +651,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          echo "attested=false" >> "$GITHUB_OUTPUT"
           if [[ "$(cat "$STATE_DIR/status")" != "review_approved" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
@@ -641,9 +668,11 @@ jobs:
           fi
           grep -qx 'lease_reviewed=true' "$STATE_DIR/attestor.out"
           printf 'attested\n' > "$STATE_DIR/status"
+          echo "attested=true" >> "$GITHUB_OUTPUT"
 
       - name: Publish only the exact reviewed candidate as a private Draft PR
-        if: success()
+        id: publisher
+        if: steps.attestor.outputs.attested == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
