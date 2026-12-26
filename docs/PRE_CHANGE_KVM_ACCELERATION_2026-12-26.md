@@ -11,8 +11,9 @@ No Android application source/version changes are in scope.
 - Public workflow run #89 / ID 51958250939 built and packaged the exact 0.002.0045 APK; unit tests and APK verification passed.
 - Emulator smoke failed before Android boot completed; `sys.boot_completed` stayed unset through the 600-second timeout.
 - The runner log showed `-accel off` and no KVM access.
-- Current `.github/workflows/public-build.yml` explicitly sets `disable-linux-hw-accel: true` and sets `ANDROID_I_WANT_MY_TCG: yes` for the emulator step. That configuration deliberately disables VM acceleration and opts into slow TCG software emulation.
-- The workflow has no preceding KVM permission setup step.
+- Current `.github/workflows/public-build.yml` sets `ANDROID_I_WANT_MY_TCG: yes` for the emulator step, which explicitly opts into TCG software emulation when the emulator is launched with acceleration disabled.
+- The current workflow does **not** explicitly set `disable-linux-hw-accel: true`; the earlier checkpoint draft was wrong on that detail. The action input defaults to automatic detection.
+- The workflow has no preceding KVM permission setup step, which is the documented prerequisite missing from this configuration.
 - GitHub's official Actions changelog and ReactiveCircus android-emulator-runner documentation both prescribe adding KVM permissions before launching the emulator on standard Linux runners. The emulator action documents that `disable-linux-hw-accel` controls Linux hardware acceleration.
 - Sources:
   - https://github.blog/changelog/2024-04-02-github-actions-hardware-accelerated-android-virtualization-now-available/
