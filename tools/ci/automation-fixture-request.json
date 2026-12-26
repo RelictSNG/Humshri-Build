@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "fixture_id": "humshri-automation-e2e-v1",
+  "private_source_ref": "main",
+  "private_source_sha": "4f2206bb9616b5bade9c53e37d7ddae0c2155d14",
+  "application_baseline_ref": "ci/humshri-0045-baseline",
+  "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
+  "suite": [
+    "tests.agent_runtime.test_pipeline_e2e",
+    "tests.agent_runtime.test_agent_lease",
+    "tests.agent_runtime.test_draft_pr_publisher",
+    "tests.agent_runtime.test_run_agent_attestor",
+    "tests.agent_runtime.test_reviewer_agent",
+    "tests.agent_runtime.test_agent_coordinator",
+    "tests.agent_runtime.test_candidate_bundle",
+    "tests.agent_runtime.test_patch_validator",
+    "tests.agent_runtime.test_task_registry",
+    "tests.agent_runtime.test_pipeline_contracts"
+  ]
+}
