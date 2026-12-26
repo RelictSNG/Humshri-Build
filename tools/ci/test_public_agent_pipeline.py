@@ -40,6 +40,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
         self.assertIn('chmod 700 "$RUNNER_TEMP/humshri-private-state"', WORKFLOW)
         self.assertNotIn("GITHUB_STEP_SUMMARY", WORKFLOW)
+        self.assertEqual(WORKFLOW.count("GITHUB_OUTPUT"), 1)  # Only public-safe pinned request metadata.
         self.assertNotIn("HUMSHRI_OUTPUT_PATH: ${{ github", WORKFLOW)
         self.assertIn("HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
         self.assertIn("HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
@@ -60,6 +61,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("secrets_mounted", candidate)
         self.assertIn('"secrets_mounted": False', candidate)
         self.assertNotIn("tee ", candidate)
+        self.assertIn('> "$STATE_DIR/candidate-gradle.log" 2>&1', candidate)
         self.assertNotIn("GITHUB_TOKEN", candidate)
         self.assertNotIn("CLOUDFLARE_API_TOKEN", candidate)
         self.assertNotIn("GEMINI_API_KEY", candidate)
@@ -87,6 +89,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         positions = [WORKFLOW.index(stage) for stage in stages]
         self.assertEqual(positions, sorted(positions))
         self.assertIn("run_draft_pr_publisher", WORKFLOW)
+        preparation = WORKFLOW.split("Prepare candidate and resolve trusted offline dependencies")[1].split("Run exact candidate Android unit tests offline")[0]
+        self.assertIn('> "$STATE_DIR/prepare-candidate.log" 2>&1', preparation)
         self.assertNotIn("gh pr merge", WORKFLOW)
         self.assertNotIn("merge_pull_request", WORKFLOW)
         self.assertNotIn("workflow_run:", WORKFLOW)
