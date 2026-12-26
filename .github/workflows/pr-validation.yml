@@ -88,8 +88,8 @@ jobs:
               raise SystemExit("public queue dry-run must not run on PRs or schedule")
           for required in (
               "workflow_dispatch:",
-              "HUMSHRI_PUBLIC_EXECUTION: \\"true\\"",
-              "HUMSHRI_DRY_RUN: \\"true\\"",
+              'HUMSHRI_PUBLIC_EXECUTION: "true"',
+              'HUMSHRI_DRY_RUN: "true"',
               "HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT",
               'HUMSHRI_OUTPUT_PATH="$output"',
               'HUMSHRI_SUMMARY_PATH="$summary"',
