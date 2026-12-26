@@ -1,9 +1,9 @@
 {
-  "request_id": "gemini-reviewer-http-error-fixture-20261226-04",
+  "request_id": "lease-retry-fencing-20261226-01",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "3241b9551bac30a7d4ce58b9747b5c4bba5e47b5",
+  "expected_sha": "b68db0cdaa84ede07c106e3fb5ad769a5741c694",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
+  "application_baseline_sha": "4712bbd80acf6c15416ff3283767b5c4bba5e47b",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate final Gemini HTTPError fixture correction. Offline suite only; no Gemini key, network inference, Android build, or live agent execution."
+  "reason": "Validate queue and lease retry fencing: expired unchanged fingerprints require manual rerun; issue/baseline changes permit requeue. Offline, secret-free validation only."
 }
