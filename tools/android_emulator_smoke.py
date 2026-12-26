@@ -123,17 +123,24 @@ def main() -> int:
         report["apk_sha256"] = sha256(args.apk)
         report["apk_size_bytes"] = args.apk.stat().st_size
         report.update(read_source_revision(args.source_revision))
-        if args.request_metadata and args.request_metadata.is_file():
+        if args.request_metadata:
+            if not args.request_metadata.is_file():
+                raise RuntimeError(f"Smoke request metadata is missing: {args.request_metadata}")
             request = json.loads(args.request_metadata.read_text(encoding="utf-8"))
             report["smoke_request"] = request
             expected_hash = request.get("expected_apk_sha256")
-            if expected_hash:
-                if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
-                    raise RuntimeError("Smoke request contains an invalid expected_apk_sha256")
-                if report["apk_sha256"] != expected_hash:
-                    raise RuntimeError(
-                        f"APK SHA-256 mismatch: expected {expected_hash}, got {report['apk_sha256']}"
-                    )
+            request_id = request.get("request_id")
+            build_run_id = request.get("build_run_id")
+            if not isinstance(request_id, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,100}", request_id):
+                raise RuntimeError("Smoke request contains an invalid request_id")
+            if not isinstance(build_run_id, int) or isinstance(build_run_id, bool) or build_run_id < 1:
+                raise RuntimeError("Smoke request contains an invalid build_run_id")
+            if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+                raise RuntimeError("Smoke request contains an invalid expected_apk_sha256")
+            if report["apk_sha256"] != expected_hash:
+                raise RuntimeError(
+                    f"APK SHA-256 mismatch: expected {expected_hash}, got {report['apk_sha256']}"
+                )
 
         wait_for_boot()
         report["emulator_api"] = adb("shell", "getprop", "ro.build.version.sdk")
