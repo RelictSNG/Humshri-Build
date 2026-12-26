@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-07",
+  "request_id": "canonical-private-main-validation-20261227-08",
   "source_ref": "main",
-  "expected_sha": "6e3520b776da5a227c5fca61271da9ed26b8a2c4",
+  "expected_sha": "4bb772e7a06ddce992e3831fbe3e5830a07ca73a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate exact private main after the verified agent-status documentation checkpoint; offline and secret-free control-plane validation."
+  "reason": "Validate exact private main after the Planner tool-call diagnostic refinement; full offline Python agent and project-state tests, no model calls or Android build."
 }
