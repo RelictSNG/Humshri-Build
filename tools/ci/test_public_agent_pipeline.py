@@ -47,7 +47,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_provider_and_write_credentials_are_stage_scoped(self):
         self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 2)
         self.assertEqual(WORKFLOW.count("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"), 1)
-        self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 4)
+        self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 5)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
         self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", WORKFLOW.split("Run exact candidate Android unit tests offline (no secrets)")[1].split("Renew lease before independent review")[0])
         self.assertNotIn("CLOUDFLARE_API_TOKEN", WORKFLOW.split("Review candidate with independent Gemini provider only")[1].split("Attest exact test and review evidence")[0])
