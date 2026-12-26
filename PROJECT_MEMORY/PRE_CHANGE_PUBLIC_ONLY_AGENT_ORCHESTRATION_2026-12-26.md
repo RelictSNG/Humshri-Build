@@ -132,3 +132,15 @@ Correction required before acceptance:
 - Bound Planner, lease, Developer, bundle and renewal stages to their existing reusable-workflow timeouts.
 - Candidate preparation/dependency resolution and offline test execution remain capped at 15 + 20 minutes, within the 45-minute renewed lease.
 - The second renewal is defense in depth and protects against slow SDK setup.
+
+
+## Validation-attestation freshness review
+
+The first draft pinned one successful control-plane run/artifact ID. That artifact has a 30-day retention limit, so an otherwise healthy pipeline would permanently fail closed after expiry.
+
+Correction:
+- Add a daily schedule to the public private-control-plane validation workflow, using the exact pinned source/baseline request already in `control-plane-validation-request.json`.
+- Make the agent pipeline resolve the latest successful public validation run from trusted main, accept only push/schedule events from the exact validation workflow and public repository, require freshness within 48 hours, and download that run's metadata-only artifact.
+- Continue to verify the attestation's exact private process SHA and 0045 baseline SHA before checking out private source or exposing any private/model/write credential.
+- Remove the static validation run ID/workflow SHA/artifact name from the agent request; these become dynamically resolved, bounded metadata outputs.
+- If the daily validation is missing, stale, failed or mismatched, the agent pipeline must stop before private credentials are exposed.
