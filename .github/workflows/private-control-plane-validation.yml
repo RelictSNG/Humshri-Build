@@ -142,8 +142,10 @@ jobs:
             -w /workspace \
             "$PYTHON_IMAGE" \
             /bin/sh -eu -c "
-              python -m compileall -q tools/agent_runtime tests/agent_runtime
-              python -c 'import unittest,sys; s=unittest.TestLoader().discover("tests/agent_runtime", pattern="test_*.py"); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)'
+              python -m compileall -q tools/agent_runtime tests/agent_runtime tests/test_project_state.py tools/validate_project_state.py
+              python -m unittest discover -s tests/agent_runtime -p "test_*.py"
+              python -m unittest discover -s tests -p "test_project_state.py"
+              python tools/validate_project_state.py
             " >"$LOG" 2>&1
           RESULT=$?
           set -e
@@ -158,7 +160,8 @@ jobs:
                         if (match := re.match(r"^Ran (\d+) tests? in ", line.strip()))]
           summaries = [line.strip() for line in text.splitlines()
                        if re.match(r"^Ran \d+ tests? in ", line.strip())
-                       or line.strip() in {"OK", "FAILED"}]
+                       or line.strip() in {"OK", "FAILED"}
+                       or line.strip().startswith("PROJECT_STATE_OK")]
           failures = [line.strip() for line in text.splitlines()
                       if line.strip().startswith(("FAIL: ", "ERROR: "))]
           report = {
