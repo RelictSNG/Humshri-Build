@@ -11,7 +11,7 @@ on:
       expected_apk_sha256:
         description: Expected SHA-256 of dist/Humshri.apk
         required: true
-        default: "4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3"
+        default: "eb09ea382d7a6d75bc24cbf5f31f73fb6cc282f68277ccb1ac2613126f4ca3be"
         type: string
   push:
     branches: [main]
