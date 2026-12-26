@@ -19,7 +19,7 @@ on:
       expected_sha:
         description: Exact private source commit SHA
         required: true
-        default: 809cf7aa41ff0e3ff32c8a76362c22e0575bd338
+        default: 85fbf83c29d31ef1cdf02aed475e8fca1bbc104a
         type: string
 
 permissions:
