@@ -3,6 +3,7 @@ name: Humshri offline automation lifecycle fixture
 on:
   push:
     branches:
+      - main
       - automation/synthetic-lifecycle-20261226
     paths:
       - ".github/workflows/automation-fixture.yml"
