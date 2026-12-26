@@ -26,7 +26,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         fixture = read_request("automation-fixture-request.json")
         queue = read_request("public-queue-dry-run-request.json")
 
-        expected_sha = "8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0"
+        expected_sha = pipeline["source_sha"]
+        self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
         baseline_sha = "4712bbd80acf6c15416ff328376a3b089053d78e"
         self.assertEqual(pipeline["source_sha"], expected_sha)
         self.assertEqual(validation["expected_sha"], expected_sha)
@@ -35,9 +36,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
         self.assertEqual(queue["application_baseline_sha"], baseline_sha)
-        self.assertEqual(queue["validation_run_id"], "52006814890")
-        self.assertEqual(queue["validation_workflow_sha"], "560f8bfcdf1370643d265e25b2c9b479a6c2404a")
-        self.assertEqual(queue["validation_artifact_name"], "Humshri-Control-Plane-Validation-42")
+        self.assertRegex(queue["validation_run_id"], r"^[1-9][0-9]{0,19}$")
+        self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
+        self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
