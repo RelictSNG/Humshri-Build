@@ -1,0 +1,222 @@
+name: Humshri offline automation lifecycle fixture
+
+on:
+  push:
+    branches:
+      - automation/synthetic-lifecycle-20261226
+    paths:
+      - ".github/workflows/automation-fixture.yml"
+      - "tools/ci/automation-fixture-request.json"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: humshri-automation-fixture
+  cancel-in-progress: false
+
+jobs:
+  fixture:
+    if: github.repository == 'RelictSNG/Humshri-Build'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout trusted public fixture runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate fixture request and fail-closed isolation contract
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, re
+          from pathlib import Path
+
+          workflow = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8").lower()
+          forbidden = (
+              "gradle", "gradlew", "setup-android", "setup-java", "apksigner",
+              "assembledebug", "bundledebug", ".apk", "humshri_private_write_token",
+              "cloudflare_api_token", "gemini_api_key",
+          )
+          found = [item for item in forbidden if item in workflow]
+          if found:
+              raise SystemExit("fixture workflow contains forbidden build/provider/write capability: " + ",".join(found))
+
+          request = json.loads(Path("tools/ci/automation-fixture-request.json").read_text(encoding="utf-8"))
+          expected_suite = [
+              "tests.agent_runtime.test_pipeline_e2e",
+              "tests.agent_runtime.test_agent_lease",
+              "tests.agent_runtime.test_draft_pr_publisher",
+              "tests.agent_runtime.test_run_agent_attestor",
+              "tests.agent_runtime.test_reviewer_agent",
+              "tests.agent_runtime.test_agent_coordinator",
+              "tests.agent_runtime.test_candidate_bundle",
+              "tests.agent_runtime.test_patch_validator",
+              "tests.agent_runtime.test_task_registry",
+              "tests.agent_runtime.test_pipeline_contracts",
+          ]
+          if set(request) != {
+              "schema_version", "fixture_id", "private_source_ref", "private_source_sha",
+              "application_baseline_ref", "application_baseline_sha", "suite",
+          }:
+              raise SystemExit("fixture request schema mismatch")
+          if request["schema_version"] != 1 or request["fixture_id"] != "humshri-automation-e2e-v1":
+              raise SystemExit("unsupported fixture identity")
+          if request["private_source_ref"] != "main" or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
+              raise SystemExit("private source pin is invalid")
+          if request["application_baseline_ref"] != "ci/humshri-0045-baseline" or not re.fullmatch(r"[0-9a-f]{40}", request["application_baseline_sha"]):
+              raise SystemExit("application baseline identity is invalid")
+          if request["suite"] != expected_suite:
+              raise SystemExit("fixture suite changed without an explicit contract update")
+          with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("private_source_sha=" + request["private_source_sha"] + "\\n")
+              out.write("application_baseline_sha=" + request["application_baseline_sha"] + "\\n")
+          print("Fixture request and static isolation contract: PASS")
+          PY
+
+      - name: Checkout exact private control-plane source (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.private_source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify source identity and synthetic adapters
+        shell: bash
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.private_source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          python3 - <<'PY'
+          from pathlib import Path
+          source = Path("private-source/tests/agent_runtime/test_pipeline_e2e.py").read_text(encoding="utf-8")
+          required = (
+              "class FakeDeveloper", "class FakeReviewer", "FakeGitHub()",
+              "fetcher=self.github.fetch", "poster=self.github.post",
+              "test_candidate_to_attested_draft_pr_and_idempotent_retry",
+              "test_wrong_run_and_failed_test_are_rejected_before_review_or_writes",
+              "test_reviewer_rejection_is_refused_by_attestor_before_publication",
+          )
+          missing = [item for item in required if item not in source]
+          if missing:
+              raise SystemExit("offline e2e fixture lost required fake adapter or negative-path coverage")
+          if "subprocess" in source or "requests." in source or "urllib.request.urlopen" in source:
+              raise SystemExit("offline e2e fixture contains an unapproved external execution path")
+          print("Pinned source and deterministic fake adapters: PASS")
+          PY
+
+      - name: Run automation lifecycle tests in isolated networkless container
+        id: tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHON_IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+          docker pull "$PYTHON_IMAGE" >/dev/null
+          LOG="$RUNNER_TEMP/automation-fixture-private.log"
+          set +e
+          docker run --rm \\
+            --network none \\
+            --read-only \\
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,uid=10001,gid=10001 \\
+            --pids-limit 256 \\
+            --memory 2g \\
+            --cpus 2 \\
+            --cap-drop ALL \\
+            --security-opt no-new-privileges \\
+            --user 10001:10001 \\
+            -e HOME=/tmp \\
+            -e PYTHONDONTWRITEBYTECODE=1 \\
+            -e PYTHONPYCACHEPREFIX=/tmp/pycache \\
+            -v "$GITHUB_WORKSPACE/private-source:/workspace:ro" \\
+            -w /workspace \\
+            "$PYTHON_IMAGE" \\
+            sh -eu -c '
+              python -m unittest -v \\
+                tests.agent_runtime.test_pipeline_e2e \\
+                tests.agent_runtime.test_agent_lease \\
+                tests.agent_runtime.test_draft_pr_publisher \\
+                tests.agent_runtime.test_run_agent_attestor \\
+                tests.agent_runtime.test_reviewer_agent \\
+                tests.agent_runtime.test_agent_coordinator \\
+                tests.agent_runtime.test_candidate_bundle \\
+                tests.agent_runtime.test_patch_validator \\
+                tests.agent_runtime.test_task_registry \\
+                tests.agent_runtime.test_pipeline_contracts
+            ' >"$LOG" 2>&1
+          TEST_EXIT=$?
+          set -e
+          python3 - "$LOG" "$TEST_EXIT" "$EXPECTED_SOURCE_SHA" <<'PY'
+          import hashlib, json, re, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+          log = Path(sys.argv[1]).read_bytes()
+          text = log.decode("utf-8", errors="replace")
+          counts = [int(x) for x in re.findall(r"^Ran (\\d+) tests? in ", text, re.M)]
+          result = {
+              "schema_version": 1,
+              "fixture_id": "humshri-automation-e2e-v1",
+              "workflow_run_id": int(__import__("os").environ["GITHUB_RUN_ID"]),
+              "workflow_run_attempt": int(__import__("os").environ["GITHUB_RUN_ATTEMPT"]),
+              "public_workflow_sha": __import__("os").environ["GITHUB_SHA"],
+              "private_source_sha": sys.argv[3],
+              "result": "success" if int(sys.argv[2]) == 0 else "failure",
+              "exit_code": int(sys.argv[2]),
+              "test_count": sum(counts),
+              "private_log_sha256": hashlib.sha256(log).hexdigest(),
+              "network_disabled": True,
+              "secrets_mounted": False,
+              "real_model_calls": False,
+              "real_github_writes": False,
+              "simulated_draft_pr": True,
+              "android_build_invoked": False,
+              "apk_created": False,
+              "completed_at": datetime.now(timezone.utc).isoformat(),
+          }
+          Path("AUTOMATION_FIXTURE.json").write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+          print("AUTOMATION_FIXTURE_RESULT=" + result["result"])
+          print("AUTOMATION_FIXTURE_TESTS=" + str(result["test_count"]))
+          print("AUTOMATION_FIXTURE_NETWORK=disabled")
+          print("AUTOMATION_FIXTURE_REAL_WRITES=false")
+          print("AUTOMATION_FIXTURE_ANDROID_BUILD=false")
+          PY
+          if [[ "$TEST_EXIT" -ne 0 ]]; then
+            echo "::error::Offline automation fixture failed; private test log withheld."
+            exit "$TEST_EXIT"
+          fi
+          if [[ ! -s AUTOMATION_FIXTURE.json ]]; then
+            echo "::error::Fixture attestation was not produced."
+            exit 1
+          fi
+
+      - name: Verify no application binaries were created
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if find private-source -type f \\( -name '*.apk' -o -name '*.aab' -o -name '*.dex' \\) -print -quit | grep -q .; then
+            echo "::error::Unexpected application binary found in read-only fixture source."
+            exit 1
+          fi
+          echo "No application binary was created by the fixture."
+
+      - name: Upload metadata-only fixture attestation
+        if: always() && hashFiles('AUTOMATION_FIXTURE.json') != ''
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Humshri-Automation-Fixture-${{ github.run_number }}
+          path: AUTOMATION_FIXTURE.json
+          if-no-files-found: error
+          retention-days: 30
