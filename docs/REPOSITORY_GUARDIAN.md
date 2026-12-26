@@ -89,3 +89,27 @@ Deployment is not considered complete until all of these are proven:
 8. No secret values or private issue/PR text appear in public logs or artifacts.
 
 Until these checks pass, the system is implemented but not yet deployed or continuously monitoring.
+
+
+## Implementation checkpoint — 2026-12-27
+
+The read-only monitoring foundation is merged into `main`.
+
+- PR #69 merged as `015926761f9127423fb3668a34fb746d39183b8a`: webhook bridge, deterministic audit, tests, and audit workflow.
+- PR #71 merged as `94717ee5c0618dd9f1cd888bd102e7f42e683ecc`: public-main push trigger, six-hour reconciliation schedule, and private-only webhook bridge.
+- Guardian offline tests passed in runs `52021820068` and `52021991371`.
+- Existing PR validation passed in runs `52021820069` and `52021991376`. Android build/test steps were skipped because the diff was infrastructure-only.
+- zizmor passed in runs `52021820234` and `52021991415`; Dependency Review passed in runs `52021820048` and `52021991375`.
+- No Android source, APK, release, signing material, task approval, live inference, lease, or repository write was changed by these PRs.
+
+**Not yet deployed:** the Cloudflare Worker is present in the repository but has not been deployed. The private-repository webhook has not been configured, and no live cross-repository audit result is claimed.
+
+### Deployment gate
+
+1. Connect the `cloudflare/repository-guardian-worker` directory to a Cloudflare Worker named `humshri-repository-guardian` using Cloudflare's Git integration.
+2. Add Worker secrets `GITHUB_WEBHOOK_SECRET` and `GITHUB_DISPATCH_TOKEN`. The latter must be a fine-grained token restricted to `RelictSNG/Humshri-Build` with Contents: write, used only to dispatch the audit workflow.
+3. Configure the GitHub webhook on private `RelictSNG/Humshri-GPT` for Push, Pull requests, Issues, Releases, and Workflow runs. Use the Worker URL ending in `/github/webhook` and the same webhook secret.
+4. Trigger the Guardian workflow manually once. Verify the health endpoint, signed webhook dispatch, invalid-signature rejection, and the audit report artifact.
+5. Keep the remediation/write phase disabled until repeated live read-only audits are clean and the report has been reviewed.
+
+The public audit workflow already has the six-hour schedule and runs after public `main` pushes. Private-repository changes are immediate only after the Worker webhook is deployed and configured; the scheduled audit is the fallback.
