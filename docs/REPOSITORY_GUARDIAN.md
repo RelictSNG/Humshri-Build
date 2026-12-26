@@ -126,3 +126,27 @@ The Guardian distinguishes live refs from recorded snapshots:
 - Audit exit status is non-zero for errors or incomplete evidence. Warning-only reports remain successful while preserving the warning in the JSON and Markdown artifacts.
 
 The previous implementation compared the snapshot's historical refs and PR count directly with live GitHub state, contrary to PROJECT_MEMORY/START_HERE.md. This correction removes those false-positive drift findings without weakening exact-source validation. The status document is excluded from SHA equality checks to avoid a self-referential pin that becomes stale as soon as the document is committed.
+
+
+## Operational checkpoint — 2026-12-27
+
+### Verified
+
+- PR #76 merged as `deeb740062d3ed9bf293d08029678ab91155fa38`: PROJECT_STATE is treated as a point-in-time snapshot; expired snapshots are warnings; exact execution pins remain strict.
+- PR #77 merged as `e6c8a6367d680c2f2c4dc47faa0e7d2fe55661c3`: removed the self-referential private status-file SHA check. Current source identity is governed by the two execution request files and their live-ref equality checks.
+- PR #79 merged as `7f5a150ccfb9f71d9fe3e91b5cd17934fdaa7c35`: queue dry-run request now references the exact validation artifact for the current private source.
+- Private source `6e3520b776da5a227c5fca61271da9ed26b8a2c4` and application baseline `30ac49c57c9575a587b18b5d167bfddacacdcece` passed public control-plane validation run #49 / ID `52025968415`: 531/531 tests, project-state validator, task-registry validator, workflow checks and actionlint passed. The test container had no network and no secrets.
+- Guardian push audit run #19 / ID `52026138870` completed successfully with result **clean**. It observed private main `6e3520b`, public main `7f5a150`, baseline `30ac49c`, and 16 open private PRs.
+- Read-only queue dry-run #28 / ID `52026138950` passed against validation run #49 and its exact artifact. It reported that a registry-approved ready task exists. The canonical registry identifies it as HUM-047 / Issue #47, P0, target_build=next.
+
+### Safety boundary
+
+The queue run was a read-only dry run. It did not call a model, acquire or renew a lease, create a candidate, write to either repository, publish a Draft PR, build Android, or create an APK. Live agent activation remains disabled. No activation variables, secrets, Cloudflare account settings, billing settings or payment methods were changed.
+
+### Not yet operationally proven
+
+- The six-hour GitHub Actions reconciliation is configured, but a successful scheduled run has not yet been observed in this checkpoint.
+- Cloudflare Worker deployment, health endpoint, signed webhook delivery, invalid-signature rejection and private-repository event dispatch have not been verified. No Guardian run was observed as a result of a private-repository webhook after the private status update.
+- Therefore the deterministic Guardian audit is verified on GitHub push-triggered runs, but continuous private-event webhook monitoring is not yet accepted as operational. Do not describe the system as fully deployed 24/7 until the Cloudflare operational acceptance checklist above passes.
+
+No Android source, app build, APK, release, signing material or physical-device acceptance record was changed.
