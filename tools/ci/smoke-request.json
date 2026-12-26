@@ -1,0 +1,7 @@
+{
+  "request_id": "smoke-0046-run83-20261226-01",
+  "build_run_id": 51866711959,
+  "expected_apk_sha256": "4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3",
+  "requested_at": "2026-12-26T03:06:17+03:00",
+  "reason": "Initial exact-artifact emulator validation for candidate 0.002.0046; do not rebuild."
+}
