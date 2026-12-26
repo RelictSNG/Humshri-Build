@@ -241,6 +241,7 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/plan.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/plan.summary
         working-directory: private-source
@@ -250,7 +251,7 @@ jobs:
           if [[ "$(cat "$STATE_DIR/status")" != "ready" ]]; then exit 0; fi
           export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
-          test "$HUMSHRI_PINNED_COMMIT" = "${{ steps.request.outputs.application_baseline_sha }}"
+          test "$HUMSHRI_PINNED_COMMIT" = "$EXPECTED_BASELINE_SHA"
           export HUMSHRI_EXPECTED_BASE_SHA="$HUMSHRI_PINNED_COMMIT"
           export HUMSHRI_EXPECTED_TASK_ID="$(awk -F= '$1=="task_id"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_EXPECTED_PRIORITY="$(awk -F= '$1=="priority"{print $2}' "$STATE_DIR/queue.out")"
@@ -389,6 +390,8 @@ jobs:
 
       - name: Prepare candidate and resolve trusted offline dependencies
         if: success()
+        env:
+          EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -397,7 +400,7 @@ jobs:
             --base-dir "$GITHUB_WORKSPACE/application-baseline" \
             --bundle-dir "$STATE_DIR/candidate-bundle" \
             --output-dir "$STATE_DIR/candidate" \
-            --expected-base-sha "${{ steps.request.outputs.application_baseline_sha }}" \
+            --expected-base-sha "$EXPECTED_BASELINE_SHA" \
             --expected-base-ref ci/humshri-0045-baseline
           CACHE_VOLUME="humshri-gradle-$GITHUB_RUN_ID"
           docker volume create "$CACHE_VOLUME" >/dev/null
