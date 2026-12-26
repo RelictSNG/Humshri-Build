@@ -120,9 +120,9 @@ The public audit workflow already has the six-hour schedule and runs after publi
 The Guardian distinguishes live refs from recorded snapshots:
 
 - Pipeline and validation request SHAs are the exact execution pins. They must match live private main, and the two requests must agree with each other.
-- The README synchronization target and the latest private agent-status SHA describe that approved execution pin. They are compared with the request pins, not with an independently moving ref.
+- The README synchronization target describes that approved execution pin and is compared with the request pins. The private agent-status Markdown is historical narrative; it is deliberately not treated as a machine-readable live ref because changing that file changes the private main SHA it would be expected to contain.
 - The application baseline is a separate ref. Its request pins and README pin must match the live baseline branch head; it is not the private repository main.
 - PROJECT_MEMORY/PROJECT_STATE.json declares freshness.type=point-in-time. Its recorded branch heads and open-PR count are historical observations, not live invariants. The Guardian checks that its timestamp is valid and reports snapshots older than 24 hours as warnings. It does not fail the audit merely because live refs or PR counts changed after the snapshot.
 - Audit exit status is non-zero for errors or incomplete evidence. Warning-only reports remain successful while preserving the warning in the JSON and Markdown artifacts.
 
-The previous implementation compared the snapshot's historical refs and PR count directly with live GitHub state, contrary to PROJECT_MEMORY/START_HERE.md. This correction removes those false-positive drift findings without weakening exact-source validation.
+The previous implementation compared the snapshot's historical refs and PR count directly with live GitHub state, contrary to PROJECT_MEMORY/START_HERE.md. This correction removes those false-positive drift findings without weakening exact-source validation. The status document is excluded from SHA equality checks to avoid a self-referential pin that becomes stale as soon as the document is committed.
