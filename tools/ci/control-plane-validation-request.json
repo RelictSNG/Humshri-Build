@@ -7,3 +7,4 @@
   "suite": "full-python-agent-and-project-state-tests",
   "reason": "Validate the one-commit clean process PR #125 against exact 0.002.0045 baseline; offline, secret-free control-plane validation only."
 }
+
