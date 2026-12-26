@@ -1,7 +1,7 @@
 {
-  "request_id": "control-plane-0045-cli-validator-fix-20261226-10",
+  "request_id": "control-plane-0045-validator-attestation-20261226-11",
   "source_ref": "maintenance/development-system-reorganization-20261226",
   "expected_sha": "23666ce13d4c113b78cbd56310ebacc463079f0e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Re-run exact private branch full suite and direct project-state CLI after fixing the public workflow suite environment binding."
+  "reason": "Repeat the 442-test full validation and exact project-state CLI, correcting metadata classification of PROJECT_STATE_VALID=1 output."
 }
