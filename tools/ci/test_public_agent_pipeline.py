@@ -5,6 +5,7 @@ import unittest
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
 VALIDATION_WORKFLOW = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
+FIXTURE_WORKFLOW = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8")
 
 
 def step_block(title):
@@ -20,10 +21,31 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("github.repository == 'RelictSNG/Humshri-Build'", WORKFLOW)
         self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
         self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", WORKFLOW)
+        self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
         self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'", WORKFLOW)
         self.assertIn("group: humshri-agent-global", WORKFLOW)
         self.assertIn("cancel-in-progress: false", WORKFLOW)
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(pull_request|pull_request_target|issues):")
+
+
+    def test_live_agent_pipeline_requires_fixture_acceptance(self):
+        self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
+        self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", WORKFLOW)
+        self.assertIn("HUMSHRI_AGENT_PIPELINE_ENABLED", WORKFLOW)
+
+    def test_offline_fixture_has_no_real_build_or_provider_credentials(self):
+        for forbidden in (
+            "gradle", "gradlew", "setup-android", "setup-java",
+            "HUMSHRI_PRIVATE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden.lower(), FIXTURE_WORKFLOW.lower())
+        self.assertIn("--network none", FIXTURE_WORKFLOW)
+        self.assertIn("--read-only", FIXTURE_WORKFLOW)
+        self.assertIn("persist-credentials: false", FIXTURE_WORKFLOW)
+        self.assertIn("simulated_draft_pr", FIXTURE_WORKFLOW)
+        self.assertIn("real_github_writes", FIXTURE_WORKFLOW)
+        self.assertIn("android_build_invoked", FIXTURE_WORKFLOW)
 
     def test_private_artifacts_are_never_uploaded(self):
         self.assertNotIn("actions/upload-artifact", WORKFLOW)
