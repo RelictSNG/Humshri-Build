@@ -81,7 +81,7 @@ jobs:
               raise SystemExit("application baseline SHA is not the approved 0.002.0045 commit")
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               for key, value in request.items():
-                  out.write(f"{key}={value}\\n")
+                  out.write(f"{key}={value}\n")
           PY
 
       - name: Verify validation run identity and success
