@@ -219,14 +219,6 @@ jobs:
           echo "Registry-approved ready task found: ${ready}."
           echo "No lease, agent-state, model, candidate, review, attestation or publication action was performed."
           rm -f "$output" "$summary" "$stdout" "$stderr"
- "$stderr" | tail -n 1 | tr -d '()' || true)"
-            if [[ -z "$error_class" ]]; then
-              error_class="Unknown"
-            fi
-            rm -f "$output" "$summary" "$stdout" "$stderr"
-            echo "::error::Private read-only queue dry run failed ($error_class); private diagnostics were withheld."
-            exit 1
-          fi
 
           if ! grep -q '^issue_number=' "$output"; then
             rm -f "$output" "$summary" "$stdout" "$stderr"
