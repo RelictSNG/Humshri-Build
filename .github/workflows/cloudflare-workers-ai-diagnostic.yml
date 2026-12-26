@@ -48,8 +48,8 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: \${{ steps.source.outputs.source_sha }}
-          token: \${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          ref: ${{ steps.source.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 1
           persist-credentials: false
@@ -57,7 +57,7 @@ jobs:
       - name: Verify private source revision and credential hygiene
         shell: bash
         env:
-          EXPECTED_SHA: \${{ steps.source.outputs.source_sha }}
+          EXPECTED_SHA: ${{ steps.source.outputs.source_sha }}
         run: |
           set -euo pipefail
           test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_SHA"
@@ -78,8 +78,8 @@ jobs:
         working-directory: private-source
         shell: bash
         env:
-          CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -128,7 +128,7 @@ jobs:
           set -euo pipefail
           {
             echo "## Cloudflare Workers AI diagnostic"
-            if [[ "\${{ steps.probe.outcome }}" == "success" ]]; then
+            if [[ "${{ steps.probe.outcome }}" == "success" ]]; then
               echo "- Inference probe: **success** (one request to the pinned Granite model)."
             else
               echo "- Inference probe: **not successful**; inspect the sanitized step error."
