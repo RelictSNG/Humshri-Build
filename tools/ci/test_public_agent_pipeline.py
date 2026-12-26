@@ -46,6 +46,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("simulated_draft_pr", FIXTURE_WORKFLOW)
         self.assertIn("real_github_writes", FIXTURE_WORKFLOW)
         self.assertIn("android_build_invoked", FIXTURE_WORKFLOW)
+        self.assertIn("python -m unittest discover -s tests -v", FIXTURE_WORKFLOW)
+        self.assertIn("Confirm private automation diff skips Android smoke", FIXTURE_WORKFLOW)
+        self.assertIn("fetch-depth: 0", FIXTURE_WORKFLOW)
 
     def test_private_artifacts_are_never_uploaded(self):
         self.assertNotIn("actions/upload-artifact", WORKFLOW)
