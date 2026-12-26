@@ -1,7 +1,9 @@
 {
-  "request_id": "control-plane-0045-task-ci-pr124-validation-20261226-16",
-  "source_ref": "ci/enable-approved-baseline-pr-validation-20261226",
-  "expected_sha": "8c526d0d276cb271e5e2a40a1debef9f9aa84f66",
+  "request_id": "dual-revision-process-plus-0045-baseline-20261226-17",
+  "source_ref": "maintenance/development-system-reorganization-clean-20261226",
+  "expected_sha": "4e7d130599c3bde0444dd3e0b1ec852dcc775756",
+  "application_baseline_ref": "ci/enable-approved-baseline-pr-validation-20261226",
+  "application_baseline_sha": "8c526d0d276cb271e5e2a40a1debef9f9aa84f66",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private PR #124 head containing only canonical task title sync, approved-baseline workflow trigger change and recovery checkpoints. Run private workflow YAML/reusable contract validation, actionlint, full offline Python agent/project-state suite. No Android app source or APK build."
+  "reason": "Validate two exact revisions together: process/control-plane SHA contains Python agent runtime and 485-test suite; application baseline SHA contains the 0.002.0045 canonical task registry and GeckoView workflow PR #124. Run full process tests, project-state validator, parse real baseline registry using trusted parser, and YAML/actionlint baseline workflow. No Android APK build."
 }
