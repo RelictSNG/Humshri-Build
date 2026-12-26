@@ -97,3 +97,15 @@ Close/revert PR #51 if any trust-boundary issue is found. The existing public va
 - PR checks for that exact code revision: Android/workflow contract validation success (14 tests, YAML parsing, actionlint including the scheduled validation workflow); zizmor success; Dependency Review success; Gradle dependency submission success.
 - This checkpoint is documentation-only and does not change the tested workflow logic.
 - The public pipeline itself remains undispatched. Zero-cost and agent-enable variables remain unset/false; Gemini/private-write credentials are not assumed present; task registry has no ready task.
+
+
+## Clean private process consolidation — final state
+
+- Private clean PR #125 merged to Humshri-GPT main as `78dfb6fa77bdc6b4fb071ea2ba9198ef62e470f2`.
+- Its exact one-commit source tree is retained at `maintenance/clean-process-reorg-20261226` @ `e7a82786dc6b0f8b980605f33af169957ce45837`.
+- Historical private PR #122 was closed as superseded; its branch/checkpoint history was retained.
+- Public control-plane validation request, queue dry-run request and agent-pipeline source request now pin the clean source branch/SHA.
+- Public validation run #39 / ID `51988502590`: 527/527 tests passed against exact clean source and unchanged 0.002.0045 baseline, with no secrets and network disabled.
+- Public queue dry-run #11 / ID `51988694322`: exact validation attestation accepted, private source checkout and credential hygiene passed, central runner identity passed, canonical queue returned no ready task; no model, lease, write, candidate, review, attestation or publication action ran.
+- No live agent pipeline was dispatched. The first daily scheduled validation refresh after merge remains pending observation.
+- No Android app source, version, APK or physical-device behavior changed.
