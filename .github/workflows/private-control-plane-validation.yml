@@ -97,11 +97,13 @@ jobs:
             echo "::error::Unsupported validation suite"
             exit 1
           fi
-          echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
-          echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
-          echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
-          echo "application_baseline_ref=$APP_BASE_REF" >> "$GITHUB_OUTPUT"
-          echo "application_baseline_sha=$APP_BASE_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "source_ref=$SOURCE_REF"
+            echo "expected_sha=$EXPECTED_SHA"
+            echo "suite=$SUITE"
+            echo "application_baseline_ref=$APP_BASE_REF"
+            echo "application_baseline_sha=$APP_BASE_SHA"
+          } >> "$GITHUB_OUTPUT"
           echo "Requested process ref: $SOURCE_REF"
           echo "Expected process SHA: $EXPECTED_SHA"
           echo "Requested application baseline ref: $APP_BASE_REF"
