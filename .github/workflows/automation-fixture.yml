@@ -121,6 +121,7 @@ jobs:
           set -euo pipefail
           test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
           python3 - <<'PY'
+          import json
           from pathlib import Path
           source = Path("private-source/tests/agent_runtime/test_pipeline_e2e.py").read_text(encoding="utf-8")
           required = (
@@ -135,7 +136,14 @@ jobs:
               raise SystemExit("offline e2e fixture lost required fake adapter or negative-path coverage")
           if "subprocess" in source or "requests." in source or "urllib.request.urlopen" in source:
               raise SystemExit("offline e2e fixture contains an unapproved external execution path")
-          print("Pinned source and deterministic fake adapters: PASS")
+          request = json.loads(Path("tools/ci/automation-fixture-request.json").read_text(encoding="utf-8"))
+          missing_modules = [
+              module for module in request["suite"]
+              if not (Path("private-source") / (module.replace(".", "/") + ".py")).is_file()
+          ]
+          if missing_modules:
+              raise SystemExit("required test modules are missing from the pinned source")
+          print("Pinned source, fake adapters and required test-module inventory: PASS")
           PY
 
       - name: Confirm private automation diff skips Android smoke
