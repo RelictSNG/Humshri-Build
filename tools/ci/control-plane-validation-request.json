@@ -1,7 +1,7 @@
 {
-  "request_id": "control-plane-0045-cross-stage-task-revalidation-20261226-14",
-  "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "62ea684ed95bf153733744fe40a37b6fcc84ed78",
+  "request_id": "control-plane-0045-clean-branch-validation-20261226-15",
+  "source_ref": "maintenance/development-system-reorganization-clean-20261226",
+  "expected_sha": "4e7d130599c3bde0444dd3e0b1ec852dcc775756",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Rerun the exact private source after fixing the four test failures from run #10. Validate task registry parsing, exact baseline pinning, queue/coordinator/lease/publisher revalidation, explicit issue opt-in, private workflow YAML/actionlint and project-state CLI. Offline control-plane tests only; no app build or release."
+  "reason": "Validate the clean one-commit process branch copied from the exact reviewed 61-file net diff. Confirm all 485 tests, project-state validator, private workflow/reusable contracts and actionlint pass on the clean branch before opening the private PR. Offline control-plane tests only; no app build or release."
 }
