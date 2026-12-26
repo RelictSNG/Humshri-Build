@@ -28,16 +28,15 @@ Automation/control-plane only. Android application source, Android builds, APK g
 4. Extended `tools/ci/test_public_agent_pipeline.py` with assertions for the new activation gate and fixture isolation.
 
 ## Verified end-to-end fixture result
-- Initial successful Actions run #7 / `52000790018`: 128 private + 12 public tests.
-- Expanded successful Actions run #10 / `52001078096`: 250 private + 12 public tests.
-- Final privacy-safe automation fixture run #20 / `52002507329`: **258 private tests + 12 public contract tests passed**.
-- Exact private source tested: `3f459741a1099896a148301ceb2306de618a5188`.
-- Public workflow commit tested: `c031ea2d874a0a69786c5a18b4f10d0e19b3668c`.
-- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=258`, no failed tests.
-- Network disabled; no secrets mounted; no real model calls; no real GitHub writes; simulated Draft PR only; no Android build; no APK.
-- All fixture workflow steps passed: request/schema validation, exact private checkout, fake-adapter guard, tests, fail-closed binary check and metadata-only artifact upload.
-- Artifact: `Humshri-Automation-Fixture-20`, ID `17932939185`, 577 bytes, SHA-256 `34ea43a981d35a0f7fb518ca47a5bd4d3a7cbfd5e738a941297a922ce17c6f39`.
-- Private source read token was successfully used for checkout. No private write or model credentials were used.
+- Initial selected-suite runs: #7 (`52000790018`, 128 private + 12 public tests), #10 (`52001078096`, 250 private + 12 public tests), #20 (`52002507329`, 258 private + 12 public tests).
+- **Full private-CI-equivalent run #26 / `52002979907` succeeded** against private source `3f459741a1099896a148301ceb2306de618a5188`, based on private main `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`.
+- Full run #26: `compileall` passed, `tools/validate_project_state.py` passed, **527/527 private Python tests passed**, 12/12 public workflow contract tests passed.
+- Exact private PR path classifier returned `ANDROID_SMOKE_REQUIRED=false` inside a networkless, read-only container. No Android smoke job, Gradle task, APK or Android build was invoked.
+- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=527`, no failed tests.
+- Network disabled; no secrets mounted in test container; no live model calls; no real GitHub writes; simulated Draft PR only.
+- Artifact: `Humshri-Automation-Fixture-26`, ID `17933616905`, 578 bytes, SHA-256 `7c950c57a161dd2c2147a94c008710da8ccb8b47bf5cc688bccef5c69eb8298f`.
+- Public workflow commit tested: `cb44d6640fe901fb4a1aa4a5544e50b025647669`.
+- The source read token was successfully used for private checkout. No private write or model credentials were used.
 
 ## Failure history / corrections
 - Early fixture attempts failed closed before private checkout due to a self-matching static forbidden-token check; the check was corrected.
