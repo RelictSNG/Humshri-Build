@@ -14,11 +14,9 @@ on:
       - "settings.gradle.kts"
       - "gradle.properties"
       - "gradle/**"
-      - "tools/**"
       - "vendor/**"
       - "GECKOVIEW_PATCH_INFO.txt"
       - "SOURCE_REVISION.txt"
-      - ".github/workflows/public-build.yml"
 
 permissions:
   contents: write
@@ -29,7 +27,7 @@ concurrency:
 
 jobs:
   sync-test-and-build:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     steps:
@@ -248,12 +246,31 @@ jobs:
           test -n "$EXPECTED_CERT_SHA256"
           test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
           echo "signingCertSha256=$ACTUAL_CERT_SHA256"
-          test "$(find app/build/test-results/testDebugUnitTest -name '*.xml' -type f | wc -l)" -gt 0
+          python3 tools/verify_junit_reports.py app/build/test-results/testDebugUnitTest --min-tests 1 --output dist/JUNIT_SUMMARY.json
           echo "applicationId=$APP_ID"
           echo "versionName=$VERSION_NAME"
           echo "versionCode=$VERSION_CODE"
           echo "sourceCommit=$(sed -n 's/^source_commit=//p' SOURCE_REVISION.txt)"
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
+
+      - name: Smoke-test the signed APK on Android API 35
+        if: steps.sync.outputs.build_needed == 'true'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
+          script: |
+            python3 tools/android_emulator_smoke.py \
+              --apk dist/Humshri.apk \
+              --application-id com.humshri.geckospike.publicbuild2 \
+              --activity com.humshri.geckospike.HumshriBrowserActivity \
+              --source-revision SOURCE_REVISION.txt \
+              --report dist/ANDROID_EMULATOR_SMOKE.json
 
       - name: Save persistent public test signing key
         if: always() && steps.sync.outputs.build_needed == 'true' && steps.verify_public_test_signing_key.outcome == 'success'
@@ -270,6 +287,8 @@ jobs:
           path: |
             dist/Humshri.apk
             dist/SHA256SUMS.txt
+            dist/JUNIT_SUMMARY.json
+            dist/ANDROID_EMULATOR_SMOKE.json
             SOURCE_REVISION.txt
             GECKOVIEW_PATCH_INFO.txt
             app/build/test-results/testDebugUnitTest/*.xml
