@@ -67,36 +67,38 @@ The old private issue/schedule orchestrator is archived outside `.github/workflo
 
 
 ## Activation remains intentionally blocked
-Do not enable live agents yet.
-- `HUMSHRI_ZERO_COST_CONFIRMED`: not verified/set.
-- `HUMSHRI_AGENT_PIPELINE_ENABLED`: not verified/set.
-- `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`: intentionally not set until the remaining pipeline review and user acceptance.
-- `HUMSHRI_SOURCE_READ_TOKEN`: verified by successful private checkout in runs #7 and #10.
-- `HUMSHRI_PRIVATE_WRITE_TOKEN`: not verified/configured.
-- `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN`: not verified/configured.
-- `GEMINI_API_KEY`: not verified/configured.
-- Cloudflare and Gemini $0 quota/billing status must be verified by the account owner. Never request that keys be pasted into chat.
-- No live agent stage, private lease mutation, candidate generation, real reviewer call, real attestation write, or real Draft PR publication has run.
 
-## Current status
-- [x] Automation-only scope checkpoint recorded.
-- [x] Existing public and private agent architecture audited.
-- [x] Deterministic offline lifecycle fixture wired into Actions.
-- [x] Public activation gate added on the working branch.
-- [x] 128 private lifecycle tests passed in networkless container.
-- [x] 12 public workflow contract tests passed.
-- [x] Metadata-only artifact produced and verified.
-- [x] Android build/APK absence confirmed.
-- [ ] Final security/static analysis checks for the PR.
-- [ ] Merge the accepted automation fixture and activation gate to public main.
-- [ ] Verify the fixture runs from public main.
-- [ ] Complete remaining orchestration review and durable status docs.
-- [ ] Verify free quotas and configure least-privilege model/write credentials.
-- [ ] Only after user acceptance, enable live agents and test one synthetic/docs-only task through real private Draft PR publication.
+The infrastructure is merged and offline-validated. Live agent execution remains disabled:
+- `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`: intentionally unset.
+- `HUMSHRI_ZERO_COST_CONFIRMED`: not owner-verified; unset.
+- `HUMSHRI_AGENT_PIPELINE_ENABLED`: unset.
+- `HUMSHRI_SOURCE_READ_TOKEN`: verified by successful private checkout; expires 2027-03-24.
+- `HUMSHRI_PRIVATE_WRITE_TOKEN`: not configured.
+- `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN`: not configured or verified.
+- `GEMINI_API_KEY`: no longer required.
+- No live model inference, lease mutation, candidate generation, real attestation write, or private Draft PR publication has run.
 
-## Next
-Continue on this branch. Refresh public main and PR state before further mutations. Do not trigger `private-source-validation.yml`, any APK workflow, Android SDK/Gradle tests, or any app build. Keep all live-agent activation vars unset until $0 quotas and credential scopes are verified.
+## Final status (2026-12-26)
 
+- [x] Private PR #130 merged: privacy-safe GLM Reviewer and single public orchestrator.
+- [x] Private PR #131 merged: all 10 private `humshri-agent-*` workflows archived outside `.github/workflows`.
+- [x] Public PR #53 merged: isolated offline fixture, activation gate and Cloudflare Reviewer routing.
+- [x] Public PR #55 merged: fixture pinned to canonical private `main`; feature-branch source refs rejected.
+- [x] Full private CI-equivalent validation: compileall, project-state validation and **529/529 Python tests**.
+- [x] 12/12 public workflow contract tests.
+- [x] Exact private diff classified `ANDROID_SMOKE_REQUIRED=false` in a networkless, read-only container.
+- [x] Public PR security checks passed: zizmor, Dependency Review and PR validation.
+- [x] Android SDK, Gradle, debug signing and APK assembly steps were skipped on the automation-only PR.
+- [x] Public main fixture run #34 succeeded against private main `a83db875a1d398cbe36a3f4f7da5a837b8101d4f`: run ID `52004689150`, artifact `17934505178`, SHA-256 `28c0b3cf7235c3e8d5a7edffe6161601254a914307490680b412da3f57e62437`.
+- [x] Private source and public runner remain separate; no private source content is uploaded as a public artifact.
+
+## Live activation prerequisites
+
+1. Confirm the Cloudflare account is on **Workers Free**, not Workers Paid. Workers Free includes 10,000 Neurons/day; exceeding the daily allocation causes requests to fail. Paid usage can incur a $5/month plan charge and overage fees. Both approved models are in the current Workers AI catalog: `@cf/ibm-granite/granite-4.0-h-micro` and `@cf/zai-org/glm-4.7-flash`.
+2. Create the Cloudflare **Workers AI API Token** from its dashboard template. A custom token needs account-scoped `Workers AI - Read` and `Workers AI - Edit`.
+3. Configure the fine-grained private GitHub write token for `RelictSNG/Humshri-GPT` only: Contents read/write, Issues read, Pull requests read/write, Metadata read.
+4. Add account ID, Cloudflare token and private write token as secrets in public `RelictSNG/Humshri-Build`. Never paste secrets into chat.
+5. Only after owner confirmation of $0 billing and explicit acceptance of the offline fixture, set all three activation variables. Then run one synthetic/docs-only task through real private Draft PR publication. Auto-merge remains disabled.
 
 ## Single public execution plane completed
 
