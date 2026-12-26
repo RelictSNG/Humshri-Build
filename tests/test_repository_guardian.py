@@ -55,34 +55,37 @@ class RepositoryGuardianTests(unittest.TestCase):
     def test_clean_snapshot_has_no_findings(self):
         self.assertEqual(evaluate_snapshot(**clean_snapshot(), now=NOW), [])
 
-    def test_detects_cross_repository_and_project_state_drift(self):
+    def test_detects_mismatched_execution_pins_and_missing_status(self):
         snapshot = clean_snapshot()
         snapshot["pipeline_request"]["source_sha"] = "d" * 40
         snapshot["validation_request"]["application_baseline_sha"] = "e" * 40
-        snapshot["project_state"]["repository"]["mainHead"] = "f" * 40
-        snapshot["project_state"]["publicBuild"]["mainHead"] = "d" * 40
-        snapshot["project_state"]["developmentBaseline"]["currentHeadCommit"] = "e" * 40
-        snapshot["project_state"]["openPullRequestsObservedCount"] = 9
         snapshot["public_readme"] = "No synchronization target here."
         snapshot["agent_status"] = "No current SHA here."
         codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
         for code in (
             "PIPELINE_SOURCE_PIN_DRIFT",
             "VALIDATION_BASELINE_PIN_DRIFT",
-            "PROJECT_STATE_PRIVATE_MAIN_DRIFT",
-            "PROJECT_STATE_PUBLIC_MAIN_DRIFT",
-            "PROJECT_STATE_BASELINE_DRIFT",
-            "PROJECT_STATE_OPEN_PR_COUNT_DRIFT",
+            "SOURCE_VALIDATION_PIN_MISMATCH",
             "PUBLIC_README_SYNC_PIN_MISSING",
             "AGENT_STATUS_SOURCE_PIN_MISSING",
         ):
             self.assertIn(code, codes)
 
-    def test_expired_snapshot_is_reported(self):
+    def test_point_in_time_snapshot_refs_and_pr_count_are_not_live_drift(self):
+        snapshot = clean_snapshot()
+        snapshot["project_state"]["repository"]["mainHead"] = "f" * 40
+        snapshot["project_state"]["publicBuild"]["mainHead"] = "d" * 40
+        snapshot["project_state"]["developmentBaseline"]["currentHeadCommit"] = "e" * 40
+        snapshot["project_state"]["openPullRequestsObservedCount"] = 999
+        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+        self.assertFalse(any(code.startswith("PROJECT_STATE_") for code in codes))
+
+    def test_expired_snapshot_is_warning_not_audit_failure(self):
         snapshot = clean_snapshot()
         snapshot["project_state"]["observedAt"] = "2026-12-25T00:00:00Z"
-        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
-        self.assertIn("PROJECT_STATE_SNAPSHOT_EXPIRED", codes)
+        findings = evaluate_snapshot(**snapshot, now=NOW)
+        expired = next(item for item in findings if item["code"] == "PROJECT_STATE_SNAPSHOT_EXPIRED")
+        self.assertEqual(expired["severity"], "warning")
 
     def test_malformed_live_ref_fails_closed(self):
         snapshot = clean_snapshot()
