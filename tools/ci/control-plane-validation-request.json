@@ -1,0 +1,5 @@
+{
+  "source_ref": "maintenance/development-system-reorganization-20261226",
+  "expected_sha": "f2f0f56452799475fef17bda6cabd0c0b25bf378",
+  "suite": "reviewer-attestor-pipeline-contract"
+}
