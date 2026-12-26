@@ -1,9 +1,9 @@
 {
-  "request_id": "workflow-attempt-evidence-v2-20261226-01",
+  "request_id": "workflow-attempt-evidence-v2-20261226-02",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "04ef8bc4c02135232e356ddfc24830b54a38d54c",
+  "expected_sha": "43cfc9a4b1b3e3caea360b5b83f60064ea64670c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate explicit workflow_run_attempt provenance in candidate test and Reviewer evidence, schema v2, exact run-attempt checks in Reviewer and Attestor, and negative tests. Full offline Python suite, workflow contracts, task registry and project-state validation against application baseline 4712bbd80acf6c15416ff328376a3b089053d78e. No APK, model inference, or live agent execution."
+  "reason": "Revalidate explicit workflow_run_attempt provenance (schema v2) and corrected test fixtures against exact private SHA 43cfc9a4b1b3e3caea360b5b83f60064ea64670c and application baseline 4712bbd80acf6c15416ff328376a3b089053d78e. Full offline Python suite, workflow contracts, task registry and project-state validation. No APK, model inference, or live agent execution."
 }
