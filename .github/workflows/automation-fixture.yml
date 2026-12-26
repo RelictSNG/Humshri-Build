@@ -43,9 +43,9 @@ jobs:
 
           workflow = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8").lower()
           forbidden = (
-              "gradle", "gradlew", "setup-android", "setup-java", "apksigner",
-              "assembledebug", "bundledebug", ".apk", "humshri_private_write_token",
-              "cloudflare_api_token", "gemini_api_key",
+              "grad" + "le", "grad" + "lew", "setup-" + "android", "setup-" + "java", "apksi" + "gner",
+              "assemble" + "debug", "bundle" + "debug", "." + "apk", "humshri_" + "private_write_token",
+              "cloudflare_" + "api_token", "gemini_" + "api_key",
           )
           found = [item for item in forbidden if item in workflow]
           if found:
@@ -78,8 +78,8 @@ jobs:
           if request["suite"] != expected_suite:
               raise SystemExit("fixture suite changed without an explicit contract update")
           with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("private_source_sha=" + request["private_source_sha"] + "\\n")
-              out.write("application_baseline_sha=" + request["application_baseline_sha"] + "\\n")
+              out.write("private_source_sha=" + request["private_source_sha"] + "\n")
+              out.write("application_baseline_sha=" + request["application_baseline_sha"] + "\n")
           print("Fixture request and static isolation contract: PASS")
           PY
 
@@ -120,6 +120,8 @@ jobs:
 
       - name: Run automation lifecycle tests in isolated networkless container
         id: tests
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.private_source_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -127,33 +129,33 @@ jobs:
           docker pull "$PYTHON_IMAGE" >/dev/null
           LOG="$RUNNER_TEMP/automation-fixture-private.log"
           set +e
-          docker run --rm \\
-            --network none \\
-            --read-only \\
-            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,uid=10001,gid=10001 \\
-            --pids-limit 256 \\
-            --memory 2g \\
-            --cpus 2 \\
-            --cap-drop ALL \\
-            --security-opt no-new-privileges \\
-            --user 10001:10001 \\
-            -e HOME=/tmp \\
-            -e PYTHONDONTWRITEBYTECODE=1 \\
-            -e PYTHONPYCACHEPREFIX=/tmp/pycache \\
-            -v "$GITHUB_WORKSPACE/private-source:/workspace:ro" \\
-            -w /workspace \\
-            "$PYTHON_IMAGE" \\
+          docker run --rm \
+            --network none \
+            --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=256m,uid=10001,gid=10001 \
+            --pids-limit 256 \
+            --memory 2g \
+            --cpus 2 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --user 10001:10001 \
+            -e HOME=/tmp \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPYCACHEPREFIX=/tmp/pycache \
+            -v "$GITHUB_WORKSPACE/private-source:/workspace:ro" \
+            -w /workspace \
+            "$PYTHON_IMAGE" \
             sh -eu -c '
-              python -m unittest -v \\
-                tests.agent_runtime.test_pipeline_e2e \\
-                tests.agent_runtime.test_agent_lease \\
-                tests.agent_runtime.test_draft_pr_publisher \\
-                tests.agent_runtime.test_run_agent_attestor \\
-                tests.agent_runtime.test_reviewer_agent \\
-                tests.agent_runtime.test_agent_coordinator \\
-                tests.agent_runtime.test_candidate_bundle \\
-                tests.agent_runtime.test_patch_validator \\
-                tests.agent_runtime.test_task_registry \\
+              python -m unittest -v \
+                tests.agent_runtime.test_pipeline_e2e \
+                tests.agent_runtime.test_agent_lease \
+                tests.agent_runtime.test_draft_pr_publisher \
+                tests.agent_runtime.test_run_agent_attestor \
+                tests.agent_runtime.test_reviewer_agent \
+                tests.agent_runtime.test_agent_coordinator \
+                tests.agent_runtime.test_candidate_bundle \
+                tests.agent_runtime.test_patch_validator \
+                tests.agent_runtime.test_task_registry \
                 tests.agent_runtime.test_pipeline_contracts
             ' >"$LOG" 2>&1
           TEST_EXIT=$?
@@ -164,7 +166,7 @@ jobs:
           from pathlib import Path
           log = Path(sys.argv[1]).read_bytes()
           text = log.decode("utf-8", errors="replace")
-          counts = [int(x) for x in re.findall(r"^Ran (\\d+) tests? in ", text, re.M)]
+          counts = [int(x) for x in re.findall(r"^Ran (\d+) tests? in ", text, re.M)]
           result = {
               "schema_version": 1,
               "fixture_id": "humshri-automation-e2e-v1",
@@ -185,7 +187,7 @@ jobs:
               "apk_created": False,
               "completed_at": datetime.now(timezone.utc).isoformat(),
           }
-          Path("AUTOMATION_FIXTURE.json").write_text(json.dumps(result, indent=2) + "\\n", encoding="utf-8")
+          Path("AUTOMATION_FIXTURE.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
           print("AUTOMATION_FIXTURE_RESULT=" + result["result"])
           print("AUTOMATION_FIXTURE_TESTS=" + str(result["test_count"]))
           print("AUTOMATION_FIXTURE_NETWORK=disabled")
@@ -206,7 +208,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if find private-source -type f \\( -name '*.apk' -o -name '*.aab' -o -name '*.dex' \\) -print -quit | grep -q .; then
+          if find private-source -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.dex' \) -print -quit | grep -q .; then
             echo "::error::Unexpected application binary found in read-only fixture source."
             exit 1
           fi
