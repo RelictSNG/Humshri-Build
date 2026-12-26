@@ -103,6 +103,60 @@ jobs:
           echo "sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "Exact private source revision verified: $ACTUAL_SHA"
 
+      - name: Validate exact private workflow YAML and reusable contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby - <<'RUBY'
+          require "yaml"
+          paths = Dir.glob("private-control-plane/.github/workflows/*.yml").sort
+          abort "No private workflow files found" if paths.empty?
+          documents = {}
+          paths.each do |path|
+            document = YAML.load_file(path, aliases: true)
+            abort "Workflow YAML root must be a mapping: #{path}" unless document.is_a?(Hash)
+            documents[path] = document
+          end
+          collect_uses = lambda do |node, references|
+            case node
+            when Hash
+              node.each do |key, child|
+                references << child if key.to_s == "uses" && child.is_a?(String)
+                collect_uses.call(child, references)
+              end
+            when Array
+              node.each { |child| collect_uses.call(child, references) }
+            end
+          end
+          documents.each do |path, document|
+            abort "Workflow jobs must be a mapping: #{path}" unless (document["jobs"] || {}).is_a?(Hash)
+            references = []
+            collect_uses.call(document, references)
+            references.each do |reference|
+              if reference.start_with?("./.github/workflows/")
+                target = File.join("private-control-plane", reference.delete_prefix("./"))
+                abort "Missing reusable workflow #{target} referenced by #{path}" unless File.file?(target)
+                called = YAML.load_file(target, aliases: true)
+                trigger = called["on"] || called[true]
+                abort "Reusable workflow lacks workflow_call: #{target}" unless trigger.is_a?(Hash) && trigger.key?("workflow_call")
+              elsif reference.start_with?("./")
+                target = reference.delete_prefix("./")
+                abort "Missing local action path #{target} referenced by #{path}" unless File.exist?(target)
+              else
+                revision = reference.split("@", 2)[1]
+                abort "External action is not pinned to a full commit SHA: #{path}: #{reference}" unless revision && /\A[0-9a-f]{40}\z/.match?(revision)
+              end
+            end
+          end
+          puts "PRIVATE_WORKFLOW_YAML_AND_REUSABLE_CONTRACTS=OK files=#{documents.length}"
+          RUBY
+
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color private-control-plane/.github/workflows/*.yml
+          echo "PRIVATE_WORKFLOW_ACTIONLINT=OK version=1.7.12"
+
       - name: Run Reviewer, Attestor and cross-stage contract tests without network or secrets
         id: tests
         shell: bash
@@ -172,6 +226,8 @@ jobs:
               "validation_stage": validation_stage,
               "validator_status": validator_status,
               "validator_errors": validator_errors,
+              "workflow_validation": "passed",
+              "actionlint_version": "1.7.12",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
               "test_count": sum(run_counts),
