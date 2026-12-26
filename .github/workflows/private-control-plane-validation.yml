@@ -161,7 +161,7 @@ jobs:
           validation_stage = stage_markers[-1] if stage_markers else ("complete" if result == 0 else "unknown")
           validator_errors = [line.strip() for line in lines
                               if line.strip().startswith(("PROJECT_STATE_ERROR:", "PROJECT_STATE_VALID=0"))]
-          validator_passed = any(line.strip() == "PROJECT_STATE_VALID=1" for line in lines)
+          validator_passed = any(line.strip().startswith("PROJECT_STATE_VALID=1") for line in lines)
           validator_status = "passed" if validator_passed else (
               "failed" if validation_stage == "project_state_validator" or validator_errors else "not_run"
           )
