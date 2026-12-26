@@ -30,9 +30,8 @@ class AuditError(RuntimeError):
 def _api_json(repository: str, path: str, token: str) -> tuple[Any, dict[str, str]]:
     if not token:
         raise AuditError(f"missing read token for {repository}")
-    url = f"{API_URL}/repos/{repository}/{path.lstrip('/')}"
     request = urllib.request.Request(
-        url,
+        f"{API_URL}/repos/{repository}/{path.lstrip('/')}",
         headers={
             "Accept": "application/vnd.github+json",
             "Authorization": f"Bearer {token}",
@@ -99,7 +98,7 @@ def _finding(code: str, detail: str, severity: str = "error") -> dict[str, str]:
 
 def extract_sync_shas(readme: str) -> tuple[str | None, str | None]:
     match = re.search(
-        r"Current synchronization target[^\n]*\n[^\n]*?([0-9a-f]{40})[^\n]*?([0-9a-f]{40})",
+        r"Current synchronization target[^\n]*?([0-9a-f]{40})[^\n]*?([0-9a-f]{40})",
         readme,
         re.IGNORECASE,
     )
@@ -125,20 +124,13 @@ def evaluate_snapshot(
     now: datetime | None = None,
 ) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
-
-    for label, value in (
-        ("private main", private_main),
-        ("public main", public_main),
-        ("application baseline", baseline_head),
-    ):
+    for label, value in (("private main", private_main), ("public main", public_main), ("application baseline", baseline_head)):
         if not isinstance(value, str) or not SHA40.fullmatch(value):
             raise AuditError(f"live {label} SHA is malformed")
 
-    pipeline_sha = pipeline_request.get("source_sha")
-    validation_sha = validation_request.get("expected_sha")
     for code, label, value in (
-        ("PIPELINE_SOURCE_PIN_DRIFT", "agent pipeline", pipeline_sha),
-        ("VALIDATION_SOURCE_PIN_DRIFT", "control-plane validation", validation_sha),
+        ("PIPELINE_SOURCE_PIN_DRIFT", "agent pipeline", pipeline_request.get("source_sha")),
+        ("VALIDATION_SOURCE_PIN_DRIFT", "control-plane validation", validation_request.get("expected_sha")),
     ):
         if value != private_main:
             findings.append(_finding(code, f"{label} pin does not match live private main {private_main}"))
@@ -177,23 +169,17 @@ def evaluate_snapshot(
 
     recorded_pr_count = project_state.get("openPullRequestsObservedCount")
     if recorded_pr_count != private_open_prs:
-        findings.append(_finding(
-            "PROJECT_STATE_OPEN_PR_COUNT_DRIFT",
-            f"PROJECT_STATE.json records {recorded_pr_count!r} open private PRs; GitHub currently reports {private_open_prs}",
-        ))
+        findings.append(_finding("PROJECT_STATE_OPEN_PR_COUNT_DRIFT", f"PROJECT_STATE.json records {recorded_pr_count!r} open private PRs; GitHub currently reports {private_open_prs}"))
 
-    observed_at = project_state.get("observedAt")
     try:
-        observed = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+        observed = datetime.fromisoformat(str(project_state.get("observedAt")).replace("Z", "+00:00"))
         if observed.tzinfo is None or observed.utcoffset() is None:
             raise ValueError("timezone missing")
     except ValueError:
         findings.append(_finding("PROJECT_STATE_TIMESTAMP_INVALID", "PROJECT_STATE.json observedAt is not timezone-aware ISO-8601"))
     else:
-        current = now or datetime.now(timezone.utc)
-        if current - observed > timedelta(hours=24):
+        if (now or datetime.now(timezone.utc)) - observed > timedelta(hours=24):
             findings.append(_finding("PROJECT_STATE_SNAPSHOT_EXPIRED", f"project-state snapshot is older than 24 hours (observedAt={observed.isoformat()})"))
-
     return findings
 
 
@@ -206,19 +192,9 @@ def run_audit() -> dict[str, Any]:
     private_main = _ref_sha(PRIVATE_REPOSITORY, "main", private_token)
     public_main = _ref_sha(PUBLIC_REPOSITORY, "main", public_token)
     baseline_head = _ref_sha(PRIVATE_REPOSITORY, BASELINE_REF, private_token)
-
-    pipeline_request = _json_object(
-        _read_file(PUBLIC_REPOSITORY, "tools/ci/public-agent-pipeline-request.json", "main", public_token),
-        "public agent pipeline request",
-    )
-    validation_request = _json_object(
-        _read_file(PUBLIC_REPOSITORY, "tools/ci/control-plane-validation-request.json", "main", public_token),
-        "control-plane validation request",
-    )
-    project_state = _json_object(
-        _read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/PROJECT_STATE.json", "main", private_token),
-        "private project-state snapshot",
-    )
+    pipeline_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/public-agent-pipeline-request.json", "main", public_token), "public agent pipeline request")
+    validation_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/control-plane-validation-request.json", "main", public_token), "control-plane validation request")
+    project_state = _json_object(_read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/PROJECT_STATE.json", "main", private_token), "private project-state snapshot")
     public_readme = _read_file(PUBLIC_REPOSITORY, "README.md", "main", public_token)
     agent_status = _read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md", "main", private_token)
     private_open_prs = _open_pr_count(PRIVATE_REPOSITORY, private_token)
@@ -252,7 +228,6 @@ def main() -> int:
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--summary", type=Path, required=True)
     args = parser.parse_args()
-
     try:
         report = run_audit()
     except AuditError as error:
@@ -267,17 +242,9 @@ def main() -> int:
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-
-    lines = [
-        "# Humshri Repository Guardian",
-        "",
-        f"**Result:** {report['result']}",
-        f"**Observed:** {report['observed_at']}",
-        "",
-    ]
-    repositories = report.get("repositories", {})
+    lines = ["# Humshri Repository Guardian", "", f"**Result:** {report['result']}", f"**Observed:** {report['observed_at']}", ""]
     for key in ("private", "public"):
-        item = repositories.get(key)
+        item = report.get("repositories", {}).get(key)
         if item:
             lines.append(f"- **{item['name']}** main: `{item['main']}`")
             if key == "private":
@@ -287,11 +254,9 @@ def main() -> int:
     if not findings:
         lines.append("No drift detected.")
     else:
-        for item in findings:
-            lines.append(f"- **{item['severity']} — {item['code']}**: {item['detail']}")
+        lines.extend(f"- **{item['severity']} — {item['code']}**: {item['detail']}" for item in findings)
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text("\n".join(lines) + "\n", encoding="utf-8")
-
     print("\n".join(lines))
     return 0 if report["result"] == "clean" else 1
 
