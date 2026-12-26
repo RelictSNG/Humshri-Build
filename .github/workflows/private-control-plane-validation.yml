@@ -128,6 +128,7 @@ jobs:
             --user 10001:10001 \
             -e HOME=/tmp \
             -e PYTHONDONTWRITEBYTECODE=1 \
+            -e PYTHONPYCACHEPREFIX=/tmp/pycache \
             -v "$GITHUB_WORKSPACE/private-control-plane:/workspace:ro" \
             -w /workspace \
             "$PYTHON_IMAGE" \
