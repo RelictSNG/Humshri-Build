@@ -27,15 +27,14 @@ Application version: 0.002.0045 / versionCode 48
 
 ## Validation
 
-All required PR checks passed for exact head `b81712f03cd581fcfaea94ec07e0b85f7cf66568`:
-- Android tests/debug-build PR validation workflow: success. Android build itself was correctly skipped because no Android source changed; workflow/YAML/static contract checks ran.
-- Python contract suite: 13 tests passed.
+All required PR checks passed for code revision `5b55fe166cc5457981a9b0febafcb1bd404483f4` and documentation-only follow-up PR head `df5151984cfedf2428e84397e98bb0d965892827`:
+- Android/workflow contract validation: success; 14 Python contract tests passed.
 - Ruby YAML parse: all public workflows passed.
-- actionlint 1.7.12: public queue and new agent workflow passed.
-- zizmor 1.31.1: all workflow security audits passed.
+- actionlint 1.7.12: public queue, scheduled private control-plane validation, and new agent pipeline passed.
+- zizmor 1.31.1: workflow security audit passed.
 - Dependency Review: success.
 - Automatic Gradle dependency submission: success.
-- PR is mergeable; no merge performed in this checkpoint.
+- Exact-source read-only queue dry run #9 passed separately (run ID `51987545674`), as detailed above.
 
 ## Important corrections made during review
 
@@ -47,22 +46,22 @@ All required PR checks passed for exact head `b81712f03cd581fcfaea94ec07e0b85f7c
 
 ## Not activated / not proven
 
-- PR #51 remains Draft and has not been merged or dispatched.
-- No live agent, Cloudflare inference, Gemini inference, lease mutation, candidate generation, Attestor, Draft PR creation or APK build was run.
-- No task is registry-approved as ready; current canonical queue is empty.
-- `HUMSHRI_ZERO_COST_CONFIRMED` and `HUMSHRI_AGENT_PIPELINE_ENABLED` remain unconfirmed/unset.
-- `HUMSHRI_PRIVATE_WRITE_TOKEN` and `GEMINI_API_KEY` are not assumed configured in Humshri-Build. The existing read-only source token is already configured and verified.
+- PR #51 was marked ready and squash-merged into public `main`: merge commit `e9fe7eb67583cb30991ab63aa20480c0e409d6ac`.
+- The new agent workflow is present on main, but it has not been dispatched; no live agent, Cloudflare inference, Gemini inference, lease mutation, candidate generation, Attestor, Draft PR creation or APK build was run.
+- The scheduled read-only control-plane validation now refreshes metadata attestations daily; its first scheduled execution after merge has not yet been observed.
+- No task is registry-approved as ready; public queue dry-run #9 confirmed the canonical queue is empty.
+- This work did not set `HUMSHRI_ZERO_COST_CONFIRMED` or `HUMSHRI_AGENT_PIPELINE_ENABLED`; activation remains an explicit owner action.
+- `HUMSHRI_PRIVATE_WRITE_TOKEN` and `GEMINI_API_KEY` were not configured by this work and are not assumed present in Humshri-Build. The existing read-only source token is configured and verified.
 - Cloudflare account-level free/billing status and Gemini project quota must be verified by the owner before enabling.
-- This is static/workflow/synthetic validation, not a live end-to-end agent run.
+- This is static/workflow/synthetic validation plus a live read-only queue check, not a live end-to-end agent run.
 - No Android app source, version, APK or physical-device behavior changed.
 
 ## Next safe actions
 
-1. Decide whether to mark PR #51 ready and merge the gated public orchestration code.
-2. Keep activation flags false until the public-repository secrets/variables and $0 account checks are verified.
+1. Observe the first scheduled read-only validation run after merge and confirm a fresh metadata artifact is produced.
+2. Keep the two activation variables unset until public-repository secrets, $0 account/quota conditions and the private write token are verified.
 3. Approve a canonical registry task (status/priority/target_build/opt-in) only after explicit user decision.
-4. Run a no-write public queue scan after merge; expected current result is no eligible task.
-5. A live disposable Draft PR is a separate acceptance gate; do not activate automatically.
+4. A live disposable Draft PR remains a separate acceptance gate; do not activate automatically.
 
 ## Rollback
 
@@ -71,8 +70,9 @@ Close/revert PR #51 if any trust-boundary issue is found. The existing public va
 
 ## Checkpoint commit provenance
 
-- Workflow and test code validated at `b81712f03cd581fcfaea94ec07e0b85f7cf66568`.
-- This checkpoint document was added in follow-up documentation-only commit `3018599fb658d00053c6017b4872ebe9b0e0e38e`; it does not alter workflow or test code.
+- Workflow and test code validated at `5b55fe166cc5457981a9b0febafcb1bd404483f4`.
+- PR #51 squash-merged at `e9fe7eb67583cb30991ab63aa20480c0e409d6ac`.
+- Checkpoint was first added in documentation-only commit `3018599fb658d00053c6017b4872ebe9b0e0e38e`, then updated with the final queue/merge evidence on main.
 
 
 ## Renewable attestation and exact-source queue dry run
