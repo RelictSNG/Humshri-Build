@@ -4,6 +4,7 @@ import unittest
 
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
+VALIDATION_WORKFLOW = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
 
 
 def step_block(title):
@@ -41,6 +42,15 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('report.get("network") == "disabled"', WORKFLOW)
         self.assertIn('report.get("secrets_mounted") is False', WORKFLOW)
         self.assertIn("persist-credentials: false", WORKFLOW)
+
+    def test_validation_attestation_is_refreshed_and_freshness_bounded(self):
+        self.assertIn('cron: "31 2 * * *"', VALIDATION_WORKFLOW)
+        self.assertIn('if [[ "$GITHUB_EVENT_NAME" == "push" || "$GITHUB_EVENT_NAME" == "schedule" ]]; then', VALIDATION_WORKFLOW)
+        self.assertIn("retention-days: 30", VALIDATION_WORKFLOW)
+        self.assertIn("status=success&per_page=20", WORKFLOW)
+        self.assertIn('run.get("event") not in {"push", "schedule"}', WORKFLOW)
+        self.assertIn("timedelta(hours=48)", WORKFLOW)
+        self.assertIn('item.get("expired") is False', WORKFLOW)
 
     def test_sensitive_outputs_stay_under_runner_temp(self):
         self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
