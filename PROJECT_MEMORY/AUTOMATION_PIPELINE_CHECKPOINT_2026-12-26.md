@@ -38,6 +38,11 @@ Automation/control-plane only. Android application source, Android builds, APK g
 - Artifact: `Humshri-Automation-Fixture-27`, ID `17933461410`, 577 bytes, SHA-256 `d5fe596da8a6dd3a2f02c72b251f33175a1f188db448fd9067de7f9526a394a0`.
 - Public workflow commit tested: `1d78ea792ba2d2380f3e186474e6f6dd866c1c22`.
 - The private PR's own Actions jobs report `runner_id=0` and no steps (private runner allocation unavailable); the full equivalent suite and exact path classifier were instead run successfully on the public runner.
+
+- Private automation PR #130 merged successfully to private main as commit `ccbf3a496a7d50f01bfde28c643464f42ad15cec`.
+- Post-merge fixture run #28 / `52003557004` re-tested that exact private main commit: **528/528 tests passed**, 12 public contract tests passed, and `ANDROID_SMOKE_REQUIRED=false`.
+- Post-merge artifact ID `17933264449`, 576 bytes, SHA-256 `d9f2ff5d858e14015ce84d500e8520493d09266387d5e19fa6b2a047e5801674`.
+
 - The source read token was successfully used for private checkout. No private write or model credentials were used.
 
 ## Failure history / corrections
