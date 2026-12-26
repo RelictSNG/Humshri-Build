@@ -1,8 +1,8 @@
 {
-  "request_id": "control-plane-0045-lease-renewal-fix-20261226-04",
+  "request_id": "control-plane-0045-full-python-suite-20261226-09",
   "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "740e743cd3e4528b563891685615558fc5f0f7d7",
-  "suite": "agent-runtime-unit-tests",
-  "requested_at": "2026-12-26T03:55:00+03:00",
-  "reason": "Re-trigger exact pinned private agent-runtime validation after baseline allowlist fix."
+  "expected_sha": "7a5aae24120ba4a3282ebacc8ba6e3d2a79d1a41",
+  "suite": "full-python-agent-and-project-state-tests",
+  "requested_at": "2026-12-26T01:25:20.182Z",
+  "reason": "Validate exact current process branch including the latest schema-v2 project-state snapshot, shared 0045 baseline policy, lease-renewal regression fix, complete offline Python suite and project-state validator. No app build/release."
 }
