@@ -396,7 +396,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "lease_renewed=false" >> "$GITHUB_OUTPUT"
-          if [[ "$(cat "$STATE_DIR/status")" != "setup_lease_renewed" ]]; then exit 0; fi
+          if [[ "$(cat "$STATE_DIR/status")" != "bundled" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
@@ -445,7 +445,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "lease_renewed=false" >> "$GITHUB_OUTPUT"
-          if [[ "$(cat "$STATE_DIR/status")" != "bundled" ]]; then exit 0; fi
+          if [[ "$(cat "$STATE_DIR/status")" != "setup_lease_renewed" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
