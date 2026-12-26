@@ -144,7 +144,7 @@ jobs:
                 abort "Missing local action path #{target} referenced by #{path}" unless File.exist?(target)
               else
                 revision = reference.split("@", 2)[1]
-                abort "External action is not pinned to a full commit SHA: #{path}: #{reference}" unless revision && /\\A[0-9a-f]{40}\\z/.match?(revision)
+                abort "External action is not pinned to a full commit SHA: #{path}: #{reference}" unless revision && /\A[0-9a-f]{40}\z/.match?(revision)
               end
             end
           end
