@@ -1,10 +1,6 @@
 name: Humshri Android emulator smoke
 
 on:
-  workflow_run:
-    workflows: ["Humshri public test build"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       build_run_id:
@@ -18,19 +14,14 @@ permissions:
   contents: read
 
 concurrency:
-  group: humshri-android-smoke-${{ github.event.workflow_run.id || inputs.build_run_id }}
+  group: humshri-android-smoke-${{ inputs.build_run_id }}
   cancel-in-progress: false
 
 jobs:
   smoke:
     name: Install and launch the exact published APK
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      WORKFLOW_RUN_ID: ${{ github.event.workflow_run.id || '' }}
-      INPUT_BUILD_RUN_ID: ${{ inputs.build_run_id || '' }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Checkout trusted smoke-test script
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -40,13 +31,11 @@ jobs:
 
       - name: Download and verify the exact build artifact
         shell: bash
+        env:
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "workflow_run" ]]; then
-            BUILD_RUN_ID="$WORKFLOW_RUN_ID"
-          else
-            BUILD_RUN_ID="$INPUT_BUILD_RUN_ID"
-          fi
           if [[ ! "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]; then
             echo "::error::Invalid build run ID"
             exit 1
@@ -86,8 +75,6 @@ jobs:
           test -s candidate/dist/SHA256SUMS.txt
           test -s candidate/SOURCE_REVISION.txt
           (cd candidate/dist && sha256sum --check SHA256SUMS.txt)
-          echo "BUILD_RUN_ID=$BUILD_RUN_ID" >> "$GITHUB_ENV"
-          echo "BUILD_ARTIFACT_NAME=$ARTIFACT_NAME" >> "$GITHUB_ENV"
 
       - name: Smoke-test APK on Android API 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -111,7 +98,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Humshri-Android-Smoke-${{ env.BUILD_RUN_ID || github.run_id }}
+          name: Humshri-Android-Smoke-${{ inputs.build_run_id }}
           path: |
             candidate/ANDROID_EMULATOR_SMOKE.json
             candidate/SOURCE_REVISION.txt
