@@ -1,6 +1,6 @@
 {
-  "source_ref": "maintenance/clean-process-reorg-20261226",
-  "source_sha": "e7a82786dc6b0f8b980605f33af169957ce45837",
+  "source_ref": "main",
+  "source_sha": "78dfb6fa77bdc6b4fb071ea2ba9198ef62e470f2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e"
 }
