@@ -327,7 +327,7 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
           export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_developer_agent > "$STATE_DIR/developer.stdout" 2> "$STATE_DIR/developer.stderr"; then
             echo "::error::Developer stage failed; private diagnostics withheld."
@@ -353,7 +353,7 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
           if ! python3 -m tools.agent_runtime.run_candidate_bundle > "$STATE_DIR/bundle.stdout" 2> "$STATE_DIR/bundle.stderr"; then
             echo "::error::Candidate packaging failed; private diagnostics withheld."
@@ -381,7 +381,7 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
           export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_issue_lease_renew > "$STATE_DIR/renew-test.stdout" 2> "$STATE_DIR/renew-test.stderr"; then
             echo "::error::Lease renewal before candidate tests failed; private diagnostics withheld."
@@ -565,7 +565,7 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
           export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_issue_lease_renew > "$STATE_DIR/renew-review.stdout" 2> "$STATE_DIR/renew-review.stderr"; then
             echo "::error::Lease renewal before review failed; private diagnostics withheld."
@@ -595,7 +595,7 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
           if ! python3 -m tools.agent_runtime.run_reviewer_agent > "$STATE_DIR/reviewer.stdout" 2> "$STATE_DIR/reviewer.stderr"; then
             echo "::error::Independent review failed; private diagnostics withheld."
@@ -629,9 +629,9 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
-          HUMSHRI_REVIEW_EVIDENCE_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/review.out").read_text().splitlines() if x.startswith("review_evidence_json_b64=")))')"
+          HUMSHRI_REVIEW_EVIDENCE_B64="$(sed -n 's/^review_evidence_json_b64=//p' "$STATE_DIR/review.out")"
           export HUMSHRI_REVIEW_EVIDENCE_B64
           if ! python3 -m tools.agent_runtime.run_agent_attestor > "$STATE_DIR/attestor.stdout" 2> "$STATE_DIR/attestor.stderr"; then
             echo "::error::Evidence attestation failed; private diagnostics withheld."
@@ -660,7 +660,7 @@ jobs:
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
           export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
           HUMSHRI_TEST_EVIDENCE_SHA256="$(awk -F= '$1=="test_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
           export HUMSHRI_TEST_EVIDENCE_SHA256
