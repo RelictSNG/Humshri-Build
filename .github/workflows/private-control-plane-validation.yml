@@ -19,7 +19,7 @@ on:
       expected_sha:
         description: Exact private source commit SHA
         required: true
-        default: f2f0f56452799475fef17bda6cabd0c0b25bf378
+        default: 809cf7aa41ff0e3ff32c8a76362c22e0575bd338
         type: string
 
 permissions:
@@ -59,7 +59,7 @@ jobs:
           else
             SOURCE_REF="$INPUT_SOURCE_REF"
             EXPECTED_SHA="$INPUT_EXPECTED_SHA"
-            SUITE="reviewer-attestor-pipeline-contract"
+            SUITE="agent-runtime-unit-tests"
           fi
           if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
@@ -69,7 +69,7 @@ jobs:
             echo "::error::Expected source SHA must be 40 lowercase hex characters"
             exit 1
           fi
-          if [[ "$SUITE" != "reviewer-attestor-pipeline-contract" ]]; then
+          if [[ "$SUITE" != "agent-runtime-unit-tests" ]]; then
             echo "::error::Unsupported validation suite"
             exit 1
           fi
@@ -132,9 +132,8 @@ jobs:
             -w /workspace \
             "$PYTHON_IMAGE" \
             sh -eu -c '
-              python -m unittest discover -s tests/agent_runtime -p test_reviewer_agent.py
-              python -m unittest discover -s tests/agent_runtime -p test_run_agent_attestor.py
-              python -m unittest discover -s tests/agent_runtime -p test_pipeline_contracts.py
+              python -m compileall -q tools/agent_runtime tests/agent_runtime
+              python -m unittest discover -s tests/agent_runtime -p "test_*.py"
             ' >"$LOG" 2>&1
           RESULT=$?
           set -e
@@ -153,7 +152,7 @@ jobs:
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
-              "suite": "reviewer-attestor-pipeline-contract",
+              "suite": "agent-runtime-unit-tests",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
               "summary": summaries,
