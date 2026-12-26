@@ -65,7 +65,7 @@ jobs:
               raise SystemExit("validation workflow SHA is invalid")
           if not re.fullmatch(r"Humshri-Control-Plane-Validation-[1-9][0-9]*", request["validation_artifact_name"]):
               raise SystemExit("validation artifact name is invalid")
-          if request["source_ref"] != "maintenance/clean-process-reorg-20261226":
+          if request["source_ref"] != "main":
               raise SystemExit("private source ref is not the reviewed process branch")
 
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
