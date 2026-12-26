@@ -38,6 +38,8 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 ## Build status and source
 
+**Current test build:** `0.002.0045` (version code 48).
+
 - Latest CI-built candidate: **0.002.0046** (version code **49**).
 - Public build run: [#83](https://github.com/RelictSNG/Humshri-Build/actions/runs/51866711959).
 - APK SHA-256: `4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3`.

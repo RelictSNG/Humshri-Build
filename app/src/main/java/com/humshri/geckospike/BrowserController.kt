@@ -101,15 +101,6 @@ class BrowserController(
     private var nativePipRecoveryRequestStarted = false
     private var nativePipRecoveryTabId: String? = null
     private var nativePipRecoveryTimeout: Runnable? = null
-    private var nativePipFrameProbePending = false
-    private var nativePipFrameProbeSessionAttached = false
-    private var nativePipFrameProbeSourceReady = false
-    private var nativePipCloneCompositeReady = false
-    private var nativePipFrameProbeTabId: String? = null
-    private var nativePipFrameProbeSourceSession: GeckoSession? = null
-    private var nativePipFrameProbeTimeout: Runnable? = null
-    private var nativePipFrameProbeLastRequestedAtMs = 0L
-    private val nativePipInitialFrameTimeoutMs = 5_000L
     var nativePipDisplaySession by mutableStateOf<GeckoSession?>(null)
         private set
     val displayedSession: GeckoSession
@@ -121,43 +112,6 @@ class BrowserController(
         get() = tabs.firstOrNull { it.id == activeTabId } ?: tabs.first()
 
     init {
-        HumshriPipSessionHolder.setSessionFinishedListener { source, _ ->
-            if (nativePipSourceSession === source) {
-                nativePipTabId = null
-                nativePipSourceSession = null
-                nativePipCloneSession = null
-                nativePipPendingCloneSession = null
-                nativePipPendingCloneView = null
-                nativePipCloneView = null
-                nativePipDisplaySession = null
-                nativeClonePipModeNotified = false
-                clearNativePipFrameProbe("dedicated_activity_finished")
-                clearNativePipRecovery("dedicated_activity_finished")
-            }
-        }
-        HumshriPipSessionHolder.setSessionAttachedListener { source, _ ->
-            val tab = tabs.firstOrNull { it.session === source }
-            if (tab != null &&
-                nativePipFrameProbePending &&
-                nativePipFrameProbeTabId == tab.id &&
-                nativePipFrameProbeSourceSession === source
-            ) {
-                nativePipFrameProbeSessionAttached = true
-                requestNativePipFrameProbe(tab, "dedicated_activity_session_attached")
-            }
-        }
-        HumshriPipSessionHolder.setCloneFirstCompositeListener { source, clone ->
-            if (nativePipFrameProbePending &&
-                nativePipRecoveryPending &&
-                nativePipFrameProbeSourceSession === source &&
-                nativePipPendingCloneSession === clone &&
-                nativePipRecoveryTabId == nativePipFrameProbeTabId
-            ) {
-                nativePipCloneCompositeReady = true
-                PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_CLONE_COMPOSITE_READY tab=${nativePipRecoveryTabId}")
-                maybeCompleteNativePipCloneReplacement(nativePipRecoveryTabId!!)
-            }
-        }
         val (saved, savedActive) = sessionStore.restore()
         if (saved.isEmpty()) {
             createTab(privateMode = false, activate = true)
@@ -233,152 +187,6 @@ class BrowserController(
         persist()
     }
 
-    private fun beginNativePipFrameProbe(tab: BrowserTab, reason: String, isRecovery: Boolean) {
-        nativePipFrameProbePending = true
-        nativePipFrameProbeTabId = tab.id
-        nativePipFrameProbeSourceSession = tab.session
-        nativePipFrameProbeSessionAttached = false
-        nativePipFrameProbeSourceReady = false
-        nativePipCloneCompositeReady = false
-        nativePipFrameProbeLastRequestedAtMs = 0L
-        nativePipFrameProbeTimeout?.let(nativePipRecoveryHandler::removeCallbacks)
-        nativePipFrameProbeTimeout = null
-        PipDiagnostics.record(
-            context,
-            "PIP_VIDEO_FRAME_PROBE_BEGIN tab=${tab.id} reason=$reason recovery=$isRecovery"
-        )
-        if (!isRecovery) {
-            val timeout = Runnable {
-                if (!nativePipFrameProbePending ||
-                    nativePipFrameProbeTabId != tab.id ||
-                    nativePipFrameProbeSourceSession !== tab.session ||
-                    nativePipRecoveryPending
-                ) return@Runnable
-                PipDiagnostics.record(context, "PIP_INITIAL_FRAME_PROBE_TIMEOUT tab=${tab.id}")
-                clearNativePipFrameProbe("initial_frame_timeout")
-                if (HumshriPipSessionHolder.isShowingSource(tab.session)) {
-                    HumshriPipSessionHolder.closeFromBrowser(tab.session)
-                } else {
-                    HumshriPipSessionHolder.cancelPrestartedActivity()
-                }
-            }
-            nativePipFrameProbeTimeout = timeout
-            nativePipRecoveryHandler.postDelayed(timeout, nativePipInitialFrameTimeoutMs)
-        }
-    }
-
-    private fun requestNativePipFrameProbe(tab: BrowserTab, reason: String) {
-        if (!nativePipFrameProbePending ||
-            !nativePipFrameProbeSessionAttached ||
-            nativePipFrameProbeTabId != tab.id ||
-            nativePipFrameProbeSourceSession !== tab.session
-        ) return
-        val now = SystemClock.elapsedRealtime()
-        if (nativePipFrameProbeLastRequestedAtMs > 0L &&
-            now - nativePipFrameProbeLastRequestedAtMs < 250L
-        ) return
-        val port = tab.pipControlPort
-        if (port == null) {
-            PipDiagnostics.record(context, "PIP_VIDEO_FRAME_PROBE_WAIT_CONTROL_PORT tab=${tab.id} reason=$reason")
-            return
-        }
-        val result = runCatching {
-            port.postMessage(
-                JSONObject()
-                    .put("type", "probeVideoFrame")
-                    .put("videoId", tab.activeVideoElementId ?: 0)
-            )
-        }
-        if (result.isSuccess) {
-            nativePipFrameProbeLastRequestedAtMs = now
-            PipDiagnostics.record(context, "PIP_VIDEO_FRAME_PROBE_REQUESTED tab=${tab.id} reason=$reason")
-        } else {
-            PipDiagnostics.record(
-                context,
-                "PIP_VIDEO_FRAME_PROBE_SEND_FAILED tab=${tab.id} reason=$reason error=${result.exceptionOrNull()?.javaClass?.simpleName}"
-            )
-        }
-    }
-
-    private fun clearNativePipFrameProbe(reason: String) {
-        nativePipFrameProbeTimeout?.let(nativePipRecoveryHandler::removeCallbacks)
-        nativePipFrameProbeTimeout = null
-        if (nativePipFrameProbePending) {
-            PipDiagnostics.record(
-                context,
-                "PIP_VIDEO_FRAME_PROBE_CLEARED tab=${nativePipFrameProbeTabId ?: "none"} reason=$reason"
-            )
-        }
-        nativePipFrameProbePending = false
-        nativePipFrameProbeSessionAttached = false
-        nativePipFrameProbeSourceReady = false
-        nativePipCloneCompositeReady = false
-        nativePipFrameProbeTabId = null
-        nativePipFrameProbeSourceSession = null
-        nativePipFrameProbeLastRequestedAtMs = 0L
-    }
-
-    private fun handleNativePipFrameProbeEvent(
-        tab: BrowserTab,
-        event: String,
-        video: JSONObject?,
-        isTopLevel: Boolean,
-        probedVideoId: Int
-    ) {
-        if (!isTopLevel || !nativePipFrameProbePending ||
-            !nativePipFrameProbeSessionAttached ||
-            nativePipFrameProbeTabId != tab.id ||
-            nativePipFrameProbeSourceSession !== tab.session
-        ) return
-
-        val activeVideoId = tab.activeVideoElementId
-        val videoIdentityMatches = activeVideoId == null || probedVideoId == activeVideoId
-        val confirmed = videoIdentityMatches && YouTubeVideoEventPolicy.isConfirmedInitialPipFrame(
-            event = event,
-            readyState = video?.optInt("readyState", 0) ?: 0,
-            videoWidth = video?.optInt("width", 0) ?: 0,
-            videoHeight = video?.optInt("height", 0) ?: 0,
-            isPaused = video?.optBoolean("paused", true) ?: true,
-            isEnded = video?.optBoolean("ended", true) ?: true,
-            isConnected = video?.optBoolean("connected", false) ?: false
-        )
-        if (confirmed) {
-            PipDiagnostics.record(context, "PIP_VIDEO_FRAME_PROBE_CONFIRMED tab=${tab.id} event=$event")
-            if (nativePipRecoveryPending && nativePipRecoveryTabId == tab.id) {
-                nativePipFrameProbeSourceReady = true
-                PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_SOURCE_FRAME_READY tab=${tab.id}")
-                maybeCompleteNativePipCloneReplacement(tab.id)
-            } else {
-                val clone = HumshriPipSessionHolder.pipSession
-                if (clone != null && HumshriPipSessionHolder.isShowingSource(tab.session)) {
-                    clearNativePipFrameProbe("initial_frame_confirmed")
-                    HumshriPipSessionHolder.markFirstFrameReady(tab.session, clone)
-                } else {
-                    clearNativePipFrameProbe("confirmed_without_active_clone")
-                }
-            }
-            return
-        }
-
-        if (event in setOf(
-                "video_playing",
-                "video_loadeddata",
-                "video_canplay",
-                "video_canplaythrough",
-                "video_node_added",
-                "video_node_reparented"
-            )
-        ) {
-            requestNativePipFrameProbe(tab, event)
-        } else if (event.startsWith("native_video_frame_probe_")) {
-            PipDiagnostics.record(
-                context,
-                "PIP_VIDEO_FRAME_PROBE_NOT_CONFIRMED tab=${tab.id} event=$event " +
-                    "paused=${video?.optBoolean("paused", true)} readyState=${video?.optInt("readyState", 0)}"
-            )
-        }
-    }
-
     private fun attachPipLifecycleDiagnostics(tab: BrowserTab) {
         if (tab.isIncognito) return
         val extension = pipDiagnosticsExtension ?: return
@@ -441,13 +249,6 @@ class BrowserController(
                         videoHeight = videoState?.optInt("height", 0) ?: 0,
                         isPaused = videoState?.optBoolean("paused", false) ?: false
                     )
-                    handleNativePipFrameProbeEvent(
-                        tab,
-                        event,
-                        videoState,
-                        sender.isTopLevel(),
-                        videoState?.optInt("videoId", 0) ?: 0
-                    )
                     if (sender.isTopLevel() && videoFrameSignal &&
                         nativePipExitAwaitingFirstComposite && nativePipExitSourceSession === tab.session &&
                         nativePipExitSourceAttachedView != null) {
@@ -491,13 +292,6 @@ class BrowserController(
                         }
                     })
                     PipDiagnostics.record(context, "WEB_PIP_CONTROL_CONNECTED tab=${tab.id}")
-                    if (nativePipFrameProbePending &&
-                        nativePipFrameProbeSessionAttached &&
-                        nativePipFrameProbeTabId == tab.id &&
-                        nativePipFrameProbeSourceSession === tab.session
-                    ) {
-                        requestNativePipFrameProbe(tab, "control_port_connected")
-                    }
                     if (nativePipExitAwaitingFirstComposite && nativePipExitSourceSession === tab.session &&
                         nativePipExitSourceAttachedView != null) {
                         runCatching {
@@ -570,10 +364,7 @@ class BrowserController(
             val videoElementChanged = previousVideoId != null && previousVideoId != videoId
             val nativePipActiveForTab = nativePipTabId == tab.id &&
                 nativePipSourceSession === tab.session &&
-                HumshriPipSessionHolder.hasActiveSession &&
-                HumshriPipSessionHolder.isShowingSource(tab.session) &&
-                !HumshriPipSessionHolder.isClosing &&
-                !HumshriPipSessionHolder.isReturning
+                (context as? Activity)?.isInPictureInPictureMode == true
             val sourceChanged = YouTubeVideoEventPolicy.shouldScheduleRecoveryForVideoSourceChange(
                 previousSource = previousVideoSource,
                 currentSource = currentVideoSource,
@@ -669,7 +460,6 @@ class BrowserController(
                     lastFullscreenTabId = tab.id
                     lastFullscreenExitAtMs = SystemClock.elapsedRealtime()
                 }
-                HumshriPipSessionHolder.updateSourceFullscreen(session, fullScreen)
                 PipDiagnostics.record(context, "FULLSCREEN_CALLBACK full=$fullScreen tab=${tab.id} active=$activeTabId fullscreenTab=$fullscreenTabId lastFullscreenTab=$lastFullscreenTabId")
             }
 
@@ -1063,21 +853,22 @@ class BrowserController(
                     videoDetails: PictureInPictureController.VideoDetails
                 ) {
                     val eligibleFullscreenTransition = isFullscreenPipEligible(tab.id)
-                    val nativeHomeHandoff = nativePipTabId == tab.id && pipRequestPending
+                    val nativeHomeHandoff = PictureInPicturePolicy.shouldAcceptNativeGeckoCallback(
+                        nativeTabMatches = nativePipTabId == tab.id,
+                        requestPending = pipRequestPending,
+                        activityInPictureInPicture = (context as? Activity)?.isInPictureInPictureMode == true
+                    )
                     val nativePipRecovery = nativePipRecoveryPending &&
                         nativePipRecoveryRequestStarted &&
                         nativePipRecoveryTabId == tab.id &&
                         nativePipSourceSession === session &&
-                        HumshriPipSessionHolder.hasActiveSession &&
-                        HumshriPipSessionHolder.isShowingSource(session) &&
-                        !HumshriPipSessionHolder.isClosing &&
-                        !HumshriPipSessionHolder.isReturning
+                        (context as? Activity)?.isInPictureInPictureMode == true
                     val rejectReason = when {
                         session !== tab.session -> "stale_session"
                         tab.id != activeTabId -> "inactive_tab"
                         !eligibleFullscreenTransition && !nativeHomeHandoff -> "not_fullscreen_eligible"
                         placementToken.isBlank() -> "blank_placement_token"
-                        (HumshriPipSessionHolder.hasActiveSession && !nativePipRecovery) ||
+                        HumshriPipSessionHolder.hasActiveSession ||
                             (nativePipCloneSession != null && !nativePipRecovery) -> "pip_session_already_active"
                         else -> null
                     }
@@ -1095,15 +886,14 @@ class BrowserController(
                     PipDiagnostics.record(context, "GECKO_EXIT_CALLBACK tab=${tab.id} currentSession=${session === tab.session}")
                     if (session === tab.session) {
                         if (nativePipSourceSession === session) {
-                            if (PipSessionAdoptionPolicy.shouldIgnoreSourceExit(
-                                    callbackMatchesCurrentSource = HumshriPipSessionHolder.isShowingSource(session),
-                                    cleanupStarted = HumshriPipSessionHolder.isClosing ||
-                                        HumshriPipSessionHolder.isReturning
-                                )
-                            ) {
-                                PipDiagnostics.record(context, "PIP_EXIT_IGNORED staleSourceOrCleanup=true")
-                            } else if (!scheduleNativePipRecovery(tab, session)) {
-                                HumshriPipSessionHolder.closeFromGecko(session)
+                            val activity = context as? Activity
+                            val recoveryScheduled = scheduleNativePipRecovery(tab, session)
+                            if (!recoveryScheduled) {
+                                finishNativePipClone(notifyGecko = false, captureExitFrame = true)
+                                if (activity?.isInPictureInPictureMode == true) {
+                                    runCatching { activity.moveTaskToBack(true) }
+                                    PipDiagnostics.record(context, "NATIVE_PIP_CLOSED_BY_GECKO_VIDEO_EXIT")
+                                }
                             }
                         } else {
                             HumshriPipSessionHolder.closeFromGecko(session)
@@ -1115,7 +905,7 @@ class BrowserController(
     }
 
     private fun recoverCrashedSession(tab: BrowserTab, crashedSession: GeckoSession) {
-        if (HumshriPipSessionHolder.isShowingSource(crashedSession)) {
+        if (HumshriPipSessionHolder.isSourceSession(crashedSession)) {
             HumshriPipSessionHolder.closeFromGecko(crashedSession)
         }
         if (activeMediaTabId == tab.id) {
@@ -1171,16 +961,13 @@ class BrowserController(
         nativePipRecoveryRequestStarted = false
         nativePipRecoveryTabId = null
         if (wasPending) {
-            clearNativePipFrameProbe("recovery_clear_$reason")
             PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_CLEARED reason=$reason")
         }
     }
 
     private fun scheduleNativePipRecovery(tab: BrowserTab, source: GeckoSession): Boolean {
-        if (!HumshriPipSessionHolder.hasActiveSession ||
-            HumshriPipSessionHolder.isClosing ||
-            HumshriPipSessionHolder.isReturning ||
-            !HumshriPipSessionHolder.isShowingSource(source) ||
+        val activity = context as? Activity ?: return false
+        if (!activity.isInPictureInPictureMode ||
             nativePipSourceSession !== source ||
             nativePipCloneSession == null ||
             nativePipTabId != tab.id
@@ -1207,8 +994,12 @@ class BrowserController(
 
             PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_TIMEOUT tab=${tab.id}")
             clearNativePipRecovery("timeout")
-            HumshriPipSessionHolder.closeFromGecko(source)
-            PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_FALLBACK_CLOSED")
+            finishNativePipClone(notifyGecko = false)
+            if (activity.isInPictureInPictureMode && !activity.isFinishing) {
+                runCatching { activity.moveTaskToBack(true) }
+                    .onSuccess { PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_FALLBACK_CLOSED") }
+                    .onFailure { PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_FALLBACK_CLOSE_ERROR ${it.javaClass.simpleName}: ${it.message}") }
+            }
         }
         nativePipRecoveryTimeout = timeout
         nativePipRecoveryHandler.postDelayed(timeout, NATIVE_PIP_RECOVERY_GRACE_MS)
@@ -1223,12 +1014,8 @@ class BrowserController(
             ) return@post
 
             val source = nativePipSourceSession
-            if (source == null || !source.isOpen ||
-                !HumshriPipSessionHolder.hasActiveSession ||
-                !HumshriPipSessionHolder.isShowingSource(source) ||
-                HumshriPipSessionHolder.isClosing ||
-                HumshriPipSessionHolder.isReturning
-            ) {
+            val activity = context as? Activity
+            if (source == null || !source.isOpen || activity?.isInPictureInPictureMode != true) {
                 clearNativePipRecovery("source_or_activity_unavailable")
                 return@post
             }
@@ -1239,11 +1026,11 @@ class BrowserController(
                 source.getSessionPictureInPicture().request().accept(
                     { _: Void? ->
                         nativePipRecoveryHandler.post {
-                            requestNativePipFrameProbe(tab, "recovery_request_completed")
                             PipDiagnostics.record(
                                 context,
-                                "NATIVE_PIP_RECOVERY_REQUEST_COMPLETED tab=${tab.id} pendingClone=${nativePipPendingCloneSession != null} waitingForPresentedVideoFrame=true"
+                                "NATIVE_PIP_RECOVERY_REQUEST_COMPLETED tab=${tab.id} pendingClone=${nativePipPendingCloneSession != null} firstFrameGate=true"
                             )
+                            completeNativePipCloneReplacement(tab.id)
                         }
                     },
                     { error: Throwable? ->
@@ -1268,68 +1055,85 @@ class BrowserController(
         }
     }
 
-    private fun maybeCompleteNativePipCloneReplacement(tabId: String) {
-        if (!nativePipFrameProbePending ||
-            !nativePipFrameProbeSessionAttached ||
-            !nativePipFrameProbeSourceReady ||
-            !nativePipCloneCompositeReady
-        ) return
-        completeNativePipCloneReplacement(tabId)
-    }
-
     private fun completeNativePipCloneReplacement(tabId: String) {
+        val activity = context as? Activity
         val source = nativePipSourceSession
+        val previousClone = nativePipCloneSession
+        val previousView = nativePipCloneView ?: attachedGeckoView
         val replacementClone = nativePipPendingCloneSession
-        val activeClone = HumshriPipSessionHolder.pipSession
+        val replacementView = nativePipPendingCloneView
 
         if (!nativePipRecoveryPending ||
             !nativePipRecoveryRequestStarted ||
             nativePipRecoveryTabId != tabId ||
-            !nativePipFrameProbeSourceReady ||
-            !nativePipCloneCompositeReady ||
             source == null ||
+            previousClone == null ||
+            previousView == null ||
             replacementClone == null ||
-            activeClone !== replacementClone ||
-            !HumshriPipSessionHolder.isShowingSource(source) ||
-            HumshriPipSessionHolder.isClosing ||
-            HumshriPipSessionHolder.isReturning
+            replacementView == null ||
+            activity?.isInPictureInPictureMode != true ||
+            replacementView.getSession() !== replacementClone
         ) {
-            PipDiagnostics.record(context, "PIP_ACTIVITY_ADOPTION_READY_REJECTED staleOrIncomplete=true")
+            PipDiagnostics.record(context, "NATIVE_PIP_REPLACEMENT_READY_REJECTED staleOrIncomplete=true")
             rollbackNativePipReplacement("stale_ready_callback")
             return
         }
 
-        // The page control port has now confirmed requestVideoFrameCallback on the active video,
-        // and the replacement clone is attached to the dedicated Activity's primary SurfaceView.
+        // The Gecko actor resolves request() only after requestVideoFrameCallback
+        // has observed the first image in the replacement PiP video container.
+        replacementView.alpha = 1f
+        PipDiagnostics.record(context, "NATIVE_PIP_REPLACEMENT_FIRST_FRAME_READY overlayRevealed=true")
+
+        // The initial Compose GeckoView remains bound to nativePipDisplaySession.
+        // Keep that first clone alive as a last-frame underlay. Later temporary
+        // overlays can be retired once their successor is ready.
+        if (previousView !== attachedGeckoView) {
+            if (previousView.getSession() === previousClone) {
+                runCatching { previousView.releaseSession() }
+            }
+            runCatching { previousClone.compositorController.onPipModeChanged(false) }
+            runCatching { previousClone.close() }
+            runCatching { (previousView.parent as? ViewGroup)?.removeView(previousView) }
+        }
+
         nativePipCloneSession = replacementClone
+        nativePipCloneView = replacementView
         nativePipPendingCloneSession = null
         nativePipPendingCloneView = null
-        clearNativePipFrameProbe("replacement_frame_confirmed")
-        HumshriPipSessionHolder.markFirstFrameReady(source, replacementClone)
-        clearNativePipRecovery("dedicated_activity_adoption_frame_confirmed")
+        clearNativePipRecovery("replacement_first_frame_ready")
+        if (!nativeClonePipModeNotified) notifyNativeClonePipMode()
         PipDiagnostics.record(
             context,
-            "PIP_ACTIVITY_ADOPTION_FRAME_CONFIRMED tab=$tabId surfaceView=true"
+            "NATIVE_PIP_REPLACEMENT_COMMITTED underlayRetained=${previousView === attachedGeckoView} activeOverlay=true"
         )
     }
 
     private fun rollbackNativePipReplacement(reason: String, expectedClone: GeckoSession? = null) {
-        clearNativePipFrameProbe("replacement_rollback_$reason")
         val pendingClone = nativePipPendingCloneSession?.takeIf {
             expectedClone == null || it === expectedClone
         } ?: expectedClone
-        val source = nativePipSourceSession
-        if (pendingClone != null && HumshriPipSessionHolder.pipSession === pendingClone && source != null) {
-            PipDiagnostics.record(context, "PIP_ACTIVITY_ADOPTION_FAILED_CLOSE_ACTIVE reason=$reason")
-            HumshriPipSessionHolder.closeFromBrowser(source)
-        } else if (pendingClone != null && pendingClone !== nativePipCloneSession) {
+        val pendingView = if (pendingClone != null && pendingClone === nativePipPendingCloneSession) {
+            nativePipPendingCloneView
+        } else {
+            null
+        }
+
+        pendingView?.let { view ->
+            if (view.getSession() === pendingClone) {
+                runCatching { view.releaseSession() }
+            }
+        }
+        if (pendingView != null) {
+            runCatching { (pendingView.parent as? ViewGroup)?.removeView(pendingView) }
+        }
+        if (pendingClone != null && pendingClone !== nativePipCloneSession) {
+            runCatching { pendingClone.compositorController.onPipModeChanged(false) }
             runCatching { pendingClone.close() }
         }
         if (pendingClone === nativePipPendingCloneSession) {
             nativePipPendingCloneSession = null
             nativePipPendingCloneView = null
         }
-        clearNativePipRecovery("replacement_rollback_$reason")
         PipDiagnostics.record(context, "NATIVE_PIP_REPLACEMENT_ROLLED_BACK reason=$reason")
     }
 
@@ -2018,30 +1822,13 @@ class BrowserController(
         videoDetails: PictureInPictureController.VideoDetails
     ) {
         val activity = context as? Activity
-        val recoveringNativePip = nativePipRecoveryPending &&
-            nativePipRecoveryRequestStarted &&
-            nativePipRecoveryTabId == sourceTab.id &&
-            nativePipSourceSession === sourceTab.session &&
-            HumshriPipSessionHolder.hasActiveSession &&
-            HumshriPipSessionHolder.isShowingSource(sourceTab.session) &&
-            !HumshriPipSessionHolder.isClosing &&
-            !HumshriPipSessionHolder.isReturning
         val earlyReason = when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> "sdk_below_26"
             activity == null -> "context_not_activity"
-            sourceTab.id != activeTabId -> "inactive_tab"
-            placementToken.isBlank() -> "blank_placement_token"
-            HumshriPipSessionHolder.hasActiveSession && !recoveringNativePip -> "pip_session_already_active"
-            nativePipCloneSession != null && !recoveringNativePip -> "native_clone_already_active"
+            HumshriPipSessionHolder.hasActiveSession -> "pip_session_already_active"
             else -> null
         }
-        PipDiagnostics.record(
-            context,
-            "OPEN_PIP_BEGIN tab=${sourceTab.id} activity=${activity?.javaClass?.simpleName ?: "null"} " +
-                "sdk=${Build.VERSION.SDK_INT} tokenPresent=${placementToken.isNotBlank()} " +
-                "video=${videoDetails.videoWidth}x${videoDetails.videoHeight} recovery=$recoveringNativePip " +
-                "reject=${earlyReason ?: "none"}"
-        )
+        PipDiagnostics.record(context, "OPEN_PIP_BEGIN tab=${sourceTab.id} activity=${activity?.javaClass?.simpleName ?: "null"} sdk=${Build.VERSION.SDK_INT} tokenPresent=${placementToken.isNotBlank()} video=${videoDetails.videoWidth}x${videoDetails.videoHeight} reject=${earlyReason ?: "none"}")
         if (earlyReason != null) {
             pipRequestPending = false
             return
@@ -2059,103 +1846,118 @@ class BrowserController(
             PipDiagnostics.record(context, "PIP_CLONE_OPEN_BEGIN")
             clone.open(runtime)
             PipDiagnostics.record(context, "PIP_CLONE_OPEN_OK")
-            beginNativePipFrameProbe(
-                sourceTab,
-                reason = if (recoveringNativePip) "replacement_clone_opened" else "initial_clone_opened",
-                isRecovery = recoveringNativePip
-            )
-
-            val pending = PendingPipSession(
-                pipSession = clone,
-                sourceSession = sourceTab.session,
-                sourceTabId = sourceTab.id,
-                videoWidth = width,
-                videoHeight = height,
-                sourceFullscreen = fullscreenTabId == sourceTab.id
-            )
-            if (recoveringNativePip) {
-                nativePipPendingCloneSession = clone
-                nativePipPendingCloneView = null
-                val adopted = HumshriPipSessionHolder.adoptSession(pending)
-                if (!adopted) {
-                    if (HumshriPipSessionHolder.isClosing || HumshriPipSessionHolder.isReturning) {
-                        throw IllegalStateException("Dedicated PiP Activity is already closing")
-                    }
-                    PipDiagnostics.record(context, "PIP_ACTIVITY_ADOPTION_QUEUED tab=${sourceTab.id}")
-                    activity!!.startActivity(
-                        Intent(activity, HumshriPipActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            .putExtra(HumshriPipActivity.EXTRA_WAIT_FOR_FRAME_READY, true)
-                    )
-                } else {
-                    PipDiagnostics.record(context, "PIP_ACTIVITY_ADOPTION_REQUESTED tab=${sourceTab.id} stableSurface=true")
+            if (nativePipTabId == sourceTab.id) {
+                val recoveringNativePip = nativePipRecoveryPending &&
+                    nativePipRecoveryRequestStarted &&
+                    nativePipRecoveryTabId == sourceTab.id &&
+                    nativePipSourceSession === sourceTab.session &&
+                    activity!!.isInPictureInPictureMode
+                val previousClone = nativePipCloneSession
+                if (previousClone != null && !recoveringNativePip) {
+                    throw IllegalStateException("Native PiP clone already exists outside recovery")
                 }
-                nativePipCloneSession = clone
-            } else {
-                if (HumshriPipSessionHolder.hasActiveSession) {
-                    throw IllegalStateException("A dedicated PiP session is already active")
-                }
+                PipDiagnostics.record(context, "NATIVE_CLONE_ATTACH_BEGIN tab=${sourceTab.id} recovery=$recoveringNativePip")
                 sourceTab.session.getSessionPictureInPicture().setKeepActive(true)
-                nativePipTabId = sourceTab.id
-                nativePipSourceSession = sourceTab.session
-                nativePipCloneSession = clone
-                nativePipDisplaySession = null
 
-                val activePipActivity = HumshriPipSessionHolder.getActiveActivity()
-                if (activePipActivity != null) {
-                    val adopted = HumshriPipSessionHolder.adoptSession(pending)
-                    if (!adopted) {
-                        if (HumshriPipSessionHolder.isClosing || HumshriPipSessionHolder.isReturning) {
-                            throw IllegalStateException("Dedicated PiP Activity is already closing")
-                        }
-                        activity!!.startActivity(
-                            Intent(activity, HumshriPipActivity::class.java)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                .putExtra(
-                                    HumshriPipActivity.EXTRA_WAIT_FOR_FRAME_READY,
-                                    true
-                                )
-                        )
+                if (recoveringNativePip) {
+                    if (previousClone == null) {
+                        throw IllegalStateException("Native PiP recovery has no previous clone")
                     }
-                    PipDiagnostics.record(context, "PIP_ACTIVITY_INITIAL_SESSION_ADOPTED waitingActivity=true")
+                    val previousView = nativePipCloneView ?: attachedGeckoView
+                        ?: throw IllegalStateException("Previous native PiP clone view is unavailable")
+                    if (previousView.getSession() !== previousClone) {
+                        throw IllegalStateException("Previous native PiP view no longer owns the active clone")
+                    }
+                    if (nativePipPendingCloneSession != null) {
+                        throw IllegalStateException("A native PiP replacement clone is already pending")
+                    }
+
+                    val replacementView = createNativePipReplacementView(activity!!, previousView)
+                    try {
+                        replacementView.setSession(clone)
+                        nativePipPendingCloneSession = clone
+                        nativePipPendingCloneView = replacementView
+                        clone.loadUri("about:blank")
+                        PipDiagnostics.record(context, "PIP_CLONE_TOKEN_SESSION_PRESERVED navigation=about:blank")
+                        runCatching { clone.compositorController.onPipModeChanged(true) }
+                            .onSuccess {
+                                PipDiagnostics.record(context, "NATIVE_PIP_REPLACEMENT_COMPOSITOR_PIP_MODE true")
+                            }
+                            .onFailure { error ->
+                                nativeClonePipModeNotified = false
+                                PipDiagnostics.record(context, "NATIVE_PIP_REPLACEMENT_COMPOSITOR_PIP_MODE_ERROR ${error.javaClass.simpleName}: ${error.message}")
+                                Log.w("HumshriGecko", "Unable to notify replacement PiP clone compositor", error)
+                            }
+                        PipDiagnostics.record(
+                            context,
+                            "NATIVE_PIP_REPLACEMENT_OVERLAY_ATTACHED viewSessionIsClone=${replacementView.getSession() === clone} oldCloneRetained=true activityInPip=${activity.isInPictureInPictureMode}"
+                        )
+                    } catch (error: Throwable) {
+                        runCatching { (replacementView.parent as? ViewGroup)?.removeView(replacementView) }
+                        throw error
+                    }
                 } else {
-                    HumshriPipSessionHolder.begin(
-                        context = context,
-                        pipSession = clone,
-                        sourceSession = sourceTab.session,
-                        sourceTabId = sourceTab.id,
-                        videoWidth = width,
-                        videoHeight = height,
-                        sourceFullscreen = fullscreenTabId == sourceTab.id
-                    )
-                    PipDiagnostics.record(context, "PIP_ACTIVITY_START_BEGIN newTask=true backend=default_surface_view")
-                    activity!!.startActivity(
-                        Intent(activity, HumshriPipActivity::class.java)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            .putExtra(
-                                HumshriPipActivity.EXTRA_WAIT_FOR_FRAME_READY,
-                                true
-                            )
-                    )
-                    PipDiagnostics.record(context, "PIP_ACTIVITY_START_RETURNED")
+                    val view = attachedGeckoView
+                        ?: throw IllegalStateException("Browser GeckoView is not attached for native PiP clone")
+                    when {
+                        view.getSession() === sourceTab.session -> view.releaseSession()
+                        view.getSession() == null -> Unit // The source session is attached to the full-size keep-alive view.
+                        else -> throw IllegalStateException("Browser GeckoView is occupied by an unexpected session")
+                    }
+                    view.setSession(clone)
+                    nativePipSourceSession = sourceTab.session
+                    nativePipCloneSession = clone
+                    nativePipCloneView = view
+                    nativePipDisplaySession = clone
+                    clone.loadUri("about:blank")
+                    PipDiagnostics.record(context, "PIP_CLONE_TOKEN_SESSION_PRESERVED navigation=about:blank")
+                    PipDiagnostics.record(context, "NATIVE_CLONE_ATTACHED viewSessionIsClone=${view.getSession() === clone} activityInPip=${activity!!.isInPictureInPictureMode}")
+                    notifyNativeClonePipMode()
                 }
+
+                if (width > 0 && height > 0 && activity!!.isInPictureInPictureMode) {
+                    val ratio = (width.toFloat() / height.toFloat()).coerceIn(1f / 2.39f, 2.39f)
+                    activity.setPictureInPictureParams(
+                        PictureInPictureParams.Builder()
+                            .setAspectRatio(Rational((ratio * 1000f).toInt().coerceAtLeast(1), 1000))
+                            .build()
+                    )
+                }
+            } else {
+                HumshriPipSessionHolder.begin(
+                    context = context,
+                    pipSession = clone,
+                    sourceSession = sourceTab.session,
+                    sourceTabId = sourceTab.id,
+                    videoWidth = width,
+                    videoHeight = height
+                )
+                PipDiagnostics.record(context, "PIP_ACTIVITY_START_BEGIN newTask=true")
+                activity!!.startActivity(Intent(activity, HumshriPipActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                PipDiagnostics.record(context, "PIP_ACTIVITY_START_RETURNED")
             }
-            Log.i("HumshriGecko", "Opened/adopted dedicated PiP Activity for tab=${sourceTab.id}")
+            Log.i("HumshriGecko", "Opened dedicated PiP Activity for tab=${sourceTab.id}")
         } catch (error: Throwable) {
-            clearNativePipFrameProbe("open_pip_exception")
             PipDiagnostics.record(context, "OPEN_PIP_EXCEPTION type=${error.javaClass.simpleName} message=${error.message}")
-            Log.e("HumshriGecko", "Unable to launch/adopt dedicated PiP Activity", error)
-            if (HumshriPipSessionHolder.pipSession === clone) {
-                HumshriPipSessionHolder.closeFromBrowser(sourceTab.session)
+            Log.e("HumshriGecko", "Unable to launch dedicated PiP Activity", error)
+            val recoveryCanKeepExistingClone = nativePipRecoveryPending &&
+                nativePipRecoveryRequestStarted &&
+                nativePipRecoveryTabId == sourceTab.id &&
+                nativePipSourceSession === sourceTab.session &&
+                nativePipCloneSession !== clone
+            if (recoveryCanKeepExistingClone) {
+                rollbackNativePipReplacement("open_failed", clone)
+                PipDiagnostics.record(context, "NATIVE_PIP_RECOVERY_NEW_CLONE_FAILED_OLD_CLONE_RETAINED")
+            } else if (nativePipCloneSession === clone && nativePipSourceSession === sourceTab.session) {
+                finishNativePipClone(notifyGecko = true)
+            } else if (nativePipSourceSession === sourceTab.session) {
+                runCatching { clone.close() }
+                restorePreparedNativePipSourceView()
+                nativePipTabId = null
+                pipRequestPending = false
             } else {
                 runCatching { clone.close() }
-            }
-            if (nativePipSourceSession === sourceTab.session && !HumshriPipSessionHolder.hasActiveSession) {
-                runCatching { sourceTab.session.getSessionPictureInPicture().setKeepActive(false) }
-                nativePipTabId = null
-                nativePipSourceSession = null
-                nativePipCloneSession = null
-                HumshriPipSessionHolder.cancelPrestartedActivity()
+                HumshriPipSessionHolder.closeFromBrowser(sourceTab.session)
             }
         } finally {
             pipRequestPending = false
@@ -2209,7 +2011,7 @@ class BrowserController(
         }
         PipDiagnostics.record(
             context,
-            "USER_LEAVE_DEDICATED_PIP_REQUEST tab=${tab?.id ?: "null"} active=$activeTabId " +
+            "USER_LEAVE_NATIVE_PIP_REQUEST tab=${tab?.id ?: "null"} active=$activeTabId " +
                 "fullscreen=${fullscreenTabId == tab?.id} recentFullscreenExit=$recentFullscreenExit " +
                 "mediaPlaying=$mediaPlaying mediaTab=$activeMediaTabId feature=$hasPipFeature " +
                 "pipActive=${HumshriPipSessionHolder.hasActiveSession} pending=$pipRequestPending " +
@@ -2219,77 +2021,48 @@ class BrowserController(
 
         val activeTab = tab ?: return false
         val hostActivity = activity ?: return false
+        val pipParams = PictureInPictureParams.Builder()
+            .setAspectRatio(Rational(16, 9))
+            .build()
+
+        // Keep the source page on its original full-size GeckoView before Android
+        // resizes this Activity to PiP bounds. The visible GeckoView will host the
+        // token-backed clone once Gecko returns it.
         nativePipTabId = activeTab.id
-        nativePipSourceSession = activeTab.session
         pipRequestPending = true
-        runCatching { activeTab.session.getSessionPictureInPicture().setKeepActive(true) }
-            .onFailure { error ->
-                PipDiagnostics.record(context, "PIP_SOURCE_KEEP_ACTIVE_REQUEST_ERROR ${error.javaClass.simpleName}: ${error.message}")
-            }
-
-        // Launch while the browser is foregrounded. The PiP Activity waits for Gecko's clone
-        // and the patched actor's first decoded frame before entering Android PiP.
-        try {
-            hostActivity.startActivity(
-                Intent(hostActivity, HumshriPipActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(HumshriPipActivity.EXTRA_WAIT_FOR_FRAME_READY, true)
-            )
-        } catch (error: Throwable) {
-            pipRequestPending = false
-            clearNativePipFrameProbe("gecko_request_throw")
-            nativePipTabId = null
-            nativePipSourceSession = null
-            runCatching { activeTab.session.getSessionPictureInPicture().setKeepActive(false) }
-            PipDiagnostics.record(context, "PIP_ACTIVITY_PRESTART_FAILED ${error.javaClass.simpleName}: ${error.message}")
-            return false
-        }
-
+        val sourceViewportPrepared = prepareNativePipSourceView(hostActivity, activeTab.session)
         PipDiagnostics.record(
             context,
-            "GECKO_DEDICATED_PIP_REQUEST_BEGIN tab=${activeTab.id} thread=${Thread.currentThread().name}"
+            "GECKO_PIP_REQUEST_BEGIN tab=${activeTab.id} thread=${Thread.currentThread().name} sourceViewportPrepared=$sourceViewportPrepared sourceViewport=${nativePipSourceViewportWidth}x${nativePipSourceViewportHeight}"
         )
         try {
             activeTab.session.getSessionPictureInPicture().request().accept(
                 { _: Void? ->
                     hostActivity.runOnUiThread {
-                        pipRequestPending = false
-                        val clone = HumshriPipSessionHolder.pipSession
-                        if (clone != null && HumshriPipSessionHolder.isShowingSource(activeTab.session)) {
-                            requestNativePipFrameProbe(activeTab, "gecko_request_completed")
-                            PipDiagnostics.record(
-                                context,
-                                "GECKO_DEDICATED_PIP_REQUEST_COMPLETED tab=${activeTab.id} waitingForPresentedVideoFrame=true"
-                            )
-                        } else {
-                            PipDiagnostics.record(context, "GECKO_DEDICATED_PIP_REQUEST_COMPLETED_WITHOUT_CLONE tab=${activeTab.id}")
-                            clearNativePipFrameProbe("request_completed_without_clone")
-                            if (nativePipTabId == activeTab.id) {
-                                runCatching { activeTab.session.getSessionPictureInPicture().setKeepActive(false) }
-                                nativePipTabId = null
-                                nativePipSourceSession = null
-                                nativePipCloneSession = null
-                                HumshriPipSessionHolder.cancelPrestartedActivity()
-                            }
+                        val cloneAttached = nativePipCloneSession != null
+                        PipDiagnostics.record(context, "GECKO_PIP_REQUEST_COMPLETED tab=${activeTab.id} cloneAttached=$cloneAttached")
+                        if (!cloneAttached && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
+                            runCatching { hostActivity.moveTaskToBack(true) }
+                            PipDiagnostics.record(context, "NATIVE_PIP_ABORTED_NO_VIDEO_CLONE")
+                        } else if (!cloneAttached && !hostActivity.isInPictureInPictureMode) {
+                            restorePreparedNativePipSourceView()
+                            nativePipTabId = null
+                            pipRequestPending = false
                         }
                     }
                 },
                 { error: Throwable? ->
                     hostActivity.runOnUiThread {
-                        pipRequestPending = false
-                        clearNativePipFrameProbe("gecko_request_failed")
-                        PipDiagnostics.record(
-                            context,
-                            "GECKO_DEDICATED_PIP_REQUEST_FAILED type=${error?.javaClass?.simpleName} message=${error?.message}"
-                        )
-                        if (HumshriPipSessionHolder.isShowingSource(activeTab.session)) {
-                            HumshriPipSessionHolder.closeFromBrowser(activeTab.session)
-                        } else {
-                            runCatching { activeTab.session.getSessionPictureInPicture().setKeepActive(false) }
+                        PipDiagnostics.record(context, "GECKO_PIP_REQUEST_FAILED type=${error?.javaClass?.simpleName} message=${error?.message}")
+                        if (nativePipCloneSession == null && hostActivity.isInPictureInPictureMode && !hostActivity.isFinishing) {
+                            PipDiagnostics.record(context, "GECKO_PIP_REQUEST_FAILED_WITHOUT_CLONE")
+                            runCatching { hostActivity.moveTaskToBack(true) }
+                                .onSuccess { PipDiagnostics.record(context, "NATIVE_PIP_ABORTED_WITHOUT_GECKO_CLONE") }
+                                .onFailure { PipDiagnostics.record(context, "NATIVE_PIP_ABORT_FAILED ${it.javaClass.simpleName}: ${it.message}") }
+                        } else if (nativePipCloneSession == null && !hostActivity.isInPictureInPictureMode) {
+                            restorePreparedNativePipSourceView()
                             nativePipTabId = null
-                            nativePipSourceSession = null
-                            nativePipCloneSession = null
-                            HumshriPipSessionHolder.cancelPrestartedActivity()
+                            pipRequestPending = false
                         }
                     }
                 }
@@ -2297,11 +2070,28 @@ class BrowserController(
         } catch (error: Throwable) {
             pipRequestPending = false
             nativePipTabId = null
-            nativePipSourceSession = null
-            runCatching { activeTab.session.getSessionPictureInPicture().setKeepActive(false) }
-            HumshriPipSessionHolder.cancelPrestartedActivity()
-            PipDiagnostics.record(context, "GECKO_DEDICATED_PIP_REQUEST_THROW type=${error.javaClass.simpleName} message=${error.message}")
-            Log.w("HumshriGecko", "Unable to request dedicated Gecko PiP", error)
+            restorePreparedNativePipSourceView()
+            PipDiagnostics.record(context, "GECKO_PIP_REQUEST_THROW type=${error.javaClass.simpleName} message=${error.message}")
+            Log.w("HumshriGecko", "Unable to request Gecko video clone", error)
+            return false
+        }
+        PipDiagnostics.record(context, "NATIVE_PIP_ENTER_BEGIN tab=${activeTab.id} activity=${hostActivity.javaClass.simpleName}")
+        val entered = try {
+            hostActivity.enterPictureInPictureMode(pipParams)
+        } catch (error: IllegalStateException) {
+            PipDiagnostics.record(
+                context,
+                "NATIVE_PIP_ENTER_EXCEPTION type=${error.javaClass.simpleName} message=${error.message}"
+            )
+            Log.w("HumshriGecko", "Android rejected synchronous PiP entry", error)
+            false
+        }
+
+        PipDiagnostics.record(context, "NATIVE_PIP_ENTER_RETURNED entered=$entered inPipNow=${hostActivity.isInPictureInPictureMode}")
+        if (!entered) {
+            nativePipTabId = null
+            pipRequestPending = false
+            restorePreparedNativePipSourceView()
             return false
         }
         return true
@@ -2697,11 +2487,7 @@ class BrowserController(
 
     fun dispose() {
         audioFocusController.releaseAll()
-        clearNativePipFrameProbe("controller_dispose")
-        clearNativePipRecovery("controller_dispose")
-        if (HumshriPipSessionHolder.hasActiveSession) {
-            HumshriPipSessionHolder.sourceSession?.let { HumshriPipSessionHolder.closeFromBrowser(it) }
-        } else if (nativePipExitRestorePending) {
+        if (nativePipExitRestorePending) {
             completeDeferredNativePipExit("dispose", force = true)
         } else if (nativePipCloneSession != null || nativePipDisplaySession != null) {
             finishNativePipClone(notifyGecko = false)
@@ -2720,9 +2506,7 @@ class BrowserController(
         nativePipExitSourceSession = null
         nativePipExitSourceAttachedView = null
         nativePipExitUseComposeRebind = false
-        HumshriPipSessionHolder.setSessionAttachedListener(null)
-        HumshriPipSessionHolder.setCloneFirstCompositeListener(null)
-        HumshriPipSessionHolder.setSessionFinishedListener(null)
+        HumshriPipSessionHolder.sourceSession?.let { HumshriPipSessionHolder.closeFromBrowser(it) }
         downloadTransfer.cancelPendingDestinations(downloads)
         pendingDownloadDestination = null
         queuedDownloadDestinations.clear()

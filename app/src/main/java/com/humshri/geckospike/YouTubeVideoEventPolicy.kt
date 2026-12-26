@@ -21,26 +21,6 @@ internal object YouTubeVideoEventPolicy {
             (event == "native_video_frame_probe_unavailable" && isPaused)
     }
 
-    /**
-     * Initial PiP entry requires a newly presented frame from an actively playing video.
-     * A paused-frame fallback is useful for retaining an exit snapshot, but must never start PiP.
-     */
-    fun isConfirmedInitialPipFrame(
-        event: String,
-        readyState: Int,
-        videoWidth: Int,
-        videoHeight: Int,
-        isPaused: Boolean,
-        isEnded: Boolean,
-        isConnected: Boolean
-    ): Boolean = event == "native_video_frame_presented" &&
-        !isPaused &&
-        !isEnded &&
-        isConnected &&
-        readyState >= 2 &&
-        videoWidth > 0 &&
-        videoHeight > 0
-
     fun shouldScheduleRecoveryForNewVideoElement(
         previousVideoId: Int?,
         currentVideoId: Int,
