@@ -78,3 +78,19 @@ The Humshri application source is publicly visible for inspection, but it is **n
 ---
 
 Humshri is an independent experimental project and is not affiliated with or endorsed by Mozilla.
+
+
+## Source of truth and $0 automation
+
+Humshri uses two repositories with separate responsibilities:
+
+- **Private source and project authority:** [RelictSNG/Humshri-GPT](https://github.com/RelictSNG/Humshri-GPT). Kotlin/Android source of truth, private task registry, engineering decisions and durable recovery records.
+- **Public execution and build plane:** this repository, [RelictSNG/Humshri-Build](https://github.com/RelictSNG/Humshri-Build). Public GitHub-hosted runners execute the approved build, validation and automation workflows.
+
+The public automation checks out an exact, pinned private commit SHA using a read-only source token. It must not infer the source revision from a moving branch during a run. Public request files for the agent pipeline, control-plane validation, queue dry-run and offline fixture must refer to the same private source SHA. A queue dry-run is accepted only when it references a successful validation run and metadata artifact for that exact SHA.
+
+**Current synchronization target (2026-12-26):** private `main` at `8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0`; application baseline remains `ci/humshri-0045-baseline` at `4712bbd80acf6c15416ff328376a3b089053d78e` (0.002.0045 / versionCode 48). This is an automation source revision, not a new Android app build.
+
+The autonomous agent remains fail-closed unless all three repository variables are explicitly enabled: `HUMSHRI_ZERO_COST_CONFIRMED`, `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`, and `HUMSHRI_AGENT_PIPELINE_ENABLED`. No secret, billing setting or activation variable is changed by a source-pin update.
+
+The $0 policy excludes paid runners, paid API overages, paid fallbacks and self-hosted runner infrastructure. Public GitHub-hosted runners are used for eligible workflows; private GitHub Actions is not the active agent execution plane. Workflow success proves only the checks actually run: emulator startup is not physical-device acceptance, and offline fixtures do not prove live model inference or real Draft PR publication.
