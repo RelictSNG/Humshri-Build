@@ -123,16 +123,30 @@ jobs:
               stream.write("\n")
           PY
 
+      - name: Diagnose Android Emulator acceleration
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -e /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
+            echo "KVM is available to the runner."
+          else
+            echo "KVM is unavailable; Android Emulator will use software CPU emulation (TCG)."
+          fi
+
       - name: Smoke-test APK on Android API 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_5
           force-avd-creation: true
+          disable-linux-hw-accel: auto
+          emulator-boot-timeout: 1200
           disable-animations: true
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
           script: |
             python3 tools/android_emulator_smoke.py \
               --apk candidate/dist/Humshri.apk \
