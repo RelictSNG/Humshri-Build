@@ -34,8 +34,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         # The offline fixture intentionally validates an arbitrary candidate SHA;
         # it must not rewrite the live pipeline's trusted source pin.
         self.assertRegex(fixture["private_source_sha"], r"^[0-9a-f]{40}$")
-        # Queue request advances only after the new exact-source validation attestation exists.
-        self.assertRegex(queue["source_sha"], r"^[0-9a-f]{40}$")
+        self.assertEqual(queue["source_sha"], expected_sha)
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
         self.assertEqual(queue["application_baseline_sha"], baseline_sha)
