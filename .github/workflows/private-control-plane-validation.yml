@@ -55,10 +55,12 @@ jobs:
             SOURCE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_ref"])' "$REQUEST_JSON")"
             EXPECTED_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_sha"])' "$REQUEST_JSON")"
             SUITE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["suite"])' "$REQUEST_JSON")"
+            REQUEST_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["request_id"])' "$REQUEST_JSON")"
           else
             SOURCE_REF="$INPUT_SOURCE_REF"
             EXPECTED_SHA="$INPUT_EXPECTED_SHA"
             SUITE="full-python-agent-and-project-state-tests"
+            REQUEST_ID="manual-$GITHUB_RUN_ID"
           fi
           if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
@@ -74,7 +76,12 @@ jobs:
           fi
           echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
           echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          if [[ ! "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,100}$ ]]; then
+            echo "::error::Invalid validation request ID"
+            exit 1
+          fi
           echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
+          echo "request_id=$REQUEST_ID" >> "$GITHUB_OUTPUT"
           echo "Requested private ref: $SOURCE_REF"
           echo "Expected private SHA: $EXPECTED_SHA"
 
@@ -108,6 +115,7 @@ jobs:
         shell: bash
         env:
           PRIVATE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          REQUEST_ID: ${{ steps.request.outputs.request_id }}
         run: |
           set -euo pipefail
           PYTHON_IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
@@ -149,13 +157,15 @@ jobs:
                         if (match := re.match(r"^Ran (\d+) tests? in ", line.strip()))]
           summaries = [line.strip() for line in text.splitlines()
                        if re.match(r"^Ran \d+ tests? in ", line.strip())
-                       or line.strip() in {"OK", "FAILED"}]
+                       or line.strip() in {"OK", "FAILED"}
+                       or line.strip().startswith("PROJECT_STATE_VALID=")]
           failures = [line.strip() for line in text.splitlines()
-                      if line.strip().startswith(("FAIL: ", "ERROR: "))]
+                      if line.strip().startswith(("FAIL: ", "ERROR: ", "PROJECT_STATE_ERROR:", "PROJECT_STATE_VALID=0", "Traceback", "ModuleNotFoundError:"))]
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
-              "suite": "agent-runtime-and-project-state-unit-tests",
+              "request_id": sys.argv[5],
+              "suite": "full-python-agent-and-project-state-tests",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
               "test_count": sum(run_counts),
