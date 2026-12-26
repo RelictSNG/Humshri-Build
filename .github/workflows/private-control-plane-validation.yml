@@ -19,7 +19,7 @@ on:
       expected_sha:
         description: Exact private source commit SHA
         required: true
-        default: 809cf7aa41ff0e3ff32c8a76362c22e0575bd338
+        default: 740e743cd3e4528b563891685615558fc5f0f7d7
         type: string
 
 permissions:
@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Validate private agent pipeline contracts
+    name: Validate private agent runtime
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -56,10 +56,12 @@ jobs:
             SOURCE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_ref"])' "$REQUEST_JSON")"
             EXPECTED_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_sha"])' "$REQUEST_JSON")"
             SUITE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["suite"])' "$REQUEST_JSON")"
+            REQUEST_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["request_id"])' "$REQUEST_JSON")"
           else
             SOURCE_REF="$INPUT_SOURCE_REF"
             EXPECTED_SHA="$INPUT_EXPECTED_SHA"
             SUITE="agent-runtime-unit-tests"
+            REQUEST_ID="manual-$GITHUB_RUN_ID"
           fi
           if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
@@ -73,9 +75,15 @@ jobs:
             echo "::error::Unsupported validation suite"
             exit 1
           fi
+          if [[ ! "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]; then
+            echo "::error::Invalid validation request ID"
+            exit 1
+          fi
+          echo "request_id=$REQUEST_ID" >> "$GITHUB_OUTPUT"
           echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
           echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
           echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
+          echo "Validation request: $REQUEST_ID"
           echo "Requested private ref: $SOURCE_REF"
           echo "Expected private SHA: $EXPECTED_SHA"
 
@@ -104,11 +112,12 @@ jobs:
           echo "sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "Exact private source revision verified: $ACTUAL_SHA"
 
-      - name: Run Reviewer, Attestor and cross-stage contract tests without network or secrets
+      - name: Run complete private agent runtime tests without network or secrets
         id: tests
         shell: bash
         env:
           PRIVATE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VALIDATION_REQUEST_ID: ${{ steps.request.outputs.request_id }}
         run: |
           set -euo pipefail
           PYTHON_IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
@@ -132,13 +141,15 @@ jobs:
             -v "$GITHUB_WORKSPACE/private-control-plane:/workspace:ro" \
             -w /workspace \
             "$PYTHON_IMAGE" \
-            sh -eu -c '
-              python -m compileall -q tools/agent_runtime tests/agent_runtime
-              python -c "import unittest,sys; s=unittest.TestLoader().discover(\"tests/agent_runtime\", pattern=\"test_*.py\"); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)"
-            ' >"$LOG" 2>&1
+            /bin/sh -eu -c "
+              python -m compileall -q tools/agent_runtime tests/agent_runtime tests/test_project_state.py tools/validate_project_state.py
+              python -m unittest discover -s tests/agent_runtime -p "test_*.py"
+              python -m unittest discover -s tests -p "test_project_state.py"
+              python tools/validate_project_state.py
+            " >"$LOG" 2>&1
           RESULT=$?
           set -e
-          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" <<'PY'
+          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" "$VALIDATION_REQUEST_ID" <<'PY'
           import hashlib, json, re, sys
           from datetime import datetime, timezone
           from pathlib import Path
@@ -149,12 +160,14 @@ jobs:
                         if (match := re.match(r"^Ran (\d+) tests? in ", line.strip()))]
           summaries = [line.strip() for line in text.splitlines()
                        if re.match(r"^Ran \d+ tests? in ", line.strip())
-                       or line.strip() in {"OK", "FAILED"}]
+                       or line.strip() in {"OK", "FAILED"}
+                       or line.strip().startswith("PROJECT_STATE_OK")]
           failures = [line.strip() for line in text.splitlines()
                       if line.strip().startswith(("FAIL: ", "ERROR: "))]
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
+              "request_id": sys.argv[5],
               "suite": "agent-runtime-unit-tests",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
