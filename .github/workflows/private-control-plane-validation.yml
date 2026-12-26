@@ -133,14 +133,7 @@ jobs:
             "$PYTHON_IMAGE" \
             sh -eu -c '
               python -m compileall -q tools tests
-              python - <<PY
-              import sys, unittest
-              suite = unittest.TestLoader().discover("tests")
-              if suite.countTestCases() == 0:
-                  raise SystemExit("No tests were discovered")
-              result = unittest.TextTestRunner(verbosity=2).run(suite)
-              sys.exit(0 if result.wasSuccessful() else 1)
-              PY
+              python -c "import sys,unittest; s=unittest.TestLoader().discover(\"tests\"); r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if s.countTestCases() > 0 and r.wasSuccessful() else 1)"
               python tools/validate_project_state.py
             ' >"$LOG" 2>&1
           RESULT=$?
