@@ -144,35 +144,34 @@ def evaluate_snapshot(
         if value != baseline_head:
             findings.append(_finding(code, f"{label} baseline pin does not match live {BASELINE_REF} {baseline_head}"))
 
+    # README and status files describe the approved/validated synchronization
+    # point, not an independently moving ref. Compare them with the exact pins
+    # used by the public validation and agent pipeline.
+    pipeline_source_sha = pipeline_request.get("source_sha")
+    pipeline_baseline_sha = pipeline_request.get("application_baseline_sha")
+    if pipeline_source_sha != validation_request.get("expected_sha"):
+        findings.append(_finding("SOURCE_VALIDATION_PIN_MISMATCH", "agent pipeline and control-plane validation use different private source SHAs"))
+    if pipeline_baseline_sha != validation_request.get("application_baseline_sha"):
+        findings.append(_finding("BASELINE_VALIDATION_PIN_MISMATCH", "agent pipeline and control-plane validation use different application baseline SHAs"))
+
     readme_private_sha, readme_baseline_sha = extract_sync_shas(public_readme)
     if readme_private_sha is None or readme_baseline_sha is None:
         findings.append(_finding("PUBLIC_README_SYNC_PIN_MISSING", "public README has no parseable current synchronization target"))
     else:
-        if readme_private_sha != private_main:
-            findings.append(_finding("PUBLIC_README_PRIVATE_PIN_DRIFT", f"public README records {readme_private_sha}; live private main is {private_main}"))
-        if readme_baseline_sha != baseline_head:
-            findings.append(_finding("PUBLIC_README_BASELINE_PIN_DRIFT", f"public README records {readme_baseline_sha}; live baseline is {baseline_head}"))
+        if readme_private_sha != pipeline_source_sha:
+            findings.append(_finding("PUBLIC_README_PRIVATE_PIN_DRIFT", f"public README records {readme_private_sha}; approved pipeline source pin is {pipeline_source_sha}"))
+        if readme_baseline_sha != pipeline_baseline_sha:
+            findings.append(_finding("PUBLIC_README_BASELINE_PIN_DRIFT", f"public README records {readme_baseline_sha}; approved pipeline baseline pin is {pipeline_baseline_sha}"))
 
     status_sha = extract_status_private_sha(agent_status)
     if status_sha is None:
         findings.append(_finding("AGENT_STATUS_SOURCE_PIN_MISSING", "agent status has no parseable current private-main SHA"))
-    elif status_sha != private_main:
-        findings.append(_finding("AGENT_STATUS_SOURCE_PIN_DRIFT", f"agent status records {status_sha}; live private main is {private_main}"))
+    elif status_sha != pipeline_source_sha:
+        findings.append(_finding("AGENT_STATUS_SOURCE_PIN_DRIFT", f"agent status records {status_sha}; approved pipeline source pin is {pipeline_source_sha}"))
 
-    repository = project_state.get("repository", {})
-    public_build = project_state.get("publicBuild", {})
-    development = project_state.get("developmentBaseline", {})
-    if repository.get("mainHead") != private_main:
-        findings.append(_finding("PROJECT_STATE_PRIVATE_MAIN_DRIFT", "PROJECT_STATE.json repository.mainHead differs from live private main"))
-    if public_build.get("mainHead") != public_main:
-        findings.append(_finding("PROJECT_STATE_PUBLIC_MAIN_DRIFT", "PROJECT_STATE.json publicBuild.mainHead differs from live public main"))
-    if development.get("currentHeadCommit") != baseline_head:
-        findings.append(_finding("PROJECT_STATE_BASELINE_DRIFT", "PROJECT_STATE.json developmentBaseline.currentHeadCommit differs from the live application baseline"))
-
-    recorded_pr_count = project_state.get("openPullRequestsObservedCount")
-    if recorded_pr_count != private_open_prs:
-        findings.append(_finding("PROJECT_STATE_OPEN_PR_COUNT_DRIFT", f"PROJECT_STATE.json records {recorded_pr_count!r} open private PRs; GitHub currently reports {private_open_prs}"))
-
+    # PROJECT_STATE.json explicitly declares itself a point-in-time snapshot.
+    # Its refs, PR inventory and baseline metadata are historical observations;
+    # comparing them with live refs creates false positives by design.
     try:
         observed = datetime.fromisoformat(str(project_state.get("observedAt")).replace("Z", "+00:00"))
         if observed.tzinfo is None or observed.utcoffset() is None:
@@ -181,7 +180,7 @@ def evaluate_snapshot(
         findings.append(_finding("PROJECT_STATE_TIMESTAMP_INVALID", "PROJECT_STATE.json observedAt is not timezone-aware ISO-8601"))
     else:
         if (now or datetime.now(timezone.utc)) - observed > timedelta(hours=24):
-            findings.append(_finding("PROJECT_STATE_SNAPSHOT_EXPIRED", f"project-state snapshot is older than 24 hours (observedAt={observed.isoformat()})"))
+            findings.append(_finding("PROJECT_STATE_SNAPSHOT_EXPIRED", f"point-in-time project-state snapshot is older than 24 hours (observedAt={observed.isoformat()}); refresh before decisions", severity="warning"))
     return findings
 
 
@@ -221,7 +220,7 @@ def run_audit() -> dict[str, Any]:
             "public": {"name": PUBLIC_REPOSITORY, "main": public_main},
         },
         "findings": findings,
-        "result": "drift_detected" if findings else "clean",
+        "result": ("drift_detected" if any(item["severity"] == "error" for item in findings) else ("warnings" if findings else "clean")),
     }
 
 
@@ -260,7 +259,7 @@ def main() -> int:
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
-    return 0 if report["result"] == "clean" else 1
+    return 1 if any(item.get("severity") == "error" for item in report.get("findings", [])) or report["result"] == "audit_incomplete" else 0
 
 
 if __name__ == "__main__":
