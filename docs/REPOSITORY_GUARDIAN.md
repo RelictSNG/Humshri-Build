@@ -113,3 +113,16 @@ The read-only monitoring foundation is merged into `main`.
 5. Keep the remediation/write phase disabled until repeated live read-only audits are clean and the report has been reviewed.
 
 The public audit workflow already has the six-hour schedule and runs after public `main` pushes. Private-repository changes are immediate only after the Worker webhook is deployed and configured; the scheduled audit is the fallback.
+
+
+## Snapshot and pin semantics — correction
+
+The Guardian distinguishes live refs from recorded snapshots:
+
+- Pipeline and validation request SHAs are the exact execution pins. They must match live private main, and the two requests must agree with each other.
+- The README synchronization target and the latest private agent-status SHA describe that approved execution pin. They are compared with the request pins, not with an independently moving ref.
+- The application baseline is a separate ref. Its request pins and README pin must match the live baseline branch head; it is not the private repository main.
+- PROJECT_MEMORY/PROJECT_STATE.json declares freshness.type=point-in-time. Its recorded branch heads and open-PR count are historical observations, not live invariants. The Guardian checks that its timestamp is valid and reports snapshots older than 24 hours as warnings. It does not fail the audit merely because live refs or PR counts changed after the snapshot.
+- Audit exit status is non-zero for errors or incomplete evidence. Warning-only reports remain successful while preserving the warning in the JSON and Markdown artifacts.
+
+The previous implementation compared the snapshot's historical refs and PR count directly with live GitHub state, contrary to PROJECT_MEMORY/START_HERE.md. This correction removes those false-positive drift findings without weakening exact-source validation.
