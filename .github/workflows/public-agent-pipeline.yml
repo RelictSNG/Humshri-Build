@@ -673,7 +673,7 @@ jobs:
           printf 'review_lease_renewed\n' > "$STATE_DIR/status"
           echo "lease_renewed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Review candidate with independent Gemini provider only
+      - name: Review candidate with independent GLM model via Cloudflare Workers AI
         id: reviewer
         if: steps.renew_review.outputs.lease_renewed == 'true'
         timeout-minutes: 5
@@ -682,7 +682,8 @@ jobs:
           GITHUB_REF: ${{ github.ref }}
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/review.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/review.summary
           HUMSHRI_TEST_EVIDENCE_PATH: ${{ runner.temp }}/humshri-private-state/test-evidence/test-evidence.json
