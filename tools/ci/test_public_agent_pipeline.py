@@ -40,7 +40,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
         self.assertIn('chmod 700 "$RUNNER_TEMP/humshri-private-state"', WORKFLOW)
         self.assertNotIn("GITHUB_STEP_SUMMARY", WORKFLOW)
-        self.assertEqual(WORKFLOW.count("GITHUB_OUTPUT"), 1)  # Only public-safe pinned request metadata.
+        self.assertIn('echo "task_ready=false" >> "$GITHUB_OUTPUT"', WORKFLOW)
+        self.assertIn('echo "task_ready=true" >> "$GITHUB_OUTPUT"', WORKFLOW)
+        self.assertNotRegex(WORKFLOW, r'echo "(?:issue_number|plan_json_b64|proposal_json_b64|review_evidence_json_b64)=')
         self.assertNotIn("HUMSHRI_OUTPUT_PATH: ${{ github", WORKFLOW)
         self.assertIn("HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
         self.assertIn("HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
@@ -52,6 +54,23 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
         self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", WORKFLOW.split("Run exact candidate Android unit tests offline (no secrets)")[1].split("Renew lease before independent review")[0])
         self.assertNotIn("CLOUDFLARE_API_TOKEN", WORKFLOW.split("Review candidate with independent Gemini provider only")[1].split("Attest exact test and review evidence")[0])
+
+    def test_secret_bearing_stages_are_skipped_when_upstream_gate_is_false(self):
+        required_gates = (
+            "if: steps.queue.outputs.task_ready == 'true'",
+            "if: steps.plan.outputs.plan_ready == 'true'",
+            "if: steps.lease.outputs.lease_acquired == 'true'",
+            "if: steps.developer.outputs.proposal_ready == 'true'",
+            "if: steps.bundle.outputs.bundle_ready == 'true'",
+            "if: steps.renew_test.outputs.lease_renewed == 'true'",
+            "if: steps.candidate_tests.outputs.tests_passed == 'true'",
+            "if: steps.renew_review.outputs.lease_renewed == 'true'",
+            "if: steps.reviewer.outputs.review_approved == 'true'",
+            "if: steps.attestor.outputs.attested == 'true'",
+        )
+        for gate in required_gates:
+            with self.subTest(gate=gate):
+                self.assertIn(gate, WORKFLOW)
 
     def test_candidate_execution_is_networkless_and_credential_free(self):
         candidate = WORKFLOW.split("Run exact candidate Android unit tests offline (no secrets)")[1].split("Renew lease before independent review")[0]
