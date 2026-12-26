@@ -29,13 +29,15 @@ Automation/control-plane only. Android application source, Android builds, APK g
 
 ## Verified end-to-end fixture result
 - Initial selected-suite runs: #7 (`52000790018`, 128 private + 12 public tests), #10 (`52001078096`, 250 private + 12 public tests), #20 (`52002507329`, 258 private + 12 public tests).
-- **Full private-CI-equivalent run #26 / `52002979907` succeeded** against private source `3f459741a1099896a148301ceb2306de618a5188`, based on private main `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`.
-- Full run #26: `compileall` passed, `tools/validate_project_state.py` passed, **527/527 private Python tests passed**, 12/12 public workflow contract tests passed.
-- Exact private PR path classifier returned `ANDROID_SMOKE_REQUIRED=false` inside a networkless, read-only container. No Android smoke job, Gradle task, APK or Android build was invoked.
-- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=527`, no failed tests.
+- **Full private-CI-equivalent run #26 / `52002979907` succeeded** against source `3f459741a1099896a148301ceb2306de618a5188`: 527/527 private tests.
+- **Latest full private-CI-equivalent run #27 / `52003364012` succeeded** against private source `4de0e14917560fe595c0ce15e210264df02cdd19`, based on private main `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`.
+- Run #27: `compileall` passed, `tools/validate_project_state.py` passed, **528/528 private Python tests passed**, 12/12 public workflow contract tests passed.
+- Exact private PR path classifier returned `ANDROID_SMOKE_REQUIRED=false` inside a networkless, read-only container. No Android smoke job, Android build, or APK was invoked.
+- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=528`, no failed tests.
 - Network disabled; no secrets mounted in test container; no live model calls; no real GitHub writes; simulated Draft PR only.
-- Artifact: `Humshri-Automation-Fixture-26`, ID `17933616905`, 578 bytes, SHA-256 `7c950c57a161dd2c2147a94c008710da8ccb8b47bf5cc688bccef5c69eb8298f`.
-- Public workflow commit tested: `cb44d6640fe901fb4a1aa4a5544e50b025647669`.
+- Artifact: `Humshri-Automation-Fixture-27`, ID `17933461410`, 577 bytes, SHA-256 `d5fe596da8a6dd3a2f02c72b251f33175a1f188db448fd9067de7f9526a394a0`.
+- Public workflow commit tested: `1d78ea792ba2d2380f3e186474e6f6dd866c1c22`.
+- The private PR's own Actions jobs report `runner_id=0` and no steps (private runner allocation unavailable); the full equivalent suite and exact path classifier were instead run successfully on the public runner.
 - The source read token was successfully used for private checkout. No private write or model credentials were used.
 
 ## Failure history / corrections
