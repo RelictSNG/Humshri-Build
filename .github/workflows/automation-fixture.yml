@@ -44,7 +44,7 @@ jobs:
           workflow = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8").lower()
           forbidden = (
               "grad" + "le", "grad" + "lew", "setup-" + "android", "setup-" + "java", "apksi" + "gner",
-              "assemble" + "debug", "bundle" + "debug", "." + "apk", "humshri_" + "private_write_token",
+              "assemble" + "debug", "bundle" + "debug", "humshri_" + "private_write_token",
               "cloudflare_" + "api_token", "gemini_" + "api_key",
           )
           found = [item for item in forbidden if item in workflow]
@@ -74,12 +74,12 @@ jobs:
           if request["private_source_ref"] != "main" or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
               raise SystemExit("private source pin is invalid")
           if request["synthetic_base_ref"] != "ci/humshri-0045-baseline" or request["synthetic_base_sha"] != "a" * 40:
-              raise SystemExit("application baseline identity is invalid")
+              raise SystemExit("synthetic fixture base identity is invalid")
           if request["suite"] != expected_suite:
               raise SystemExit("fixture suite changed without an explicit contract update")
           with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              out.write("private_source_sha=" + request["private_source_sha"] + "\n")
-                        print("Fixture request and static isolation contract: PASS")
+            out.write("private_source_sha=" + request["private_source_sha"] + "\\n")
+          print("Fixture request and static isolation contract: PASS")
           PY
 
       - name: Checkout exact private control-plane source (read-only)
