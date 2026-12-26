@@ -51,6 +51,8 @@ jobs:
           }
           if not isinstance(request, dict) or set(request) != required:
               raise SystemExit("queue dry-run request schema is invalid")
+          if any(not isinstance(request[key], str) for key in required):
+              raise SystemExit("queue dry-run request fields must be strings")
           if not re.fullmatch(r"public-queue-dry-run-[0-9]{8}-[0-9]+", request["request_id"]):
               raise SystemExit("queue dry-run request identity is invalid")
           if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
@@ -115,6 +117,7 @@ jobs:
         env:
           EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
+          VALIDATION_WORKFLOW_SHA: ${{ steps.request.outputs.validation_workflow_sha }}
         shell: bash
         run: |
           set -euo pipefail
@@ -132,6 +135,7 @@ jobs:
               and report.get("workflow_validation") == "passed"
               and report.get("application_baseline_workflow_validation") == "passed"
               and report.get("task_registry_validation") == "passed"
+              and report.get("workflow_commit") == os.environ["VALIDATION_WORKFLOW_SHA"]
               and report.get("private_source_sha") == os.environ["EXPECTED_SOURCE_SHA"]
               and report.get("application_baseline_sha") == os.environ["EXPECTED_BASELINE_SHA"]
               and report.get("network") == "disabled"
