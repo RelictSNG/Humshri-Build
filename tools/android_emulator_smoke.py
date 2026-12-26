@@ -106,6 +106,7 @@ def main() -> int:
     parser.add_argument("--application-id", required=True)
     parser.add_argument("--activity", required=True, help="Fully-qualified Activity class")
     parser.add_argument("--source-revision", type=pathlib.Path)
+    parser.add_argument("--request-metadata", type=pathlib.Path)
     parser.add_argument("--report", type=pathlib.Path, default=pathlib.Path("ANDROID_EMULATOR_SMOKE.json"))
     args = parser.parse_args()
 
@@ -122,6 +123,17 @@ def main() -> int:
         report["apk_sha256"] = sha256(args.apk)
         report["apk_size_bytes"] = args.apk.stat().st_size
         report.update(read_source_revision(args.source_revision))
+        if args.request_metadata and args.request_metadata.is_file():
+            request = json.loads(args.request_metadata.read_text(encoding="utf-8"))
+            report["smoke_request"] = request
+            expected_hash = request.get("expected_apk_sha256")
+            if expected_hash:
+                if not isinstance(expected_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", expected_hash):
+                    raise RuntimeError("Smoke request contains an invalid expected_apk_sha256")
+                if report["apk_sha256"] != expected_hash:
+                    raise RuntimeError(
+                        f"APK SHA-256 mismatch: expected {expected_hash}, got {report['apk_sha256']}"
+                    )
 
         wait_for_boot()
         report["emulator_api"] = adb("shell", "getprop", "ro.build.version.sdk")
