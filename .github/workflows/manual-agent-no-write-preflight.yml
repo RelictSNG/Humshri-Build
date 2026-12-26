@@ -179,7 +179,7 @@ jobs:
           from pathlib import Path
           private_stderr = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
           match = re.search(
-              r"issue planning stopped \(InferenceError; (http_[1-5][0-9]{2}|http_error|transport_failure|inference_failure)\)",
+              r"issue planning stopped \(InferenceError; (http_[1-5][0-9]{2}|http_error|transport_failure|request_invalid|response_too_large|malformed_json|unsuccessful_envelope|invalid_result|invalid_choices|invalid_message|invalid_tool_calls|invalid_response|invalid_usage|empty_response|inference_failure)\)",
               private_stderr,
           )
           print(match.group(1) if match else "unavailable")
