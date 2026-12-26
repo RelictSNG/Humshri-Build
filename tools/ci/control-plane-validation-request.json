@@ -1,8 +1,8 @@
 {
-  "request_id": "control-plane-0045-branch-809cf7aa-20261226-02",
+  "request_id": "control-plane-0045-lease-renewal-fix-20261226-03",
   "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "809cf7aa41ff0e3ff32c8a76362c22e0575bd338",
+  "expected_sha": "740e743cd3e4528b563891685615558fc5f0f7d7",
   "suite": "agent-runtime-unit-tests",
-  "requested_at": "2026-12-26T03:45:00+03:00",
-  "reason": "Run isolated, network-disabled, secret-free validation of the exact 0045-based agent runtime code commit after correcting the nested shell quoting. No app build or release."
+  "requested_at": "2026-12-26T03:50:00+03:00",
+  "reason": "Validate lease-renewal baseline allowlist fix and complete 0045 baseline integration contract. Exact private source SHA only; no app build/release."
 }
