@@ -33,6 +33,13 @@ jobs:
           python3 -m json.tool app/src/main/assets/pip_diagnostics/manifest.json >/dev/null
           node app/src/test/js/test-youtube-background-play.js
 
+      - name: Validate workflow YAML and CI helper scripts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/android_emulator_smoke.py
+          ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
+
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
