@@ -1,8 +1,7 @@
 {
-  "request_id": "control-plane-0045-full-python-suite-20261226-09",
+  "request_id": "control-plane-0045-cli-validator-fix-20261226-09",
   "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "7a5aae24120ba4a3282ebacc8ba6e3d2a79d1a41",
+  "expected_sha": "23666ce13d4c113b78cbd56310ebacc463079f0e",
   "suite": "full-python-agent-and-project-state-tests",
-  "requested_at": "2026-12-26T01:25:20.182Z",
-  "reason": "Validate exact current process branch including the latest schema-v2 project-state snapshot, shared 0045 baseline policy, lease-renewal regression fix, complete offline Python suite and project-state validator. No app build/release."
+  "reason": "Validate the direct project-state CLI import-path fix, subprocess regression test, full offline Python suite and state validator on exact current private branch head. No app build or release."
 }
