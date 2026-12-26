@@ -28,15 +28,15 @@ Automation/control-plane only. Android application source, Android builds, APK g
 4. Extended `tools/ci/test_public_agent_pipeline.py` with assertions for the new activation gate and fixture isolation.
 
 ## Verified end-to-end fixture result
-- Successful Actions run: **#7**, ID `52000790018`.
+- Initial successful Actions run: **#7**, ID `52000790018` (128 private + 12 public tests). Expanded successful Actions run: **#10**, ID `52001078096`.
 - Tested public workflow commit: `65458e5f243337f393928fd4f9dfdc91347f2fce`.
 - Exact private source SHA: `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`.
-- Private runtime tests: **128 passed**.
+- Expanded private runtime tests: **250 passed** across 24 modules.
 - Public workflow contract tests: **12 passed**.
 - Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=128`.
 - Network disabled; no secrets mounted; no real model calls; no real GitHub writes; simulated Draft PR only; no Android build; no APK.
 - All fixture workflow steps passed, including source identity, fake-adapter guard, test execution, binary absence check, and metadata-only artifact upload.
-- Artifact: `Humshri-Automation-Fixture-7`, artifact ID `17932856668`, 553 bytes, SHA-256 `8532e47516610b0228ea29b1dc953b09af20fad4dcc81b981e51bc09d2dd2493`.
+- Expanded fixture artifact: `Humshri-Automation-Fixture-10`, artifact ID `17931949505`, 553 bytes, SHA-256 `3928619036e640ccb662595e932ed7778da808f1bf072e9e8ceb3659871ee95f`.
 - The source read token was successfully used by Actions to check out the private repository. No other private write or model credentials were used.
 
 ## Failure history / corrections
@@ -53,12 +53,16 @@ Automation/control-plane only. Android application source, Android builds, APK g
 - The private E2E test uses deterministic fake Developer/Reviewer/GitHub/lease adapters. It exercises proposal → candidate manifest → evidence validation → lease transitions → simulated Draft PR → idempotent retry, plus negative paths.
 - The E2E test is an offline integration test of the runtime components, not proof of real provider calls or a real PR write.
 
+## Additional privacy correction in progress
+
+The Gemini Free Tier Reviewer was removed from the private automation branch before any live request. Google marks Gemini API Free Tier content as used to improve its products, so private candidate diffs must not be sent there. The replacement is Cloudflare Workers AI `@cf/zai-org/glm-4.7-flash`, separate from the IBM Granite Planner/Developer model, with JSON mode, `store=false`, 1,024-token cap, and Cloudflare-documented Zero Data Retention. This private branch is currently being validated by the same offline fixture; no live inference is permitted until the owner verifies Workers Free and the 10,000-Neuron daily allocation.
+
 ## Activation remains intentionally blocked
 Do not enable live agents yet.
 - `HUMSHRI_ZERO_COST_CONFIRMED`: not verified/set.
 - `HUMSHRI_AGENT_PIPELINE_ENABLED`: not verified/set.
 - `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`: intentionally not set until the remaining pipeline review and user acceptance.
-- `HUMSHRI_SOURCE_READ_TOKEN`: verified by successful private checkout in run #7.
+- `HUMSHRI_SOURCE_READ_TOKEN`: verified by successful private checkout in runs #7 and #10.
 - `HUMSHRI_PRIVATE_WRITE_TOKEN`: not verified/configured.
 - `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN`: not verified/configured.
 - `GEMINI_API_KEY`: not verified/configured.
