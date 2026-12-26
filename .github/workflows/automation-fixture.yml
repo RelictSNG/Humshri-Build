@@ -97,6 +97,7 @@ jobs:
               raise SystemExit("fixture suite changed without an explicit contract update")
           with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
             out.write("private_source_sha=" + request["private_source_sha"] + "\n")
+            out.write("private_base_sha=" + request["private_base_sha"] + "\n")
           print("Fixture request and static isolation contract: PASS")
           PY
           python3 -m unittest tools.ci.test_public_agent_pipeline
@@ -146,7 +147,7 @@ jobs:
           set -euo pipefail
           git -C private-source cat-file -e "$PRIVATE_BASE_SHA^{commit}"
           CHANGED_FILES="$(git -C private-source diff --name-only "$PRIVATE_BASE_SHA...$PRIVATE_HEAD_SHA")"
-          ANDROID_SMOKE="$(printf '%s\\n' "$CHANGED_FILES" | PYTHONPATH=private-source python3 -m tools.agent_runtime.android_smoke_scope)"
+          ANDROID_SMOKE="$(printf '%s\n' "$CHANGED_FILES" | PYTHONPATH=private-source python3 -m tools.agent_runtime.android_smoke_scope)"
           if [[ "$ANDROID_SMOKE" != "false" ]]; then
             echo "::error::Automation-only change set unexpectedly requests Android smoke."
             exit 1
@@ -182,9 +183,9 @@ jobs:
             -w /workspace \
             "$PYTHON_IMAGE" \
             sh -eu -c '
-              python -m compileall -q tools tests
-              python tools/validate_project_state.py
-              python -m unittest discover -s tests -v
+              PYTHONPYCACHEPREFIX=/tmp/pycache python -m compileall -q tools tests
+              PYTHONPYCACHEPREFIX=/tmp/pycache python tools/validate_project_state.py
+              PYTHONPYCACHEPREFIX=/tmp/pycache python -m unittest discover -s tests -v
             ' >"$LOG" 2>&1
           TEST_EXIT=$?
           set -e
