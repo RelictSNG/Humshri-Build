@@ -1,10 +1,10 @@
 {
-  "request_id": "canonical-private-main-validation-20261226-02",
+  "request_id": "canonical-private-main-validation-20261226-03",
   "source_ref": "main",
-  "expected_sha": "2e3dfc73ed3ab846bfe1f1327c50ccf4af279a4e",
+  "expected_sha": "8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the current private main after the merged Cloudflare Reviewer and workflow-retirement changes against exact 0.002.0045 baseline; offline, secret-free control-plane validation only."
+  "reason": "Validate the current private main after private documentation sync PR #132; validate the exact merged canonical main against exact 0.002.0045 baseline; offline, secret-free control-plane validation only."
 }
 
