@@ -38,6 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile tools/android_emulator_smoke.py tools/verify_junit_reports.py
+          python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
 
       - name: Set up JDK 17
