@@ -17,7 +17,16 @@ on:
         default: maintenance/development-system-reorganization-20261226
         type: string
       expected_sha:
-        description: Exact private source commit SHA
+        description: Exact private process/control-plane source commit SHA
+        required: true
+        type: string
+      application_baseline_ref:
+        description: Private application baseline ref
+        required: true
+        default: ci/humshri-0045-baseline
+        type: string
+      application_baseline_sha:
+        description: Exact private application baseline commit SHA
         required: true
         type: string
 
@@ -48,6 +57,8 @@ jobs:
         env:
           INPUT_SOURCE_REF: ${{ inputs.source_ref || '' }}
           INPUT_EXPECTED_SHA: ${{ inputs.expected_sha || '' }}
+          INPUT_APPLICATION_BASELINE_REF: ${{ inputs.application_baseline_ref || '' }}
+          INPUT_APPLICATION_BASELINE_SHA: ${{ inputs.application_baseline_sha || '' }}
         run: |
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
@@ -55,10 +66,14 @@ jobs:
             SOURCE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_ref"])' "$REQUEST_JSON")"
             EXPECTED_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_sha"])' "$REQUEST_JSON")"
             SUITE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["suite"])' "$REQUEST_JSON")"
+            APP_BASE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["application_baseline_ref"])' "$REQUEST_JSON")"
+            APP_BASE_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["application_baseline_sha"])' "$REQUEST_JSON")"
           else
             SOURCE_REF="$INPUT_SOURCE_REF"
             EXPECTED_SHA="$INPUT_EXPECTED_SHA"
             SUITE="full-python-agent-and-project-state-tests"
+            APP_BASE_REF="$INPUT_APPLICATION_BASELINE_REF"
+            APP_BASE_SHA="$INPUT_APPLICATION_BASELINE_SHA"
           fi
           if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
@@ -68,6 +83,14 @@ jobs:
             echo "::error::Expected source SHA must be 40 lowercase hex characters"
             exit 1
           fi
+          if [[ ! "$APP_BASE_REF" =~ ^ci/[A-Za-z0-9._/-]+$ ]] || [[ "$APP_BASE_REF" == *..* ]] || [[ "$APP_BASE_REF" == */ ]]; then
+            echo "::error::Unsupported application baseline ref"
+            exit 1
+          fi
+          if [[ ! "$APP_BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Application baseline SHA must be 40 lowercase hex characters"
+            exit 1
+          fi
           if [[ "$SUITE" != "full-python-agent-and-project-state-tests" ]]; then
             echo "::error::Unsupported validation suite"
             exit 1
@@ -75,8 +98,12 @@ jobs:
           echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
           echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
           echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
-          echo "Requested private ref: $SOURCE_REF"
-          echo "Expected private SHA: $EXPECTED_SHA"
+          echo "application_baseline_ref=$APP_BASE_REF" >> "$GITHUB_OUTPUT"
+          echo "application_baseline_sha=$APP_BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "Requested process ref: $SOURCE_REF"
+          echo "Expected process SHA: $EXPECTED_SHA"
+          echo "Requested application baseline ref: $APP_BASE_REF"
+          echo "Expected application baseline SHA: $APP_BASE_SHA"
 
       - name: Checkout private control-plane source (read-only; no persisted credentials)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -102,6 +129,26 @@ jobs:
           fi
           echo "sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "Exact private source revision verified: $ACTUAL_SHA"
+
+      - name: Checkout exact application baseline (read-only; no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.application_baseline_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: application-baseline
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact application baseline revision
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ steps.request.outputs.application_baseline_sha }}
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA="$(git -C application-baseline rev-parse HEAD)"
+          [[ "$ACTUAL_SHA" == "$EXPECTED_SHA" ]]
+          echo "Exact application baseline revision verified: $ACTUAL_SHA"
 
       - name: Validate exact private workflow YAML and reusable contracts
         shell: bash
@@ -151,17 +198,26 @@ jobs:
           puts "PRIVATE_WORKFLOW_YAML_AND_REUSABLE_CONTRACTS=OK files=#{documents.length}"
           RUBY
 
+          ruby - <<'RUBY'
+          require "yaml"
+          path = "application-baseline/.github/workflows/geckoview-spike.yml"
+          document = YAML.load_file(path, aliases: true)
+          abort "Application baseline workflow YAML root must be a mapping" unless document.is_a?(Hash)
+          puts "APPLICATION_BASELINE_WORKFLOW_YAML=OK"
+          RUBY
+
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" -color private-control-plane/.github/workflows/*.yml
-          echo "PRIVATE_WORKFLOW_ACTIONLINT=OK version=1.7.12"
+          "$RUNNER_TEMP/actionlint" -color private-control-plane/.github/workflows/*.yml application-baseline/.github/workflows/geckoview-spike.yml
+          echo "PRIVATE_AND_BASELINE_ACTIONLINT=OK version=1.7.12"
 
       - name: Run Reviewer, Attestor and cross-stage contract tests without network or secrets
         id: tests
         shell: bash
         env:
           PRIVATE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          APPLICATION_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
           SUITE: ${{ steps.request.outputs.suite }}
         run: |
           set -euo pipefail
@@ -184,17 +240,20 @@ jobs:
             -e PYTHONDONTWRITEBYTECODE=1 \
             -e PYTHONPYCACHEPREFIX=/tmp/pycache \
             -v "$GITHUB_WORKSPACE/private-control-plane:/workspace:ro" \
+            -v "$GITHUB_WORKSPACE/application-baseline:/application-baseline:ro" \
             -w /workspace \
             "$PYTHON_IMAGE" \
             sh -eu -c '
               python -m compileall -q tools tests || { echo "VALIDATION_STAGE=compileall"; exit 1; }
               python -c "import sys,unittest; s=unittest.TestLoader().discover(\"tests\"); r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if s.countTestCases() > 0 and r.wasSuccessful() else 1)" || { echo "VALIDATION_STAGE=unit_tests"; exit 1; }
+              PYTHONPATH=/workspace python -c "from pathlib import Path; from tools.agent_runtime.task_registry import parse_task_registry; p=Path(\"/application-baseline/PROJECT_MEMORY/PATCH_BACKLOG.md\"); r=parse_task_registry(p.read_text(encoding=\"utf-8\"), expected_base_ref=\"ci/humshri-0045-baseline\"); print(\"TASK_REGISTRY_VALID=1 tasks=\" + str(len(r[\"tasks\"])))" || { echo "VALIDATION_STAGE=task_registry"; exit 1; }
+              echo "VALIDATION_STAGE=task_registry"
               python tools/validate_project_state.py || { echo "VALIDATION_STAGE=project_state_validator"; exit 1; }
               echo "VALIDATION_STAGE=complete"
             ' >"$LOG" 2>&1
           RESULT=$?
           set -e
-          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" "$SUITE" <<'PY'
+          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" "$APPLICATION_BASELINE_SHA" "$SUITE" <<'PY'
           import hashlib, json, re, sys
           from datetime import datetime, timezone
           from pathlib import Path
@@ -222,11 +281,14 @@ jobs:
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
-              "suite": sys.argv[5],
+              "application_baseline_sha": sys.argv[5],
+              "suite": sys.argv[6],
               "validation_stage": validation_stage,
               "validator_status": validator_status,
               "validator_errors": validator_errors,
               "workflow_validation": "passed",
+              "application_baseline_workflow_validation": "passed",
+              "task_registry_validation": "passed" if any(line.strip().startswith("TASK_REGISTRY_VALID=1") for line in lines) else "not_run",
               "actionlint_version": "1.7.12",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
