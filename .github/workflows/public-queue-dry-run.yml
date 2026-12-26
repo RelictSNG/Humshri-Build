@@ -93,7 +93,7 @@ jobs:
           valid = (
               run.get("id") == int(os.environ["VALIDATION_RUN_ID"])
               and run.get("path") == ".github/workflows/private-control-plane-validation.yml"
-              and run.get("event") == "push"
+              and run.get("event") in {"push", "workflow_dispatch"}
               and run.get("conclusion") == "success"
               and run.get("head_branch") == "main"
               and run.get("head_sha") == os.environ["VALIDATION_WORKFLOW_SHA"]
