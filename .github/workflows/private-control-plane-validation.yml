@@ -16,7 +16,7 @@ on:
       source_ref:
         description: Private Humshri-GPT branch to validate
         required: true
-        default: maintenance/development-system-reorganization-20261226
+        default: main
         type: string
       expected_sha:
         description: Exact private process/control-plane source commit SHA
