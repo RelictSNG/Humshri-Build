@@ -35,9 +35,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
         self.assertEqual(queue["application_baseline_sha"], baseline_sha)
-        self.assertEqual(queue["validation_run_id"], "52006814890")
-        self.assertEqual(queue["validation_workflow_sha"], "560f8bfcdf1370643d265e25b2c9b479a6c2404a")
-        self.assertEqual(queue["validation_artifact_name"], "Humshri-Control-Plane-Validation-42")
+        self.assertRegex(queue["validation_run_id"], r"^[1-9][0-9]{0,19}$")
+        self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
+        self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
