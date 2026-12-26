@@ -42,10 +42,17 @@ jobs:
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           python3 - <<'PY'
           from pathlib import Path
-          lines = Path(".github/workflows/android-emulator-smoke.yml").read_text(encoding="utf-8").splitlines()
-          script_lines = [line.strip() for line in lines if line.strip().startswith("script:")]
+          workflow = Path(".github/workflows/android-emulator-smoke.yml").read_text(encoding="utf-8")
+          wrapper = Path("tools/run_android_emulator_smoke.sh").read_text(encoding="utf-8")
+          script_lines = [line.strip() for line in workflow.splitlines() if line.strip().startswith("script:")]
           if script_lines != ["script: bash tools/run_android_emulator_smoke.sh"]:
               raise SystemExit("android-emulator-runner script must be one wrapper command; it splits input on newlines")
+          if "disable-animations: false" not in workflow:
+              raise SystemExit("action-level animation settings must stay disabled; wrapper owns readiness handling")
+          if "settings get global window_animation_scale" not in wrapper or "settings_service_unavailable" not in wrapper:
+              raise SystemExit("wrapper must wait for Android settings service and record readiness")
+          if "candidate/EMULATOR_SETUP.json" not in workflow:
+              raise SystemExit("emulator setup diagnostics must be included in the smoke artifact")
           print("ANDROID_EMULATOR_SCRIPT_CONTRACT=OK")
           PY
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
