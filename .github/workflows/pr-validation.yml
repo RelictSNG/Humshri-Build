@@ -83,11 +83,38 @@ jobs:
               raise SystemExit("private control-plane test step must receive the validated suite output")
           if 'line.strip().startswith("PROJECT_STATE_VALID=1")' not in control_plane:
               raise SystemExit("validation attestation must recognize PROJECT_STATE_VALID output with metadata")
+          queue_workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
+          if "pull_request" in queue_workflow or "pull_request_target" in queue_workflow or "schedule:" in queue_workflow:
+              raise SystemExit("public queue dry-run must not run on PRs or schedule")
+          for required in (
+              "workflow_dispatch:",
+              'HUMSHRI_PUBLIC_EXECUTION: "true"',
+              'HUMSHRI_DRY_RUN: "true"',
+              "HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT",
+              'HUMSHRI_OUTPUT_PATH="$output"',
+              'HUMSHRI_SUMMARY_PATH="$summary"',
+              "actions: read",
+              "contents: read",
+              "persist-credentials: false",
+              "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
+              "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
+              "secrets.HUMSHRI_SOURCE_READ_TOKEN",
+          ):
+              if required not in queue_workflow:
+                  raise SystemExit("public queue dry-run contract missing: " + required)
+          for forbidden in ("HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "actions/upload-artifact"):
+              if forbidden in queue_workflow:
+                  raise SystemExit("public queue dry-run must not contain: " + forbidden)
           print("ANDROID_EMULATOR_SCRIPT_AND_REQUEST_CONTRACT=OK")
           print("ANDROID_SMOKE_MACOS_HYPERVISOR_CONTRACT=OK")
           print("PRIVATE_CONTROL_PLANE_SUITE_ENV_CONTRACT=OK")
+          print("PUBLIC_QUEUE_DRY_RUN_SECURITY_CONTRACT=OK")
           PY
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" .github/workflows/public-queue-dry-run.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
