@@ -3,8 +3,24 @@ name: Humshri CodeQL security analysis
 on:
   push:
     branches: [main]
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - "gradle.properties"
+      - "buildSrc/**"
+      - "build-logic/**"
   pull_request:
     branches: [main]
+    paths:
+      - "app/**"
+      - "build.gradle.kts"
+      - "settings.gradle.kts"
+      - "gradle/**"
+      - "gradle.properties"
+      - "buildSrc/**"
+      - "build-logic/**"
   schedule:
     - cron: "23 6 * * 1"
 
