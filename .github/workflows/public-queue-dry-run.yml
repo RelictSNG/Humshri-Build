@@ -1,0 +1,213 @@
+name: Humshri private queue read-only dry run
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - tools/ci/public-queue-dry-run-request.json
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: humshri-private-queue-read-only
+  cancel-in-progress: false
+
+jobs:
+  queue-dry-run:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout trusted public workflow helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate pinned dry-run request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+
+          with open("tools/ci/public-queue-dry-run-request.json", encoding="utf-8") as stream:
+              request = json.load(stream)
+
+          required = {
+              "request_id",
+              "source_ref",
+              "source_sha",
+              "application_baseline_sha",
+              "validation_run_id",
+              "validation_workflow_sha",
+              "validation_artifact_name",
+          }
+          if not isinstance(request, dict) or set(request) != required:
+              raise SystemExit("queue dry-run request schema is invalid")
+          if not re.fullmatch(r"public-queue-dry-run-[0-9]{8}-[0-9]+", request["request_id"]):
+              raise SystemExit("queue dry-run request identity is invalid")
+          if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("private source SHA is invalid")
+          if request["application_baseline_sha"] != "4712bbd80acf6c15416ff328376a3b089053d78e":
+              raise SystemExit("application baseline is not the approved 0.002.0045 SHA")
+          if not re.fullmatch(r"[1-9][0-9]{5,19}", request["validation_run_id"]):
+              raise SystemExit("validation run ID is invalid")
+          if not re.fullmatch(r"[0-9a-f]{40}", request["validation_workflow_sha"]):
+              raise SystemExit("validation workflow SHA is invalid")
+          if not re.fullmatch(r"Humshri-Control-Plane-Validation-[1-9][0-9]*", request["validation_artifact_name"]):
+              raise SystemExit("validation artifact name is invalid")
+          if request["source_ref"] != "maintenance/development-system-reorganization-clean-20261226":
+              raise SystemExit("private source ref is not the reviewed process branch")
+
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              for key in ("source_sha", "application_baseline_sha", "validation_run_id",
+                          "validation_workflow_sha", "validation_artifact_name"):
+                  output.write(f"{key}={request[key]}\n")
+          print("Pinned queue dry-run request schema is valid.")
+          PY
+
+      - name: Verify validation run identity and success
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VALIDATION_RUN_ID: ${{ steps.request.outputs.validation_run_id }}
+          VALIDATION_WORKFLOW_SHA: ${{ steps.request.outputs.validation_workflow_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${VALIDATION_RUN_ID}" > "${RUNNER_TEMP}/validation-run.json"
+          python3 - <<'PY'
+          import json
+          import os
+
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "validation-run.json"), encoding="utf-8") as stream:
+              run = json.load(stream)
+          valid = (
+              run.get("id") == int(os.environ["VALIDATION_RUN_ID"])
+              and run.get("path") == ".github/workflows/private-control-plane-validation.yml"
+              and run.get("event") == "push"
+              and run.get("conclusion") == "success"
+              and run.get("head_branch") == "main"
+              and run.get("head_sha") == os.environ["VALIDATION_WORKFLOW_SHA"]
+              and (run.get("repository") or {}).get("full_name") == "RelictSNG/Humshri-Build"
+          )
+          if not valid:
+              raise SystemExit("trusted public validation run is not successful or does not match the pinned request")
+          print("Trusted public validation run identity confirmed.")
+          PY
+
+      - name: Download metadata-only validation attestation
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ steps.request.outputs.validation_artifact_name }}
+          path: ${{ runner.temp }}/validation
+          repository: ${{ github.repository }}
+          run-id: ${{ steps.request.outputs.validation_run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Verify exact source and baseline attestation
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+
+          report_path = os.path.join(os.environ["RUNNER_TEMP"], "validation", "CONTROL_PLANE_VALIDATION.json")
+          with open(report_path, encoding="utf-8") as stream:
+              report = json.load(stream)
+          valid = (
+              report.get("result") == "success"
+              and report.get("validation_stage") == "complete"
+              and report.get("validator_status") == "passed"
+              and report.get("workflow_validation") == "passed"
+              and report.get("application_baseline_workflow_validation") == "passed"
+              and report.get("task_registry_validation") == "passed"
+              and report.get("private_source_sha") == os.environ["EXPECTED_SOURCE_SHA"]
+              and report.get("application_baseline_sha") == os.environ["EXPECTED_BASELINE_SHA"]
+              and report.get("network") == "disabled"
+              and report.get("secrets_mounted") is False
+              and isinstance(report.get("test_count"), int)
+              and report["test_count"] >= 500
+              and report.get("failed_tests") == []
+          )
+          if not valid:
+              raise SystemExit("metadata attestation does not prove the exact private source and baseline passed")
+          print("Exact private source and 0.002.0045 validation attestation confirmed.")
+          PY
+
+      - name: Checkout exact private process source (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify private source SHA and checkout credential hygiene
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C private-source rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SOURCE_SHA"
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials were unexpectedly persisted."
+            exit 1
+          fi
+          echo "Exact private process source checked out; credentials were not persisted."
+
+      - name: Run read-only private queue dry run
+        env:
+          GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
+          HUMSHRI_PUBLIC_EXECUTION: "true"
+          HUMSHRI_DRY_RUN: "true"
+          HUMSHRI_ZERO_COST_CONFIRMED: "false"
+          HUMSHRI_TRIGGER_ISSUE_NUMBER: ""
+        shell: bash
+        working-directory: private-source
+        run: |
+          set -euo pipefail
+          umask 077
+          output="${RUNNER_TEMP}/humshri-queue-output"
+          summary="${RUNNER_TEMP}/humshri-queue-summary"
+          stdout="${RUNNER_TEMP}/humshri-queue-stdout"
+          stderr="${RUNNER_TEMP}/humshri-queue-stderr"
+          : > "$output"
+          : > "$summary"
+
+          if ! HUMSHRI_OUTPUT_PATH="$output" HUMSHRI_SUMMARY_PATH="$summary" \
+              python3 -m tools.agent_runtime.run_issue_queue > "$stdout" 2> "$stderr"; then
+            rm -f "$output" "$summary" "$stdout" "$stderr"
+            echo "::error::Private read-only queue dry run failed; private diagnostics were withheld."
+            exit 1
+          fi
+
+          if ! grep -q '^issue_number=' "$output"; then
+            rm -f "$output" "$summary" "$stdout" "$stderr"
+            echo "::error::Queue dry run completed without its private result file."
+            exit 1
+          fi
+
+          ready="false"
+          if grep -Eq '^issue_number=[1-9][0-9]*$' "$output"; then
+            ready="true"
+          fi
+
+          echo "Read-only private queue dry run: completed."
+          echo "Registry-approved ready task found: ${ready}."
+          echo "No lease, agent-state, model, candidate, review, attestation or publication action was performed."
+          rm -f "$output" "$summary" "$stdout" "$stderr"
