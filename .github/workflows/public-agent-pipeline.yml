@@ -59,7 +59,7 @@ jobs:
           required = {"source_ref", "source_sha", "application_baseline_ref", "application_baseline_sha"}
           if not isinstance(request, dict) or set(request) != required:
               raise SystemExit("pinned agent request schema is invalid")
-          if request["source_ref"] != "maintenance/clean-process-reorg-20261226":
+          if request["source_ref"] != "main":
               raise SystemExit("private source ref is outside the reviewed maintenance branch")
           if request["application_baseline_ref"] != "ci/humshri-0045-baseline":
               raise SystemExit("application baseline ref is not the fixed approved baseline")
