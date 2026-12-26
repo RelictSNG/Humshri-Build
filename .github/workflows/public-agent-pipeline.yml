@@ -119,11 +119,14 @@ jobs:
           eligible.sort(key=lambda item: item[0], reverse=True)
           selected = None
           for _created, run in eligible:
-              result = subprocess.run(
-                  ["gh", "api", f"repos/RelictSNG/Humshri-Build/actions/runs/{run['id']}/artifacts"],
-                  check=True, capture_output=True, text=True,
-              )
-              artifacts = json.loads(result.stdout).get("artifacts", [])
+              try:
+                  result = subprocess.run(
+                      ["gh", "api", f"repos/RelictSNG/Humshri-Build/actions/runs/{run['id']}/artifacts"],
+                      check=True, capture_output=True, text=True,
+                  )
+                  artifacts = json.loads(result.stdout).get("artifacts", [])
+              except (subprocess.CalledProcessError, json.JSONDecodeError):
+                  continue
               expected_name = f"Humshri-Control-Plane-Validation-{run['run_number']}"
               if any(isinstance(item, dict) and item.get("name") == expected_name and item.get("expired") is False for item in artifacts):
                   selected = (run, expected_name)
