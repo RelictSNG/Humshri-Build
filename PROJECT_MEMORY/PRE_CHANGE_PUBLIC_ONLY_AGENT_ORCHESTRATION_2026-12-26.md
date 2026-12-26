@@ -144,3 +144,14 @@ Correction:
 - Continue to verify the attestation's exact private process SHA and 0045 baseline SHA before checking out private source or exposing any private/model/write credential.
 - Remove the static validation run ID/workflow SHA/artifact name from the agent request; these become dynamically resolved, bounded metadata outputs.
 - If the daily validation is missing, stale, failed or mismatched, the agent pipeline must stop before private credentials are exposed.
+
+
+## Follow-up — migrate public runner source pin to clean private PR #125
+
+The private control-plane diff has been reconstructed as one commit directly on private main:
+- Clean PR #125 head: `e7a82786dc6b0f8b980605f33af169957ce45837`.
+- Parent: private main `991333aeab3d43516c0e2d3163759e09b6b878ae`.
+- One commit ahead; exact net tree matches the reviewed 87-file diff; no Android app/build paths.
+- Exact public validation run #39 / ID `51988502590` passed 527 tests against the 0.002.0045 baseline.
+
+The public queue dry-run request and both public workflows still pin the previous maintenance branch name. Before updating those pins, correct the branch allowlists and rerun the read-only queue dry-run against the clean commit. Keep private PR #122 open/Draft until PR #125 passes the exact-source queue check.
