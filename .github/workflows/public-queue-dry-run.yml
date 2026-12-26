@@ -220,18 +220,3 @@ jobs:
           echo "No lease, agent-state, model, candidate, review, attestation or publication action was performed."
           rm -f "$output" "$summary" "$stdout" "$stderr"
 
-          if ! grep -q '^issue_number=' "$output"; then
-            rm -f "$output" "$summary" "$stdout" "$stderr"
-            echo "::error::Queue dry run completed without its private result file."
-            exit 1
-          fi
-
-          ready="false"
-          if grep -Eq '^issue_number=[1-9][0-9]*$' "$output"; then
-            ready="true"
-          fi
-
-          echo "Read-only private queue dry run: completed."
-          echo "Registry-approved ready task found: ${ready}."
-          echo "No lease, agent-state, model, candidate, review, attestation or publication action was performed."
-          rm -f "$output" "$summary" "$stdout" "$stderr"
