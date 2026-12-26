@@ -119,7 +119,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/public-queue-dry-run.yml .github/workflows/public-agent-pipeline.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
