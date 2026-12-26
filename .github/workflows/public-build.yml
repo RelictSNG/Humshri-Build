@@ -284,6 +284,8 @@ jobs:
       - name: Smoke-test the signed APK on Android API 35
         if: steps.sync.outputs.build_needed == 'true'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
@@ -294,8 +296,6 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
           # Hosted Linux runners do not expose KVM. The emulator requires this
           # explicit opt-in before it will use TCG software CPU emulation.
-          env:
-            ANDROID_I_WANT_MY_TCG: "yes"
           # v2.38.0 parses each script line as a separate shell command.
           # Keep the invocation on one line via a dedicated wrapper.
           script: bash tools/run_public_build_emulator_smoke.sh
