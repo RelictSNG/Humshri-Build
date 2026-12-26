@@ -264,6 +264,8 @@ jobs:
 
       - name: End preflight before Android tests and Reviewer
         if: always()
+        env:
+          PLAN_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not available' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -271,7 +273,7 @@ jobs:
             echo "## Humshri manual no-write preflight"
             echo "- Queue selection: ${{ steps.queue.outcome || 'not run' }}"
             echo "- Planner: ${{ steps.plan.outcome || 'not run' }}"
-            echo "- Planner safe diagnostic: ${{ steps.plan.outputs.diagnostic || 'not available' }}"
+            echo "- Planner safe diagnostic: $PLAN_SAFE_DIAGNOSTIC"
             echo "- Developer: ${{ steps.developer.outcome || 'not run' }}"
             echo "- Ephemeral patch validation: ${{ steps.candidate.outcome || 'not run' }}"
             echo "- Lease acquired: **false**"
