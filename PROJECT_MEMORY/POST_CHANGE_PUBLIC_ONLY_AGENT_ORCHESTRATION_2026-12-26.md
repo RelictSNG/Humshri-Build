@@ -73,3 +73,27 @@ Close/revert PR #51 if any trust-boundary issue is found. The existing public va
 
 - Workflow and test code validated at `b81712f03cd581fcfaea94ec07e0b85f7cf66568`.
 - This checkpoint document was added in follow-up documentation-only commit `3018599fb658d00053c6017b4872ebe9b0e0e38e`; it does not alter workflow or test code.
+
+
+## Renewable attestation and exact-source queue dry run
+
+- The static validation-run pin was replaced with dynamic resolution of the latest successful `private-control-plane-validation.yml` run on public main, accepting only `push` or `schedule`, completed/successful, exact workflow path, public repository and main branch.
+- The resolver requires a run created within 48 hours and an unexpired metadata artifact. The validation workflow now refreshes the attestation daily at 02:31 UTC using the exact `control-plane-validation-request.json` source/baseline pins.
+- If no fresh successful artifact exists, or its report does not match the exact private source and baseline, the agent workflow stops before private source/model/write credentials are exposed.
+- The scheduled validation workflow is read-only: it uses the existing private source read token, performs offline secret-free tests and publishes only the metadata-only attestation.
+- Public read-only queue dry-run updated on main to the same exact process source `0792500689b1f795c51849ad07fd7b8f08062797`, baseline `4712bbd80acf6c15416ff328376a3b089053d78e`, and validation run #38.
+- Public queue dry-run run #9 / ID `51987545674` succeeded:
+  - Exact validation attestation accepted.
+  - Exact private process SHA checked out; checkout credentials not persisted.
+  - Central public-runner identity guard passed.
+  - Canonical task registry and private issue queue read succeeded.
+  - `Registry-approved ready task found: false`.
+  - No lease, agent state, model, candidate, review, attestation or publication action ran.
+  - URL: https://github.com/RelictSNG/Humshri-Build/actions/runs/51987545674
+
+## Final validated code revision
+
+- Workflow and test code revision: `5b55fe166cc5457981a9b0febafcb1bd404483f4`.
+- PR checks for that exact code revision: Android/workflow contract validation success (14 tests, YAML parsing, actionlint including the scheduled validation workflow); zizmor success; Dependency Review success; Gradle dependency submission success.
+- This checkpoint is documentation-only and does not change the tested workflow logic.
+- The public pipeline itself remains undispatched. Zero-cost and agent-enable variables remain unset/false; Gemini/private-write credentials are not assumed present; task registry has no ready task.
