@@ -123,6 +123,7 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           HUMSHRI_TRIGGER_ISSUE_NUMBER: ""
           HUMSHRI_DRY_RUN: "true"
+          EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.baseline_sha }}
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-preflight/queue.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-preflight/queue.summary
         working-directory: private-source
@@ -141,7 +142,7 @@ jobs:
           fi
           [[ "$issue" =~ ^[1-9][0-9]*$ ]]
           base="$(awk -F= '$1=="base_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          [[ "$base" == "${{ steps.request.outputs.baseline_sha }}" ]]
+          [[ "$base" == "$EXPECTED_BASELINE_SHA" ]]
           printf '%s\n' "$issue" > "$PREFLIGHT_STATE_DIR/issue_number"
           echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One eligible task selected; task identity remains private."
