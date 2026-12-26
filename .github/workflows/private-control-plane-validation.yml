@@ -146,7 +146,7 @@ jobs:
             ' >"$LOG" 2>&1
           RESULT=$?
           set -e
-          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" <<'PY'
+          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" "$REQUEST_ID" <<'PY'
           import hashlib, json, re, sys
           from datetime import datetime, timezone
           from pathlib import Path
