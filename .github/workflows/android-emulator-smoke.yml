@@ -147,14 +147,8 @@ jobs:
           emulator-boot-timeout: 1200
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
-          script: |
-            python3 tools/android_emulator_smoke.py \
-              --apk candidate/dist/Humshri.apk \
-              --application-id com.humshri.geckospike.publicbuild2 \
-              --activity com.humshri.geckospike.HumshriBrowserActivity \
-              --source-revision candidate/SOURCE_REVISION.txt \
-              --request-metadata candidate/SMOKE_REQUEST.json \
-              --report candidate/ANDROID_EMULATOR_SMOKE.json
+          # This action executes each script line separately; keep one wrapper command here.
+          script: bash tools/run_android_emulator_smoke.sh
 
       - name: Upload emulator smoke attestation
         if: always()

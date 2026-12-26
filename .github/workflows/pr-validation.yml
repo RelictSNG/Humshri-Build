@@ -38,7 +38,16 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile tools/android_emulator_smoke.py tools/verify_junit_reports.py
+          bash -n tools/run_android_emulator_smoke.sh
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
+          python3 - <<'PY'
+          from pathlib import Path
+          lines = Path(".github/workflows/android-emulator-smoke.yml").read_text(encoding="utf-8").splitlines()
+          script_lines = [line.strip() for line in lines if line.strip().startswith("script:")]
+          if script_lines != ["script: bash tools/run_android_emulator_smoke.sh"]:
+              raise SystemExit("android-emulator-runner script must be one wrapper command; it splits input on newlines")
+          print("ANDROID_EMULATOR_SCRIPT_CONTRACT=OK")
+          PY
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
 
       - name: Set up JDK 17
