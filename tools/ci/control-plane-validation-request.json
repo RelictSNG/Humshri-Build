@@ -1,9 +1,9 @@
 {
-  "request_id": "public-runner-identity-20261226-01",
+  "request_id": "public-runner-identity-20261226-02",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "3482ef35acb512222799ed5957e56e2ac43d99e9",
+  "expected_sha": "0792500689b1f795c51849ad07fd7b8f08062797",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate centralized immutable public-runner identity enforcement across all public pipeline entrypoints. Offline and secret-free only."
+  "reason": "Validate centralized immutable public-runner identity enforcement and removal of redundant per-entrypoint runner check. Offline and secret-free only."
 }
