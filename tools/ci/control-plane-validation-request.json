@@ -1,9 +1,9 @@
 {
-  "request_id": "public-queue-dry-run-20261226-05",
+  "request_id": "public-queue-error-classes-20261226-01",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "3fc7254fa5d62d2bed8250e51a6ae876622d8179",
+  "expected_sha": "2af7141651ed4c359766d142f6a4b55a3b2c8062",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the read-only public queue dry-run, explicit Issues: read permission probe, exact GET-only PATCH_BACKLOG.md and 0045 baseline-ref paths, and public runner identity guard at exact private process SHA 3fc7254fa5d62d2bed8250e51a6ae876622d8179 against approved 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
+  "reason": "Validate stage-specific public queue dry-run error classes (QueueSelectionFailed, RegistryPreflightFailed, IssueReadAccessFailed) at exact private process SHA 2af7141651ed4c359766d142f6a4b55a3b2c8062 against the approved 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
 }
