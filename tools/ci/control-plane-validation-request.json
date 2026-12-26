@@ -1,9 +1,9 @@
 {
-  "request_id": "gemini-independent-reviewer-provider-20261226-01",
+  "request_id": "gemini-reviewer-attestor-alignment-20261226-02",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "40abdb237fe773c5c70eeae09ab7bbcafb19fd94",
+  "expected_sha": "8f10a5c4134a4b1453e95c452b785038c55ffefd",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate bounded Gemini Reviewer integration: independent provider, direct API client, strict JSON output, no retries/tools/grounding/fallback, and secret scoping. Offline suite only; no Gemini key, network inference, Android build, or live agent execution."
+  "reason": "Validate corrected Gemini Reviewer/Attestor model identity, entrypoint mock, and HTTPError fixture. Offline suite only; no Gemini key, network inference, Android build, or live agent execution."
 }
