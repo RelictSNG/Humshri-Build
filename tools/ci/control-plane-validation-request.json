@@ -1,7 +1,7 @@
 {
-  "request_id": "control-plane-0045-selective-android-smoke-20261226-12",
+  "request_id": "control-plane-0045-cross-stage-task-revalidation-20261226-13",
   "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "ddd79fa341de4cc5ae84b550fbec9a3dbd297966",
+  "expected_sha": "666e1517f43d51992ffa6ba043cd694fa6384cae",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate selective private Android smoke path gating, its CLI/unit tests, private workflow YAML/actionlint, full offline Python suite and project-state CLI on exact source SHA. No app build or release."
+  "reason": "Validate exact-SHA task registry parsing, baseline pinning, queue-to-coordinator revalidation, lease CAS revalidation, publisher revalidation, explicit issue opt-in, private workflow YAML/actionlint and project-state CLI. Offline control-plane tests only; no app build or release."
 }
