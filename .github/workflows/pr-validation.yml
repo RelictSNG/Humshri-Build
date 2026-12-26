@@ -68,7 +68,11 @@ jobs:
           for key in ("build_run_id", "expected_apk_sha256"):
               if f'default: "{request[key]}"' not in "\n".join(lines):
                   raise SystemExit(f"manual smoke default does not match smoke-request.json: {key}")
+          control_plane = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
+          if "SUITE: ${{ steps.request.outputs.suite }}" not in control_plane:
+              raise SystemExit("private control-plane test step must receive the validated suite output")
           print("ANDROID_EMULATOR_SCRIPT_AND_REQUEST_CONTRACT=OK")
+          print("PRIVATE_CONTROL_PLANE_SUITE_ENV_CONTRACT=OK")
           PY
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
 
