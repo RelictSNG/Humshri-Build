@@ -8,7 +8,7 @@ WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encodin
 
 def step_block(title):
     start = WORKFLOW.index("- name: " + title)
-    end = WORKFLOW.find("\\n      - name:", start + 1)
+    end = WORKFLOW.find("\n      - name:", start + 1)
     return WORKFLOW[start:] if end < 0 else WORKFLOW[start:end]
 
 
