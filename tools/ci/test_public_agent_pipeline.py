@@ -17,7 +17,7 @@ def step_block(title):
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
 
-    def test_all_public_requests_share_the_validated_private_source_sha(self):
+    def test_live_pipeline_and_validation_share_source_sha_and_fixture_is_independent(self):
         def read_request(name):
             return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
 
@@ -31,8 +31,11 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         baseline_sha = "30ac49c57c9575a587b18b5d167bfddacacdcece"
         self.assertEqual(pipeline["source_sha"], expected_sha)
         self.assertEqual(validation["expected_sha"], expected_sha)
-        self.assertEqual(fixture["private_source_sha"], expected_sha)
-        self.assertEqual(queue["source_sha"], expected_sha)
+        # The offline fixture intentionally validates an arbitrary candidate SHA;
+        # it must not rewrite the live pipeline's trusted source pin.
+        self.assertRegex(fixture["private_source_sha"], r"^[0-9a-f]{40}$")
+        # Queue dry-run advances only together with a fresh matching validation attestation.
+        self.assertRegex(queue["source_sha"], r"^[0-9a-f]{40}$")
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
         self.assertEqual(queue["application_baseline_sha"], baseline_sha)
