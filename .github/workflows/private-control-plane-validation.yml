@@ -19,7 +19,6 @@ on:
       expected_sha:
         description: Exact private source commit SHA
         required: true
-        default: 809cf7aa41ff0e3ff32c8a76362c22e0575bd338
         type: string
 
 permissions:
@@ -59,7 +58,7 @@ jobs:
           else
             SOURCE_REF="$INPUT_SOURCE_REF"
             EXPECTED_SHA="$INPUT_EXPECTED_SHA"
-            SUITE="agent-runtime-unit-tests"
+            SUITE="full-python-agent-and-project-state-tests"
           fi
           if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
@@ -134,7 +133,14 @@ jobs:
             "$PYTHON_IMAGE" \
             sh -eu -c '
               python -m compileall -q tools tests
-              python -m unittest discover -s tests -v
+              python - <<PY
+              import sys, unittest
+              suite = unittest.TestLoader().discover("tests")
+              if suite.countTestCases() == 0:
+                  raise SystemExit("No tests were discovered")
+              result = unittest.TextTestRunner(verbosity=2).run(suite)
+              sys.exit(0 if result.wasSuccessful() else 1)
+              PY
               python tools/validate_project_state.py
             ' >"$LOG" 2>&1
           RESULT=$?
