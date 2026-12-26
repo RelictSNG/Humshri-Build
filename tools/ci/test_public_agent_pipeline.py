@@ -1,0 +1,96 @@
+from pathlib import Path
+import re
+import unittest
+
+
+WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
+
+
+class PublicAgentPipelineContractTests(unittest.TestCase):
+    def test_trusted_runner_and_global_serialization(self):
+        self.assertIn("workflow_dispatch:", WORKFLOW)
+        self.assertIn('cron: "17 */6 * * *"', WORKFLOW)
+        self.assertIn("github.repository == 'RelictSNG/Humshri-Build'", WORKFLOW)
+        self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
+        self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", WORKFLOW)
+        self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'", WORKFLOW)
+        self.assertIn("group: humshri-agent-global", WORKFLOW)
+        self.assertIn("cancel-in-progress: false", WORKFLOW)
+        self.assertNotRegex(WORKFLOW, r"(?m)^\s+(pull_request|pull_request_target|issues):")
+
+    def test_private_artifacts_are_never_uploaded(self):
+        self.assertNotIn("actions/upload-artifact", WORKFLOW)
+        self.assertNotIn("candidate_artifact", WORKFLOW)
+        self.assertNotIn("test_evidence_artifact", WORKFLOW)
+        self.assertIn("actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333", WORKFLOW)
+        self.assertIn("Humshri-Control-Plane-Validation", WORKFLOW)
+        self.assertIn("No private candidate, issue text, plan, test evidence or raw logs were uploaded", WORKFLOW)
+
+    def test_private_process_and_baseline_are_pinned_to_attestation(self):
+        self.assertIn("public-agent-pipeline-request.json", WORKFLOW)
+        self.assertIn("private-control-plane-validation.yml", WORKFLOW)
+        self.assertIn("CONTROL_PLANE_VALIDATION.json", WORKFLOW)
+        self.assertIn('report.get("private_source_sha") == os.environ["EXPECTED_SOURCE_SHA"]', WORKFLOW)
+        self.assertIn('report.get("application_baseline_sha") == os.environ["EXPECTED_BASELINE_SHA"]', WORKFLOW)
+        self.assertIn('report.get("network") == "disabled"', WORKFLOW)
+        self.assertIn('report.get("secrets_mounted") is False', WORKFLOW)
+        self.assertIn("persist-credentials: false", WORKFLOW)
+
+    def test_sensitive_outputs_stay_under_runner_temp(self):
+        self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
+        self.assertIn('chmod 700 "$RUNNER_TEMP/humshri-private-state"', WORKFLOW)
+        self.assertNotIn("GITHUB_STEP_SUMMARY", WORKFLOW)
+        self.assertNotIn("HUMSHRI_OUTPUT_PATH: ${{ github", WORKFLOW)
+        self.assertIn("HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
+        self.assertIn("HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
+
+    def test_provider_and_write_credentials_are_stage_scoped(self):
+        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 2)
+        self.assertEqual(WORKFLOW.count("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"), 1)
+        self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 4)
+        self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
+        self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", WORKFLOW.split("Run exact candidate Android unit tests offline (no secrets)")[1].split("Renew lease before independent review")[0])
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", WORKFLOW.split("Review candidate with independent Gemini provider only")[1].split("Attest exact test and review evidence")[0])
+
+    def test_candidate_execution_is_networkless_and_credential_free(self):
+        candidate = WORKFLOW.split("Run exact candidate Android unit tests offline (no secrets)")[1].split("Renew lease before independent review")[0]
+        self.assertIn("--network none", candidate)
+        self.assertIn("--read-only", candidate)
+        self.assertIn("--cap-drop ALL", candidate)
+        self.assertIn("secrets_mounted", candidate)
+        self.assertIn('"secrets_mounted": False', candidate)
+        self.assertNotIn("tee ", candidate)
+        self.assertNotIn("GITHUB_TOKEN", candidate)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", candidate)
+        self.assertNotIn("GEMINI_API_KEY", candidate)
+
+    def test_only_canonical_queue_can_choose_task(self):
+        self.assertIn("python3 -m tools.agent_runtime.run_issue_queue", WORKFLOW)
+        self.assertIn('HUMSHRI_TRIGGER_ISSUE_NUMBER: ""', WORKFLOW)
+        self.assertNotIn("workflow_dispatch.inputs", WORKFLOW)
+        self.assertNotIn("issue_number:", WORKFLOW)
+
+    def test_ordered_stages_and_draft_only_publication(self):
+        stages = [
+            "Select one canonical registry-approved task",
+            "Create bounded plan",
+            "Acquire private durable lease",
+            "Generate bounded Developer proposal",
+            "Package bounded candidate",
+            "Renew lease before candidate tests",
+            "Run exact candidate Android unit tests offline",
+            "Renew lease before independent review",
+            "Review candidate with independent Gemini provider only",
+            "Attest exact test and review evidence",
+            "Publish only the exact reviewed candidate as a private Draft PR",
+        ]
+        positions = [WORKFLOW.index(stage) for stage in stages]
+        self.assertEqual(positions, sorted(positions))
+        self.assertIn("run_draft_pr_publisher", WORKFLOW)
+        self.assertNotIn("gh pr merge", WORKFLOW)
+        self.assertNotIn("merge_pull_request", WORKFLOW)
+        self.assertNotIn("workflow_run:", WORKFLOW)
+
+
+if __name__ == "__main__":
+    unittest.main()
