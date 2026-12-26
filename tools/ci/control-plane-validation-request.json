@@ -1,9 +1,9 @@
 {
-  "request_id": "public-runner-context-20261226-01",
+  "request_id": "public-queue-dry-run-20261226-01",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "b72297b1dba3be8b69481eed4e59afa8d217c3c9",
+  "expected_sha": "e5ff76334c68f913091bd3e954220e737c48d739",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate public-runner context adapters, private target repository separation, ephemeral outputs/summaries and public-safe error reporting at exact private process SHA b72297b1dba3be8b69481eed4e59afa8d217c3c9 against the exact approved 0.002.0045 application baseline. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build or private Actions dependency."
+  "reason": "Validate the constrained read-only public queue dry-run guard at exact private process SHA e5ff76334c68f913091bd3e954220e737c48d739 against the approved 0.002.0045 application baseline. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
 }
