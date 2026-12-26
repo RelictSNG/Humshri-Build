@@ -1,0 +1,199 @@
+name: Humshri private control-plane validation
+
+# Trusted public workflow. It checks out private source with a read-only token,
+# then runs only the bounded Python test suite in a networkless, secret-free container.
+# Never add pull_request / pull_request_target triggers.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/control-plane-validation-request.json"
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Private Humshri-GPT branch to validate
+        required: true
+        default: maintenance/development-system-reorganization-20261226
+        type: string
+      expected_sha:
+        description: Exact private source commit SHA
+        required: true
+        default: f2f0f56452799475fef17bda6cabd0c0b25bf378
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: humshri-private-control-plane-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate private agent pipeline contracts
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout trusted public validation helpers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Resolve and validate exact private source ref
+        id: request
+        shell: bash
+        env:
+          INPUT_SOURCE_REF: ${{ inputs.source_ref || '' }}
+          INPUT_EXPECTED_SHA: ${{ inputs.expected_sha || '' }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            REQUEST_JSON="$(cat tools/ci/control-plane-validation-request.json)"
+            SOURCE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_ref"])' "$REQUEST_JSON")"
+            EXPECTED_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_sha"])' "$REQUEST_JSON")"
+            SUITE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["suite"])' "$REQUEST_JSON")"
+          else
+            SOURCE_REF="$INPUT_SOURCE_REF"
+            EXPECTED_SHA="$INPUT_EXPECTED_SHA"
+            SUITE="reviewer-attestor-pipeline-contract"
+          fi
+          if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
+            echo "::error::Unsupported private source ref"
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::Expected source SHA must be 40 lowercase hex characters"
+            exit 1
+          fi
+          if [[ "$SUITE" != "reviewer-attestor-pipeline-contract" ]]; then
+            echo "::error::Unsupported validation suite"
+            exit 1
+          fi
+          echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
+          echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
+          echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
+          echo "Requested private ref: $SOURCE_REF"
+          echo "Expected private SHA: $EXPECTED_SHA"
+
+      - name: Checkout private control-plane source (read-only; no persisted credentials)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_ref }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-control-plane
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact private source revision
+        id: source
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ steps.request.outputs.expected_sha }}
+        run: |
+          set -euo pipefail
+          ACTUAL_SHA="$(git -C private-control-plane rev-parse HEAD)"
+          if [[ "$ACTUAL_SHA" != "$EXPECTED_SHA" ]]; then
+            echo "::error::Private source ref moved: expected $EXPECTED_SHA, got $ACTUAL_SHA"
+            exit 1
+          fi
+          echo "sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
+          echo "Exact private source revision verified: $ACTUAL_SHA"
+
+      - name: Run Reviewer, Attestor and cross-stage contract tests without network or secrets
+        id: tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          PYTHON_IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+          docker pull "$PYTHON_IMAGE" >/dev/null
+          LOG="$RUNNER_TEMP/private-control-plane-tests.log"
+          REPORT="$RUNNER_TEMP/CONTROL_PLANE_VALIDATION.json"
+          set +e
+          docker run --rm \
+            --network none \
+            --read-only \
+            --tmpfs /tmp:rw,nosuid,nodev,noexec,size=128m,uid=10001,gid=10001 \
+            --pids-limit 256 \
+            --memory 2g \
+            --cpus 2 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --user 10001:10001 \
+            -e HOME=/tmp \
+            -e PYTHONDONTWRITEBYTECODE=1 \
+            -v "$GITHUB_WORKSPACE/private-control-plane:/workspace:ro" \
+            -w /workspace \
+            "$PYTHON_IMAGE" \
+            sh -eu -c '
+              python -m unittest discover -s tests/agent_runtime -p test_reviewer_agent.py
+              python -m unittest discover -s tests/agent_runtime -p test_run_agent_attestor.py
+              python -m unittest discover -s tests/agent_runtime -p test_pipeline_contracts.py
+            ' >"$LOG" 2>&1
+          RESULT=$?
+          set -e
+          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "${{ steps.source.outputs.sha }}" <<'PY'
+          import hashlib, json, re, sys
+          from datetime import datetime, timezone
+          from pathlib import Path
+          log_path = Path(sys.argv[1])
+          result = int(sys.argv[2])
+          text = log_path.read_text(errors="replace")
+          summaries = [line.strip() for line in text.splitlines()
+                       if re.match(r"^Ran \\d+ tests? in ", line.strip())
+                       or line.strip() in {"OK", "FAILED"}]
+          failures = [line.strip() for line in text.splitlines()
+                      if line.strip().startswith(("FAIL: ", "ERROR: "))]
+          report = {
+              "workflow_commit": sys.argv[3],
+              "private_source_sha": sys.argv[4],
+              "suite": "reviewer-attestor-pipeline-contract",
+              "result": "success" if result == 0 else "failure",
+              "exit_code": result,
+              "summary": summaries,
+              "failed_tests": failures,
+              "log_sha256": hashlib.sha256(log_path.read_bytes()).hexdigest(),
+              "network": "disabled",
+              "secrets_mounted": False,
+              "python_image": "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2",
+              "completed_at": datetime.now(timezone.utc).isoformat(),
+          }
+          Path(sys.argv[1]).with_name("CONTROL_PLANE_VALIDATION.json").write_text(
+              json.dumps(report, indent=2) + "\\n", encoding="utf-8"
+          )
+          print("Private control-plane test result: " + report["result"])
+          for line in summaries:
+              print(line)
+          for line in failures:
+              print(line)
+          print("Private raw test log was not uploaded or printed.")
+          PY
+          cp "$REPORT" CONTROL_PLANE_VALIDATION.json
+          echo "result=$([[ "$RESULT" -eq 0 ]] && echo success || echo failure)" >> "$GITHUB_OUTPUT"
+          if [[ "$RESULT" -ne 0 ]]; then
+            exit "$RESULT"
+          fi
+
+      - name: Verify private checkout credentials were not persisted
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -Eiq 'extraheader|oauth|x-access-token' private-control-plane/.git/config 2>/dev/null; then
+            echo "::error::Credential-like Git configuration remained in the private checkout."
+            exit 1
+          fi
+          echo "No checkout credentials persisted."
+
+      - name: Upload metadata-only validation attestation
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Humshri-Control-Plane-Validation-${{ github.run_number }}
+          path: CONTROL_PLANE_VALIDATION.json
+          if-no-files-found: warn
+          retention-days: 30
