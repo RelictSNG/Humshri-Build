@@ -54,7 +54,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/android_emulator_smoke.py tools/verify_junit_reports.py
+          python3 -m py_compile tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py
+          python3 -m unittest tools.test_android_emulator_smoke
           bash -n tools/run_android_emulator_smoke.sh
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           python3 - <<'PY'
@@ -68,6 +69,14 @@ jobs:
           for key in ("build_run_id", "expected_apk_sha256"):
               if f'default: "{request[key]}"' not in "\n".join(lines):
                   raise SystemExit(f"manual smoke default does not match smoke-request.json: {key}")
+          smoke_workflow = Path(".github/workflows/android-emulator-smoke.yml").read_text(encoding="utf-8")
+          smoke_script = Path("tools/android_emulator_smoke.py").read_text(encoding="utf-8")
+          if "runs-on: macos-15-intel" not in smoke_workflow or "-gpu host" not in smoke_workflow:
+              raise SystemExit("exact APK smoke must use the macOS Hypervisor runner and host GPU")
+          if "ANDROID_I_WANT_MY_TCG" in smoke_workflow or "disable-linux-hw-accel" in smoke_workflow:
+              raise SystemExit("TCG/Linux acceleration overrides must not be used on macOS Hypervisor")
+          if 'timeout=300' not in smoke_script:
+              raise SystemExit("exact APK installation timeout must remain 300 seconds")
           control_plane = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
           expected_suite_binding = "SUITE: " + chr(36) + "{{ steps.request.outputs.suite }}"
           if expected_suite_binding not in control_plane:
@@ -75,6 +84,7 @@ jobs:
           if 'line.strip().startswith("PROJECT_STATE_VALID=1")' not in control_plane:
               raise SystemExit("validation attestation must recognize PROJECT_STATE_VALID output with metadata")
           print("ANDROID_EMULATOR_SCRIPT_AND_REQUEST_CONTRACT=OK")
+          print("ANDROID_SMOKE_MACOS_HYPERVISOR_CONTRACT=OK")
           print("PRIVATE_CONTROL_PLANE_SUITE_ENV_CONTRACT=OK")
           PY
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
