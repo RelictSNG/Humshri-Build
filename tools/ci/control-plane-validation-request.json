@@ -1,6 +1,6 @@
 {
-  "request_id": "agent-runtime-validation-20261226-02",
+  "request_id": "agent-runtime-validation-20261226-03",
   "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "809cf7aa41ff0e3ff32c8a76362c22e0575bd338",
+  "expected_sha": "85fbf83c29d31ef1cdf02aed475e8fca1bbc104a",
   "suite": "agent-runtime-unit-tests"
 }
