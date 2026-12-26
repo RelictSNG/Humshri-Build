@@ -155,3 +155,10 @@ The private control-plane diff has been reconstructed as one commit directly on 
 - Exact public validation run #39 / ID `51988502590` passed 527 tests against the 0.002.0045 baseline.
 
 The public queue dry-run request and both public workflows still pin the previous maintenance branch name. Before updating those pins, correct the branch allowlists and rerun the read-only queue dry-run against the clean commit. Keep private PR #122 open/Draft until PR #125 passes the exact-source queue check.
+
+
+## Follow-up — pin the public runner to canonical private main
+
+The clean process PR #125 is now merged to private Humshri-GPT main as `78dfb6fa77bdc6b4fb071ea2ba9198ef62e470f2`. Its tree is identical to the validated clean branch commit `e7a82786dc6b0f8b980605f33af169957ce45837`.
+
+For long-term reliability, migrate all public validation/queue/agent source pins from the retained clean branch ref to canonical private `main` at merge commit `78dfb6fa77bdc6b4fb071ea2ba9198ef62e470f2`. This avoids depending on a maintenance branch remaining undeleted. Require a fresh exact-SHA validation run and read-only queue dry-run before changing the agent pipeline request. No activation or live agent action.
