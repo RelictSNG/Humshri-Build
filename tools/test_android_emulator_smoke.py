@@ -40,7 +40,7 @@ class PublicBuildWorkflowContractTests(unittest.TestCase):
         smoke_step = workflow.split("Smoke-test the signed APK on Android API 35", 1)[1]
         self.assertRegex(
             smoke_step,
-            re.compile(r'(?m)^        env:\n          ANDROID_I_WANT_MY_TCG: "yes"\n        with:$'),
+            re.compile(r'(?m)^        env:\n          ANDROID_I_WANT_MY_TCG: "yes"\n        with:'),
         )
         self.assertNotRegex(
             smoke_step,
