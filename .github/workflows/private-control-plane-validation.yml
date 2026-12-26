@@ -69,7 +69,7 @@ jobs:
             echo "::error::Expected source SHA must be 40 lowercase hex characters"
             exit 1
           fi
-          if [[ "$SUITE" != "agent-runtime-unit-tests" ]]; then
+          if [[ "$SUITE" != "agent-runtime-and-project-state-unit-tests" ]]; then
             echo "::error::Unsupported validation suite"
             exit 1
           fi
@@ -133,8 +133,8 @@ jobs:
             -w /workspace \
             "$PYTHON_IMAGE" \
             sh -eu -c '
-              python -m compileall -q tools/agent_runtime tests/agent_runtime
-              python -c "import unittest,sys; s=unittest.TestLoader().discover(\"tests/agent_runtime\", pattern=\"test_*.py\"); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)"
+              python -m compileall -q tools tests
+              python -c "import unittest,sys; l=unittest.TestLoader(); suites=[l.discover(\"tests/agent_runtime\", pattern=\"test_*.py\"), l.loadTestsFromName(\"tests.test_project_state\")]; s=unittest.TestSuite(suites); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)"
             ' >"$LOG" 2>&1
           RESULT=$?
           set -e
@@ -155,7 +155,7 @@ jobs:
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
-              "suite": "agent-runtime-unit-tests",
+              "suite": "agent-runtime-and-project-state-unit-tests",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
               "test_count": sum(run_counts),
