@@ -85,3 +85,11 @@ During public-runner stage mapping, a second deterministic control-plane defect 
 - Public validation run #36 / ID 51984600511 passed 526/526 tests against that exact process SHA and unchanged application baseline SHA `4712bbd80acf6c15416ff328376a3b089053d78e`.
 - Expired unchanged fingerprints now require a manual higher workflow attempt; changed issue or baseline fingerprints may requeue after the old lease expires. LeaseManager enforces the same rule as defense in depth.
 - This remains offline/secret-free validation only; no live queue, lease mutation, model, candidate or PR action occurred.
+
+
+## Centralized runner identity hardening
+
+- Private entrypoints now share one fixed public-runner check: when `HUMSHRI_PUBLIC_EXECUTION=true`, actual `GITHUB_REPOSITORY` must be `RelictSNG/Humshri-Build`; setting the private target override alone is insufficient.
+- Redundant queue-only identity check was removed so all stages use the same guard.
+- Exact private process SHA `0792500689b1f795c51849ad07fd7b8f08062797` validated in public run #38 / ID 51984946868: 527/527 tests passed, exact app baseline `4712bbd80acf6c15416ff328376a3b089053d78e`.
+- One earlier validation run #37 failed only because the new contract test still expected the old queue-local check. The implementation was centralized, that obsolete check was removed, and run #38 passed.
