@@ -209,11 +209,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          if [[ ! -d private-source ]]; then
+            echo "::error::Private source checkout is missing; binary check cannot pass."
+            exit 1
+          fi
           if find private-source -type f \( -name '*.apk' -o -name '*.aab' -o -name '*.dex' \) -print -quit | grep -q .; then
             echo "::error::Unexpected application binary found in read-only fixture source."
             exit 1
           fi
-          echo "No application binary was created by the fixture."
+          echo "Private source exists and contains no application binaries."
 
       - name: Upload metadata-only fixture attestation
         if: always() && hashFiles('AUTOMATION_FIXTURE.json') != ''
