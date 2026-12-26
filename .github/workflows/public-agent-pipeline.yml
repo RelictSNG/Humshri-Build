@@ -70,7 +70,7 @@ jobs:
                   raise SystemExit("pinned agent request contains invalid " + key)
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               for key, value in request.items():
-                  out.write(f"{key}={value}\\n")
+                  out.write(f"{key}={value}\n")
           PY
 
       - name: Resolve latest fresh successful control-plane validation
@@ -132,9 +132,9 @@ jobs:
               raise SystemExit("no fresh successful metadata-only private-source validation attestation is available")
           run, artifact_name = selected
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
-              out.write(f"validation_run_id={run['id']}\\n")
-              out.write(f"validation_workflow_sha={run['head_sha']}\\n")
-              out.write(f"validation_artifact_name={artifact_name}\\n")
+              out.write(f"validation_run_id={run['id']}\n")
+              out.write(f"validation_workflow_sha={run['head_sha']}\n")
+              out.write(f"validation_artifact_name={artifact_name}\n")
           print("Fresh successful private-source validation run resolved; exact source/baseline attestation will be checked next.")
           PY
 
