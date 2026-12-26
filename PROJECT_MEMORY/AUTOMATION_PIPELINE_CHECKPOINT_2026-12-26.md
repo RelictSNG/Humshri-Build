@@ -1,59 +1,85 @@
 # Automation pipeline checkpoint — 2026-12-26
 
 ## Scope lock
-This branch is automation/control-plane only. Android application source, Android builds, APK generation/publication, product branches, and device tests are out of scope and must remain untouched until the autonomous automation pipeline is accepted.
+Automation/control-plane only. Android application source, Android builds, APK generation/publication, product branches, and device tests remain frozen until the autonomous automation pipeline is accepted.
 
-## Baseline
+## Repositories and exact revisions
 - Public execution repository: `RelictSNG/Humshri-Build`
-- Private source repository: `RelictSNG/Humshri-GPT` (must remain private)
-- Public main before this work: `64705aa8a052f1dcc94fd3c19d851286319e8844`
-- Private control-plane source currently referenced by public pipeline: `78dfb6fa77bdc6b4fb071ea2ba9198ef62e470f2`
-- App baseline referenced by current pipeline: `4712bbd80acf6c15416ff328376a3b089053d78e` (`ci/humshri-0045-baseline`)
+- Private source repository: `RelictSNG/Humshri-GPT` (remains private)
+- Public main baseline before this branch: `64705aa8a052f1dcc94fd3c19d851286319e8844`
 - Working branch: `automation/synthetic-lifecycle-20261226`
+- Latest branch commit at checkpoint update: `b87745e7e6047304e384121c9269ceecffda8135`
+- Private control-plane source tested: `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`
+- Synthetic test base used by the private E2E fixture: ref `ci/humshri-0045-baseline`, SHA `aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa` (fixture-only sentinel; NOT the real app baseline SHA).
 
-## Confirmed findings
-1. `.github/workflows/public-agent-pipeline.yml` has the ordered stages queue → Planner → durable lease → Developer → candidate bundle → lease renewals → candidate tests → independent Reviewer → Attestor → private Draft PR Publisher.
-2. The workflow currently installs JDK 17 and Android SDK 37 and runs exact candidate Android unit tests. It has no explicit synthetic-only lifecycle mode that structurally prevents Android SDK/Gradle/APK work.
-3. The workflow is gated by repository/ref and two vars, `HUMSHRI_ZERO_COST_CONFIRMED` and `HUMSHRI_AGENT_PIPELINE_ENABLED`; do not enable them during this work.
-4. The live provider credentials and private write token were not verified as configured. No live model or private write stage may be started.
-5. The private runtime contains bounded Planner/Developer/Reviewer, CAS issue leases, candidate patch validation, exact run_id/run_attempt evidence binding, attestor, and Draft-only publisher modules. These require deeper fixture-level validation.
-6. Existing public validation tests explicitly assert Android candidate test stages; they do not prove an Android-free end-to-end automation fixture.
-7. Public main includes an APK publication workflow change from PR #52. Do not trigger it or produce a new APK.
+## Implemented on the working branch
+1. Added `.github/workflows/automation-fixture.yml`:
+   - Runs on pushes to `main` and the automation branch when fixture files change; also supports manual dispatch.
+   - Checks out the private source at an exact SHA using only `HUMSHRI_SOURCE_READ_TOKEN`, with persisted credentials disabled.
+   - Runs a pinned Python container with network disabled, read-only filesystem, no secrets, dropped capabilities, and resource limits.
+   - Executes the offline agent lifecycle and contract suites.
+   - Publishes only a metadata JSON attestation; private logs remain in runner temp and are not uploaded.
+   - Fails closed if private checkout is missing or application binaries are present.
+   - Has no Gradle/Android SDK/JDK setup, model credentials, private write token, or real GitHub write action.
+2. Added `tools/ci/automation-fixture-request.json` pinning the private source SHA and exact deterministic test suite.
+3. Added a public live-pipeline activation gate:
+   `vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'`
+   This is in addition to the existing zero-cost and pipeline-enabled gates.
+4. Extended `tools/ci/test_public_agent_pipeline.py` with assertions for the new activation gate and fixture isolation.
 
-## Prior evidence (not evidence of full agent execution)
-- Control-plane validation run #40: 527/527 tests passed against the previously pinned source/baseline.
-- Queue dry-run #12: exact metadata attestation and queue read passed; queue had zero eligible tasks. No model, lease mutation, candidate, review, attestation, or publication ran.
-- These results prove control-plane tests and queue read only.
+## Verified end-to-end fixture result
+- Successful Actions run: **#7**, ID `52000790018`.
+- Tested public workflow commit: `65458e5f243337f393928fd4f9dfdc91347f2fce`.
+- Exact private source SHA: `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`.
+- Private runtime tests: **128 passed**.
+- Public workflow contract tests: **12 passed**.
+- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=128`.
+- Network disabled; no secrets mounted; no real model calls; no real GitHub writes; simulated Draft PR only; no Android build; no APK.
+- All fixture workflow steps passed, including source identity, fake-adapter guard, test execution, binary absence check, and metadata-only artifact upload.
+- Artifact: `Humshri-Automation-Fixture-7`, artifact ID `17932856668`, 553 bytes, SHA-256 `8532e47516610b0228ea29b1dc953b09af20fad4dcc81b981e51bc09d2dd2493`.
+- The source read token was successfully used by Actions to check out the private repository. No other private write or model credentials were used.
 
-## Required completion
-Implement a separate, fail-closed synthetic automation lifecycle using deterministic fake providers and a docs-only fixture. It must be impossible for that mode to:
-- invoke Gradle, `gradlew`, Android SDK setup, APK build/sign/publish;
-- modify application source or the application baseline;
-- use real Cloudflare/Gemini calls or private write credentials;
-- publish a real private PR or merge anything.
+## Failure history / corrections
+- Early fixture attempts failed closed before private checkout due to a self-matching static forbidden-token check; the check was corrected.
+- A later attempt exposed an incorrectly escaped newline in the SHA output, causing checkout to receive a malformed ref. The output was corrected and the exact-SHA checkout passed.
+- The final binary guard was strengthened to fail if the private checkout directory is absent; the subsequent run #7 passed.
+- No Android build was invoked during any fixture attempt.
 
-The fixture should exercise the orchestration state machine and evidence lineage through queue/intake, Planner, lease semantics, Developer candidate generation, isolated non-Android validation, independent Reviewer stub, Attestor, and a simulated Draft PR publisher. A simulated publisher must not call GitHub write APIs.
+## Existing pipeline behavior confirmed by source review
+- Public live pipeline stages are ordered: canonical queue → Planner → durable lease → Developer → candidate bundle → lease renewals → candidate tests → independent Reviewer → Attestor → private Draft PR Publisher.
+- The private lease is a GitHub Contents compare-and-swap record, bound to issue fingerprint, run ID and run attempt.
+- Lease manager supports bounded renewal, ordered state transitions, FAILED state, stale-owner fencing, and higher-attempt recovery. Tests cover expired lease, unchanged fingerprint blocking, higher manual attempt recovery, and idempotent publication.
+- The current live workflow does not automatically retry unchanged failed tasks; manual rerun with a higher attempt or an issue/baseline change is required.
+- The private E2E test uses deterministic fake Developer/Reviewer/GitHub/lease adapters. It exercises proposal → candidate manifest → evidence validation → lease transitions → simulated Draft PR → idempotent retry, plus negative paths.
+- The E2E test is an offline integration test of the runtime components, not proof of real provider calls or a real PR write.
 
-## Acceptance checks
-- Static fail-closed contract tests prove synthetic mode cannot reach Android or real provider/write adapters.
-- Deterministic offline tests exercise success, rejection, malformed evidence, mismatched run_id/run_attempt, stale lease, duplicate task/retry, and interrupted-run recovery.
-- Evidence binds exact fixture/task fingerprint, base SHA, patch digest, test digest, review digest, run_id, and run_attempt.
-- Only a simulated Draft PR record is emitted; no real PR is created.
-- Workflow run summary exposes safe stage/status metadata only.
-- Private source remains private; no candidate content or secrets appear in public artifacts/logs.
-- No automatic merge.
-- No app build or APK artifact is created.
+## Activation remains intentionally blocked
+Do not enable live agents yet.
+- `HUMSHRI_ZERO_COST_CONFIRMED`: not verified/set.
+- `HUMSHRI_AGENT_PIPELINE_ENABLED`: not verified/set.
+- `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`: intentionally not set until the remaining pipeline review and user acceptance.
+- `HUMSHRI_SOURCE_READ_TOKEN`: verified by successful private checkout in run #7.
+- `HUMSHRI_PRIVATE_WRITE_TOKEN`: not verified/configured.
+- `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_API_TOKEN`: not verified/configured.
+- `GEMINI_API_KEY`: not verified/configured.
+- Cloudflare and Gemini $0 quota/billing status must be verified by the account owner. Never request that keys be pasted into chat.
+- No live agent stage, private lease mutation, candidate generation, real reviewer call, real attestation write, or real Draft PR publication has run.
 
 ## Current status
-- [x] Public baseline refreshed.
-- [x] Workflow audit confirms Android SDK/JDK/test path is in the live workflow.
-- [x] Working branch created.
-- [ ] Runtime helper and failure/recovery audit complete.
-- [ ] Synthetic fixture implementation.
-- [ ] Offline acceptance suite.
-- [ ] Workflow integration and static isolation tests.
-- [ ] Draft PR for review.
-- [ ] End-to-end synthetic Actions run verified.
+- [x] Automation-only scope checkpoint recorded.
+- [x] Existing public and private agent architecture audited.
+- [x] Deterministic offline lifecycle fixture wired into Actions.
+- [x] Public activation gate added on the working branch.
+- [x] 128 private lifecycle tests passed in networkless container.
+- [x] 12 public workflow contract tests passed.
+- [x] Metadata-only artifact produced and verified.
+- [x] Android build/APK absence confirmed.
+- [ ] Final security/static analysis checks for the PR.
+- [ ] Merge the accepted automation fixture and activation gate to public main.
+- [ ] Verify the fixture runs from public main.
+- [ ] Complete remaining orchestration review and durable status docs.
+- [ ] Verify free quotas and configure least-privilege model/write credentials.
+- [ ] Only after user acceptance, enable live agents and test one synthetic/docs-only task through real private Draft PR publication.
 
 ## Next
-Continue on this branch. Before any further mutation, re-check latest public main and private control-plane source SHA. Keep all app/build workflows untriggered. Do not enable live agents until user has verified $0 provider quotas and credentials and the synthetic pipeline is accepted.
+Continue on this branch. Refresh public main and PR state before further mutations. Do not trigger `private-source-validation.yml`, any APK workflow, Android SDK/Gradle tests, or any app build. Keep all live-agent activation vars unset until $0 quotas and credential scopes are verified.
