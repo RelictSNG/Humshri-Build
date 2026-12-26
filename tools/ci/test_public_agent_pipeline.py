@@ -86,20 +86,21 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
 
     def test_provider_and_write_credentials_are_stage_scoped(self):
-        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 2)
-        self.assertEqual(WORKFLOW.count("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"), 1)
+        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 3)
+        self.assertNotIn("GEMINI_API_KEY", WORKFLOW)
         self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 6)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
         planner = step_block("Create bounded plan (Cloudflare only)")
         developer = step_block("Generate bounded Developer proposal (Cloudflare only)")
-        reviewer = step_block("Review candidate with independent Gemini provider only")
+        reviewer = step_block("Review candidate with independent GLM model via Cloudflare Workers AI")
         candidate = step_block("Run exact candidate Android unit tests offline (no secrets)")
         for block in (planner, developer):
             self.assertIn("CLOUDFLARE_API_TOKEN", block)
             self.assertNotIn("GEMINI_API_KEY", block)
             self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", block)
-        self.assertIn("GEMINI_API_KEY", reviewer)
-        self.assertNotIn("CLOUDFLARE_API_TOKEN", reviewer)
+        self.assertIn("CLOUDFLARE_API_TOKEN", reviewer)
+        self.assertIn("CLOUDFLARE_ACCOUNT_ID", reviewer)
+        self.assertNotIn("GEMINI_API_KEY", reviewer)
         self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", reviewer)
         self.assertNotIn("HUMSHRI_SOURCE_READ_TOKEN", reviewer)
         for block in (candidate,):
@@ -167,7 +168,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "Renew lease before candidate tests",
             "Run exact candidate Android unit tests offline",
             "Renew lease before independent review",
-            "Review candidate with independent Gemini provider only",
+            "Review candidate with independent GLM model via Cloudflare Workers AI",
             "Attest exact test and review evidence",
             "Publish only the exact reviewed candidate as a private Draft PR",
         ]
