@@ -31,5 +31,27 @@ class SmokeCommandTests(unittest.TestCase):
                 run(["adb", "install", "Humshri.apk"], timeout=300)
 
 
+class PublicBuildWorkflowContractTests(unittest.TestCase):
+    def test_tcg_opt_in_is_explicit_for_hosted_linux_emulator(self) -> None:
+        from pathlib import Path
+
+        workflow = Path(".github/workflows/public-build.yml").read_text(encoding="utf-8")
+        smoke_step = workflow.split("Smoke-test the signed APK on Android API 35", 1)[1]
+        self.assertIn('ANDROID_I_WANT_MY_TCG: "yes"', smoke_step)
+
+    def test_public_build_uses_single_line_wrapper_with_dist_layout(self) -> None:
+        from pathlib import Path
+
+        workflow = Path(".github/workflows/public-build.yml").read_text(encoding="utf-8")
+        smoke_step = workflow.split("Smoke-test the signed APK on Android API 35", 1)[1]
+        self.assertIn("script: bash tools/run_public_build_emulator_smoke.sh", smoke_step)
+        self.assertNotIn("script: |", smoke_step)
+
+        wrapper = Path("tools/run_public_build_emulator_smoke.sh").read_text(encoding="utf-8")
+        self.assertIn("--apk dist/Humshri.apk", wrapper)
+        self.assertIn("--source-revision SOURCE_REVISION.txt", wrapper)
+        self.assertIn("--report dist/ANDROID_EMULATOR_SMOKE.json", wrapper)
+
+
 if __name__ == "__main__":
     unittest.main()
