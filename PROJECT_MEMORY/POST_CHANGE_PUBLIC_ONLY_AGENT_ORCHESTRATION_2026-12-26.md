@@ -67,3 +67,9 @@ All required PR checks passed for exact head `b81712f03cd581fcfaea94ec07e0b85f7c
 ## Rollback
 
 Close/revert PR #51 if any trust-boundary issue is found. The existing public validation, queue dry-run, Android build and smoke workflows are unchanged. No private source/app state has been modified by this public orchestration work.
+
+
+## Checkpoint commit provenance
+
+- Workflow and test code validated at `b81712f03cd581fcfaea94ec07e0b85f7cf66568`.
+- This checkpoint document was added in follow-up documentation-only commit `3018599fb658d00053c6017b4872ebe9b0e0e38e`; it does not alter workflow or test code.
