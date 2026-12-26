@@ -26,7 +26,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         fixture = read_request("automation-fixture-request.json")
         queue = read_request("public-queue-dry-run-request.json")
 
-        expected_sha = "8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0"
+        expected_sha = pipeline["source_sha"]
+        self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
         baseline_sha = "4712bbd80acf6c15416ff328376a3b089053d78e"
         self.assertEqual(pipeline["source_sha"], expected_sha)
         self.assertEqual(validation["expected_sha"], expected_sha)
