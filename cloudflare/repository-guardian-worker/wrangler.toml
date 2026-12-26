@@ -1,9 +1,3 @@
 name = "humshri-repository-guardian"
 main = "src/index.js"
 compatibility_date = "2026-12-27"
-
-[triggers]
-crons = ["17 */6 * * *"]
-
-[vars]
-TARGET_REPOSITORY = "RelictSNG/Humshri-Build"
