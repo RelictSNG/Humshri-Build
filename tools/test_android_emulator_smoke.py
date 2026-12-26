@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -32,12 +33,19 @@ class SmokeCommandTests(unittest.TestCase):
 
 
 class PublicBuildWorkflowContractTests(unittest.TestCase):
-    def test_tcg_opt_in_is_explicit_for_hosted_linux_emulator(self) -> None:
+    def test_tcg_opt_in_is_step_environment_not_action_input(self) -> None:
         from pathlib import Path
 
         workflow = Path(".github/workflows/public-build.yml").read_text(encoding="utf-8")
         smoke_step = workflow.split("Smoke-test the signed APK on Android API 35", 1)[1]
-        self.assertIn('ANDROID_I_WANT_MY_TCG: "yes"', smoke_step)
+        self.assertRegex(
+            smoke_step,
+            re.compile(r'(?m)^        env:\n          ANDROID_I_WANT_MY_TCG: "yes"\n        with:'),
+        )
+        self.assertNotRegex(
+            smoke_step,
+            re.compile(r'(?m)^          env:\n            ANDROID_I_WANT_MY_TCG:'),
+        )
 
     def test_public_build_uses_single_line_wrapper_with_dist_layout(self) -> None:
         from pathlib import Path
