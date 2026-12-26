@@ -31,5 +31,6 @@
     "tests.agent_runtime.test_patch_validator",
     "tests.agent_runtime.test_task_registry",
     "tests.agent_runtime.test_pipeline_contracts"
-  ]
+  ],
+  "private_base_sha": "4f2206bb9616b5bade9c53e37d7ddae0c2155d14"
 }
