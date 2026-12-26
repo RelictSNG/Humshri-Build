@@ -69,7 +69,8 @@ jobs:
               if f'default: "{request[key]}"' not in "\n".join(lines):
                   raise SystemExit(f"manual smoke default does not match smoke-request.json: {key}")
           control_plane = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
-          if "SUITE: ${{ steps.request.outputs.suite }}" not in control_plane:
+          expected_suite_binding = "SUITE: " + chr(36) + "{{ steps.request.outputs.suite }}"
+          if expected_suite_binding not in control_plane:
               raise SystemExit("private control-plane test step must receive the validated suite output")
           print("ANDROID_EMULATOR_SCRIPT_AND_REQUEST_CONTRACT=OK")
           print("PRIVATE_CONTROL_PLANE_SUITE_ENV_CONTRACT=OK")
