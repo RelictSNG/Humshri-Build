@@ -56,10 +56,12 @@ jobs:
             SOURCE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_ref"])' "$REQUEST_JSON")"
             EXPECTED_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_sha"])' "$REQUEST_JSON")"
             SUITE="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["suite"])' "$REQUEST_JSON")"
+            REQUEST_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["request_id"])' "$REQUEST_JSON")"
           else
             SOURCE_REF="$INPUT_SOURCE_REF"
             EXPECTED_SHA="$INPUT_EXPECTED_SHA"
             SUITE="agent-runtime-unit-tests"
+            REQUEST_ID="manual-$GITHUB_RUN_ID"
           fi
           if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
@@ -73,9 +75,15 @@ jobs:
             echo "::error::Unsupported validation suite"
             exit 1
           fi
+          if [[ ! "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]; then
+            echo "::error::Invalid validation request ID"
+            exit 1
+          fi
+          echo "request_id=$REQUEST_ID" >> "$GITHUB_OUTPUT"
           echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
           echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
           echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
+          echo "Validation request: $REQUEST_ID"
           echo "Requested private ref: $SOURCE_REF"
           echo "Expected private SHA: $EXPECTED_SHA"
 
@@ -109,6 +117,7 @@ jobs:
         shell: bash
         env:
           PRIVATE_SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          VALIDATION_REQUEST_ID: ${{ steps.request.outputs.request_id }}
         run: |
           set -euo pipefail
           PYTHON_IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
@@ -138,7 +147,7 @@ jobs:
             " >"$LOG" 2>&1
           RESULT=$?
           set -e
-          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" <<'PY'
+          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" "$VALIDATION_REQUEST_ID" <<'PY'
           import hashlib, json, re, sys
           from datetime import datetime, timezone
           from pathlib import Path
@@ -155,6 +164,7 @@ jobs:
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
+              "request_id": sys.argv[5],
               "suite": "agent-runtime-unit-tests",
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
