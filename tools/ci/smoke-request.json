@@ -1,7 +1,7 @@
 {
-  "request_id": "smoke-0045-run82-tcg-20261226-02",
+  "request_id": "smoke-0045-run82-tcg-20261226-03",
   "build_run_id": 51858039383,
   "expected_apk_sha256": "eb09ea382d7a6d75bc24cbf5f31f73fb6cc282f68277ccb1ac2613126f4ca3be",
-  "requested_at": "2026-12-26T03:30:00+03:00",
-  "reason": "Infrastructure retest of the exact existing 0.002.0045 APK after enabling Android Emulator TCG and correcting the action's line-splitting behavior; no rebuild and no functional/device acceptance claim."
+  "requested_at": "2026-12-26T01:28:38.697Z",
+  "reason": "Retry the exact existing 0.002.0045 APK after disabling android-emulator-runner's immediate animation settings writes; wrapper waits for settings-service readiness and records setup diagnostics. No rebuild or functional/device acceptance claim."
 }
