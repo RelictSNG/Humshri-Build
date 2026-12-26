@@ -46,7 +46,7 @@ class RepositoryGuardianTests(unittest.TestCase):
     def test_clean_snapshot_has_no_findings(self):
         self.assertEqual(evaluate_snapshot(**clean_snapshot(), now=NOW), [])
 
-    def test_detects_mismatched_execution_pins_and_missing_status(self):
+    def test_detects_mismatched_execution_pins_and_missing_readme(self):
         snapshot = clean_snapshot()
         snapshot["pipeline_request"]["source_sha"] = "d" * 40
         snapshot["validation_request"]["application_baseline_sha"] = "e" * 40
