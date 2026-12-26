@@ -110,7 +110,7 @@ jobs:
           ref: ${{ steps.request.outputs.private_source_sha }}
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
-          fetch-depth: 1
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Verify source identity and synthetic adapters
@@ -146,23 +146,31 @@ jobs:
           print("Pinned source, fake adapters and required test-module inventory: PASS")
           PY
 
+      - name: Pull pinned Python test image
+        shell: bash
+        env:
+          PYTHON_IMAGE: python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+        run: |
+          set -euo pipefail
+          docker pull "$PYTHON_IMAGE" >/dev/null
+
       - name: Confirm private automation diff skips Android smoke
         shell: bash
         env:
           PRIVATE_BASE_SHA: ${{ steps.request.outputs.private_base_sha }}
           PRIVATE_HEAD_SHA: ${{ steps.request.outputs.private_source_sha }}
+          PYTHON_IMAGE: python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
         run: |
           set -euo pipefail
           git -C private-source cat-file -e "$PRIVATE_BASE_SHA^{commit}"
           CHANGED_FILES="$(git -C private-source diff --name-only "$PRIVATE_BASE_SHA...$PRIVATE_HEAD_SHA")"
-          ANDROID_SMOKE="$(printf '%s\n' "$CHANGED_FILES" | PYTHONPATH=private-source python3 -m tools.agent_runtime.android_smoke_scope)"
+          ANDROID_SMOKE="$(printf '%s\n' "$CHANGED_FILES" | docker run --rm -i --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=32m,uid=10001,gid=10001 --pids-limit 32 --memory 256m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 -e PYTHONDONTWRITEBYTECODE=1 -v "$GITHUB_WORKSPACE/private-source:/workspace:ro" -w /workspace "$PYTHON_IMAGE" python -m tools.agent_runtime.android_smoke_scope)"
           if [[ "$ANDROID_SMOKE" != "false" ]]; then
             echo "::error::Automation-only change set unexpectedly requests Android smoke."
             exit 1
           fi
           echo "ANDROID_SMOKE_REQUIRED=false"
           echo "Automation-only private diff does not invoke Android build tests."
-
       - name: Run automation lifecycle tests in isolated networkless container
         id: tests
         env:
@@ -171,7 +179,6 @@ jobs:
         run: |
           set -euo pipefail
           PYTHON_IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
-          docker pull "$PYTHON_IMAGE" >/dev/null
           LOG="$RUNNER_TEMP/automation-fixture-private.log"
           set +e
           docker run --rm \
