@@ -1,9 +1,9 @@
 {
-  "request_id": "public-queue-dry-run-20261226-02",
+  "request_id": "public-queue-dry-run-20261226-04",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "99e6ab054d4b571e9fc61218b737c85878e2918c",
+  "expected_sha": "fe07b41591f8b4bb7d815e5618c5ec8a6e301077",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate constrained public read-only queue dry-run and exact GET-only transport allowlist for the 0045 PATCH_BACKLOG path and ci/humshri-0045-baseline ref at exact private process SHA 99e6ab054d4b571e9fc61218b737c85878e2918c against approved application baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
+  "reason": "Validate the corrected public read-only queue dry-run guard and exact GET-only transport allowlist for PATCH_BACKLOG.md and ci/humshri-0045-baseline at exact private process SHA fe07b41591f8b4bb7d815e5618c5ec8a6e301077 against the approved 0.002.0045 application baseline. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
 }
