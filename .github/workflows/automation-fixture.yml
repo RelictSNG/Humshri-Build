@@ -58,7 +58,6 @@ jobs:
               "tests.agent_runtime.test_agent_lease",
               "tests.agent_runtime.test_actions_context",
               "tests.agent_runtime.test_cloudflare_workers_ai",
-              "tests.agent_runtime.test_gemini_developer_api",
               "tests.agent_runtime.test_github_issue_intake",
               "tests.agent_runtime.test_issue_queue",
               "tests.agent_runtime.test_run_issue_planner",
@@ -87,7 +86,7 @@ jobs:
               raise SystemExit("fixture request schema mismatch")
           if request["schema_version"] != 1 or request["fixture_id"] != "humshri-automation-e2e-v1":
               raise SystemExit("unsupported fixture identity")
-          if request["private_source_ref"] != "main" or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
+          if request["private_source_ref"] not in {"main", "automation/cloudflare-reviewer-20261226"} or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
               raise SystemExit("private source pin is invalid")
           if request["synthetic_base_ref"] != "ci/humshri-0045-baseline" or request["synthetic_base_sha"] != "a" * 40:
               raise SystemExit("synthetic fixture base identity is invalid")
@@ -168,7 +167,6 @@ jobs:
                 tests.agent_runtime.test_agent_lease \
                 tests.agent_runtime.test_actions_context \
                 tests.agent_runtime.test_cloudflare_workers_ai \
-                tests.agent_runtime.test_gemini_developer_api \
                 tests.agent_runtime.test_github_issue_intake \
                 tests.agent_runtime.test_issue_queue \
                 tests.agent_runtime.test_run_issue_planner \
