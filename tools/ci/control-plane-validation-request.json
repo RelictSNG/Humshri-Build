@@ -1,8 +1,8 @@
 {
-  "request_id": "control-plane-0045-full-python-suite-20261226-09",
+  "request_id": "control-plane-0045-validator-cli-retry-20261226-10",
   "source_ref": "maintenance/development-system-reorganization-20261226",
-  "expected_sha": "7a5aae24120ba4a3282ebacc8ba6e3d2a79d1a41",
+  "expected_sha": "23666ce13d4c113b78cbd56310ebacc463079f0e",
   "suite": "full-python-agent-and-project-state-tests",
-  "requested_at": "2026-12-26T01:25:20.182Z",
-  "reason": "Validate exact current process branch including the latest schema-v2 project-state snapshot, shared 0045 baseline policy, lease-renewal regression fix, complete offline Python suite and project-state validator. No app build/release."
+  "requested_at": "2026-12-26T01:35:23.800Z",
+  "reason": "Retry the full offline suite after the schema-v2 validator CLI import-path fix and a subprocess regression test. The previous exact run passed 441 unit tests but the final direct CLI command failed with ModuleNotFoundError; this request validates the corrected exact source."
 }
