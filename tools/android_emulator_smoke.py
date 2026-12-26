@@ -26,14 +26,24 @@ FATAL_PATTERNS = (
 
 
 def run(command: list[str], *, timeout: int = 30, check: bool = True) -> str:
-    result = subprocess.run(
-        command,
-        text=True,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        timeout=timeout,
-        check=False,
-    )
+    try:
+        result = subprocess.run(
+            command,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as error:
+        output = error.stdout if error.stdout is not None else error.output
+        if isinstance(output, bytes):
+            output = output.decode("utf-8", errors="replace")
+        output = output or ""
+        raise RuntimeError(
+            f"Command timed out after {timeout}s: {' '.join(command)}\n"
+            f"Captured output:\n{output[-5000:]}"
+        ) from error
     if check and result.returncode != 0:
         raise RuntimeError(
             f"Command failed ({result.returncode}): {' '.join(command)}\n"
@@ -148,7 +158,8 @@ def main() -> int:
         report["native_bridge"] = adb("shell", "getprop", "ro.dalvik.vm.native.bridge", check=False)
 
         adb("logcat", "-c")
-        install_output = adb("install", "-r", str(args.apk), timeout=180)
+        report["install_timeout_seconds"] = 300
+        install_output = adb("install", "-r", str(args.apk), timeout=300)
         report["install"] = install_output
         adb("shell", "am", "force-stop", args.application_id, check=False)
         start_output = adb(
