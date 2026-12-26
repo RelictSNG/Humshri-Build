@@ -1,0 +1,62 @@
+# PRE-CHANGE CHECKPOINT — public-only agent orchestration
+
+Date: 2026-12-26
+Repository: RelictSNG/Humshri-Build
+Branch: agent/public-only-orchestration-20261226
+Base commit: 5108768ad3d6d635313567bc45fc2908b93a515f
+Private process source under review: RelictSNG/Humshri-GPT @ 6ce1f9eeeee1d7a319e347d3243581e23632713b
+Application baseline: ci/humshri-0045-baseline @ 4712bbd80acf6c15416ff3283767b5c4bba5e47b
+Application version: 0.002.0045 / versionCode 48
+
+## Confirmed starting state
+
+- Private PR #122 is still Draft and explicitly says it must not be merged as the completed reorganization.
+- Public Humshri-Build is the only permitted Actions execution plane; private Humshri-GPT remains the private source, issue, task-registry, lease/state and Draft PR store.
+- Public read-only queue dry-run succeeded (run #8, ID 51967226699) against private process SHA 7ced5644ce2c7638631df45aa8746b419cf271a6 and baseline 4712bbd80acf6c15416ff328376a3b089053d78e. It selected no ready task and performed no write/model operation.
+- Public Humshri-Build currently has validation-only and read-only queue workflows; no public Issue → plan → lease → developer → candidate test → reviewer → attestor → Draft PR orchestration.
+- Private reusable stages use Actions artifacts for candidate and evidence transport. That transport is not acceptable in a public repository because candidate patches, private issue identifiers and diagnostics could become publicly downloadable.
+- Existing private entrypoints support public runner identity through HUMSHRI_TARGET_REPOSITORY and ephemeral output/summary path overrides. GITHUB_REPOSITORY/GITHUB_REF must retain their real public-runner values.
+- Gemini Reviewer integration is statically validated by public run #34 (520/520 tests), but no Gemini key/live request exists. Developer and Planner still use Cloudflare Workers AI.
+- No private write token is assumed to exist. Lease CAS, Attestor and Draft PR Publisher require private-repository write access.
+- HUMSHRI_ZERO_COST_CONFIRMED remains false/unverified. No task is currently registry-approved as ready.
+
+## Implementation objective
+
+Implement a public-main-only orchestration workflow in this repository. Keep the entire private candidate and evidence lifecycle inside one ephemeral runner workspace; do not upload candidate patches, private issue data, raw Gradle logs or private test/review evidence as public artifacts.
+
+## Required stage and trust boundaries
+
+1. Run only on trusted Humshri-Build main via schedule or workflow_dispatch; no pull_request/pull_request_target trigger.
+2. Serialize all pipeline runs globally; process at most one task per run.
+3. Validate exact private process SHA and exact 0.002.0045 baseline SHA against a successful metadata-only public validation attestation before exposing any secret.
+4. Read queue/registry/issues using HUMSHRI_SOURCE_READ_TOKEN; no manual issue selector may bypass canonical readiness.
+5. Keep Cloudflare credentials only in Planner/Developer inference steps; keep Gemini API key only in Reviewer.
+6. Keep private write token only in lease acquisition/renewal, Attestor and Draft PR Publisher steps. Never expose it to either model or candidate container.
+7. Keep all private artifacts in RUNNER_TEMP/local workspace. Candidate tests must resolve dependencies from trusted baseline without secrets, then execute candidate in Docker with --network none, no secrets and read-only source mounts.
+8. Keep raw logs private; public logs and job summary may contain only aggregate stage statuses and safe error classes.
+9. Verify exact run ID/attempt, issue timestamp, registry blob SHA, baseline SHA, patch digest, test evidence digest and Reviewer evidence digest through the existing Attestor.
+10. Publish Draft PR only. No auto-merge, no release, no APK promotion.
+11. Fail closed if any required secret, approval gate, validation attestation, queue item, lease, stage output or evidence is missing/mismatched.
+12. Add a synthetic/public-workflow contract test suite covering trigger restrictions, concurrency, one-task limit, identity/evidence handoffs, secret scope, no public artifact transport, redaction, fail-closed paths and no merge.
+
+## Known external prerequisites (not to be fabricated)
+
+- User must verify a true $0 Cloudflare Workers AI path and Google Gemini Free Tier project/quota before setting the zero-cost activation variable.
+- User must create/configure GEMINI_API_KEY in the private source repository or otherwise provide it securely to the public runner. Never ask for the key in chat.
+- A fine-grained private write token (or equivalent GitHub App credential) must be configured for Humshri-GPT with only the required repository-level contents/issues/pull-request permissions. No token is assumed to exist.
+- The canonical task registry must have one explicitly user-approved ready task before live execution. Do not assign proposed priorities or change target_build on the user's behalf.
+
+## Explicit non-goals
+
+- No Android source, Gradle, manifest, version, APK or application baseline changes.
+- No PiP/media/FPS patch or device acceptance claim.
+- No live model call, lease write, candidate generation, PR creation or release while activation gates remain false.
+- Do not merge private PR #122 or this public orchestration PR until the complete public-only implementation and exact-source validations pass.
+
+## Acceptance / rollback
+
+- Public validation must run against exact private process and app baseline SHAs.
+- Static workflow contracts, actionlint, YAML parsing and offline synthetic tests must pass.
+- A no-write dry-run must prove public runner identity, exact private read access, canonical registry and queue behavior without model/lease/write credentials.
+- Live end-to-end Draft PR test is a separate later gate requiring verified $0 settings, a disposable approved task and a private write credential.
+- Roll back by closing/reverting this public branch/PR only; preserve existing validation and read-only dry-run workflows.
