@@ -66,21 +66,20 @@ jobs:
           ]
           if set(request) != {
               "schema_version", "fixture_id", "private_source_ref", "private_source_sha",
-              "application_baseline_ref", "application_baseline_sha", "suite",
+              "synthetic_base_ref", "synthetic_base_sha", "suite",
           }:
               raise SystemExit("fixture request schema mismatch")
           if request["schema_version"] != 1 or request["fixture_id"] != "humshri-automation-e2e-v1":
               raise SystemExit("unsupported fixture identity")
           if request["private_source_ref"] != "main" or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
               raise SystemExit("private source pin is invalid")
-          if request["application_baseline_ref"] != "ci/humshri-0045-baseline" or not re.fullmatch(r"[0-9a-f]{40}", request["application_baseline_sha"]):
+          if request["synthetic_base_ref"] != "ci/humshri-0045-baseline" or request["synthetic_base_sha"] != "a" * 40:
               raise SystemExit("application baseline identity is invalid")
           if request["suite"] != expected_suite:
               raise SystemExit("fixture suite changed without an explicit contract update")
           with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               out.write("private_source_sha=" + request["private_source_sha"] + "\n")
-              out.write("application_baseline_sha=" + request["application_baseline_sha"] + "\n")
-          print("Fixture request and static isolation contract: PASS")
+                        print("Fixture request and static isolation contract: PASS")
           PY
 
       - name: Checkout exact private control-plane source (read-only)
