@@ -134,7 +134,7 @@ jobs:
             collect_uses.call(document, references)
             references.each do |reference|
               if reference.start_with?("./.github/workflows/")
-                target = reference.delete_prefix("./")
+                target = File.join("private-control-plane", reference.delete_prefix("./"))
                 abort "Missing reusable workflow #{target} referenced by #{path}" unless File.file?(target)
                 called = YAML.load_file(target, aliases: true)
                 trigger = called["on"] || called[true]
