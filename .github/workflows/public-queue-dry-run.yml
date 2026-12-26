@@ -57,7 +57,7 @@ jobs:
               raise SystemExit("queue dry-run request identity is invalid")
           if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("private source SHA is invalid")
-          if request["application_baseline_sha"] != "4712bbd80acf6c15416ff328376a3b089053d78e":
+          if request["application_baseline_sha"] != "30ac49c57c9575a587b18b5d167bfddacacdcece":
               raise SystemExit("application baseline is not the approved 0.002.0045 SHA")
           if not re.fullmatch(r"[1-9][0-9]{5,19}", request["validation_run_id"]):
               raise SystemExit("validation run ID is invalid")
