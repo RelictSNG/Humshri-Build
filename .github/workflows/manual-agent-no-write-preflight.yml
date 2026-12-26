@@ -215,6 +215,7 @@ jobs:
           echo "proposal_ready=true" >> "$GITHUB_OUTPUT"
           echo "Developer produced a bounded, unapplied proposal."
 
+      # Data-only patch validation: candidate source is never executed in this workflow.
       - name: Validate and apply proposal only inside ephemeral workspace
         id: candidate
         if: steps.developer.outputs.proposal_ready == 'true'
