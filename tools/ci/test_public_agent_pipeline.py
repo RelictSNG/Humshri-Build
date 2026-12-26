@@ -5,6 +5,7 @@ import unittest
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
 VALIDATION_WORKFLOW = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
+FIXTURE_WORKFLOW = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8")
 
 
 def step_block(title):
@@ -20,10 +21,34 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("github.repository == 'RelictSNG/Humshri-Build'", WORKFLOW)
         self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
         self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", WORKFLOW)
+        self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
         self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'", WORKFLOW)
         self.assertIn("group: humshri-agent-global", WORKFLOW)
         self.assertIn("cancel-in-progress: false", WORKFLOW)
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(pull_request|pull_request_target|issues):")
+
+
+    def test_live_agent_pipeline_requires_fixture_acceptance(self):
+        self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
+        self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", WORKFLOW)
+        self.assertIn("HUMSHRI_AGENT_PIPELINE_ENABLED", WORKFLOW)
+
+    def test_offline_fixture_has_no_real_build_or_provider_credentials(self):
+        for forbidden in (
+            "gradle", "gradlew", "setup-android", "setup-java",
+            "HUMSHRI_PRIVATE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden.lower(), FIXTURE_WORKFLOW.lower())
+        self.assertIn("--network none", FIXTURE_WORKFLOW)
+        self.assertIn("--read-only", FIXTURE_WORKFLOW)
+        self.assertIn("persist-credentials: false", FIXTURE_WORKFLOW)
+        self.assertIn("simulated_draft_pr", FIXTURE_WORKFLOW)
+        self.assertIn("real_github_writes", FIXTURE_WORKFLOW)
+        self.assertIn("android_build_invoked", FIXTURE_WORKFLOW)
+        self.assertIn("python -m unittest discover -s tests -v", FIXTURE_WORKFLOW)
+        self.assertIn("Confirm private automation diff skips Android smoke", FIXTURE_WORKFLOW)
+        self.assertIn("fetch-depth: 0", FIXTURE_WORKFLOW)
 
     def test_private_artifacts_are_never_uploaded(self):
         self.assertNotIn("actions/upload-artifact", WORKFLOW)
@@ -64,20 +89,21 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
 
     def test_provider_and_write_credentials_are_stage_scoped(self):
-        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 2)
-        self.assertEqual(WORKFLOW.count("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"), 1)
+        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 3)
+        self.assertNotIn("GEMINI_API_KEY", WORKFLOW)
         self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 6)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
         planner = step_block("Create bounded plan (Cloudflare only)")
         developer = step_block("Generate bounded Developer proposal (Cloudflare only)")
-        reviewer = step_block("Review candidate with independent Gemini provider only")
+        reviewer = step_block("Review candidate with independent GLM model via Cloudflare Workers AI")
         candidate = step_block("Run exact candidate Android unit tests offline (no secrets)")
         for block in (planner, developer):
             self.assertIn("CLOUDFLARE_API_TOKEN", block)
             self.assertNotIn("GEMINI_API_KEY", block)
             self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", block)
-        self.assertIn("GEMINI_API_KEY", reviewer)
-        self.assertNotIn("CLOUDFLARE_API_TOKEN", reviewer)
+        self.assertIn("CLOUDFLARE_API_TOKEN", reviewer)
+        self.assertIn("CLOUDFLARE_ACCOUNT_ID", reviewer)
+        self.assertNotIn("GEMINI_API_KEY", reviewer)
         self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", reviewer)
         self.assertNotIn("HUMSHRI_SOURCE_READ_TOKEN", reviewer)
         for block in (candidate,):
@@ -145,7 +171,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "Renew lease before candidate tests",
             "Run exact candidate Android unit tests offline",
             "Renew lease before independent review",
-            "Review candidate with independent Gemini provider only",
+            "Review candidate with independent GLM model via Cloudflare Workers AI",
             "Attest exact test and review evidence",
             "Publish only the exact reviewed candidate as a private Draft PR",
         ]
