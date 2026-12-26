@@ -29,14 +29,20 @@ concurrency:
 jobs:
   smoke:
     name: Install and launch the exact published APK
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
+    runs-on: macos-15-intel
+    timeout-minutes: 40
     steps:
       - name: Checkout trusted smoke-test script and request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           persist-credentials: false
+
+      - name: Set up Python for portable artifact verification
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: "3.12"
+          cache: ""
 
       - name: Download and verify the exact build artifact
         shell: bash
@@ -103,12 +109,18 @@ jobs:
           test -s candidate/dist/Humshri.apk
           test -s candidate/dist/SHA256SUMS.txt
           test -s candidate/SOURCE_REVISION.txt
-          (cd candidate/dist && sha256sum --check SHA256SUMS.txt)
-          ACTUAL_APK_SHA256="$(sha256sum candidate/dist/Humshri.apk | awk '{print $1}')"
-          if [[ "$ACTUAL_APK_SHA256" != "$EXPECTED_APK_SHA256" ]]; then
-            echo "::error::APK checksum mismatch: expected $EXPECTED_APK_SHA256, got $ACTUAL_APK_SHA256"
-            exit 1
-          fi
+          EXPECTED_APK_SHA256="$EXPECTED_APK_SHA256" python3 - <<'PY'
+          import hashlib, os
+          from pathlib import Path
+          sums = Path("candidate/dist/SHA256SUMS.txt").read_text(encoding="utf-8").split()
+          if len(sums) != 2 or sums[1].lstrip("*") != "Humshri.apk":
+              raise SystemExit("SHA256SUMS.txt does not identify Humshri.apk exactly")
+          actual = hashlib.sha256(Path("candidate/dist/Humshri.apk").read_bytes()).hexdigest()
+          expected = os.environ["EXPECTED_APK_SHA256"]
+          if sums[0] != expected or actual != expected:
+              raise SystemExit(f"APK checksum mismatch: expected {expected}, manifest {sums[0]}, actual {actual}")
+          print(f"APK_SHA256_VERIFIED={actual}")
+          PY
           python3 - "$BUILD_RUN_ID" "$EXPECTED_APK_SHA256" "$REQUEST_ID" <<'PY'
           import json, sys
           from datetime import datetime, timezone
@@ -123,30 +135,30 @@ jobs:
               stream.write("\n")
           PY
 
-      - name: Diagnose Android Emulator acceleration
+      - name: Diagnose macOS Hypervisor availability
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -e /dev/kvm && -r /dev/kvm && -w /dev/kvm ]]; then
-            echo "KVM is available to the runner."
-          else
-            echo "KVM is unavailable; Android Emulator will use software CPU emulation (TCG)."
+          echo "RUNNER_OS=$RUNNER_OS"
+          echo "RUNNER_ARCH=$RUNNER_ARCH"
+          uname -a
+          sysctl -n kern.hv_support || true
+          sysctl -n machdep.cpu.features || true
+          if [[ -n "\${ANDROID_HOME:-}" && -x "$ANDROID_HOME/emulator/emulator" ]]; then
+            "$ANDROID_HOME/emulator/emulator" -accel-check || true
           fi
 
-      - name: Smoke-test APK on Android API 35
+      - name: Smoke-test APK on Android API 35 with macOS Hypervisor
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_5
           force-avd-creation: true
-          disable-linux-hw-accel: auto
           emulator-boot-timeout: 1200
           disable-animations: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
+          emulator-options: -no-window -gpu host -noaudio -no-boot-anim -no-metrics -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
           # This action executes each script line separately; keep one wrapper command here.
           script: bash tools/run_android_emulator_smoke.sh
 
