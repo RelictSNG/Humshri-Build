@@ -174,7 +174,19 @@ jobs:
           export HUMSHRI_EXPECTED_REGISTRY_SHA="$(awk -F= '$1=="registry_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
           if ! python3 -m tools.agent_runtime.run_issue_planner > "$PREFLIGHT_STATE_DIR/planner.stdout" 2> "$PREFLIGHT_STATE_DIR/planner.stderr"; then
-            echo "::error::Planner failed or blocked; private diagnostics withheld."
+            diagnostic="$(python3 - "$PREFLIGHT_STATE_DIR/planner.stderr" <<'PY'
+          import re, sys
+          from pathlib import Path
+          private_stderr = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          match = re.search(
+              r"issue planning stopped \(InferenceError; (http_[1-5][0-9]{2}|http_error|transport_failure|inference_failure)\)",
+              private_stderr,
+          )
+          print(match.group(1) if match else "unavailable")
+          PY
+          )"
+            echo "diagnostic=$diagnostic" >> "$GITHUB_OUTPUT"
+            echo "::error::Planner failed or blocked (safe diagnostic: $diagnostic); private diagnostics withheld."
             exit 1
           fi
           decision="$(awk -F= '$1=="decision"{print $2}' "$PREFLIGHT_STATE_DIR/plan.out")"
@@ -259,6 +271,7 @@ jobs:
             echo "## Humshri manual no-write preflight"
             echo "- Queue selection: ${{ steps.queue.outcome || 'not run' }}"
             echo "- Planner: ${{ steps.plan.outcome || 'not run' }}"
+            echo "- Planner safe diagnostic: ${{ steps.plan.outputs.diagnostic || 'not available' }}"
             echo "- Developer: ${{ steps.developer.outcome || 'not run' }}"
             echo "- Ephemeral patch validation: ${{ steps.candidate.outcome || 'not run' }}"
             echo "- Lease acquired: **false**"
