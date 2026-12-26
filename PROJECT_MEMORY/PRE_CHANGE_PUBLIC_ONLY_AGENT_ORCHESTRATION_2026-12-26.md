@@ -60,3 +60,16 @@ Implement a public-main-only orchestration workflow in this repository. Keep the
 - A no-write dry-run must prove public runner identity, exact private read access, canonical registry and queue behavior without model/lease/write credentials.
 - Live end-to-end Draft PR test is a separate later gate requiring verified $0 settings, a disposable approved task and a private write credential.
 - Roll back by closing/reverting this public branch/PR only; preserve existing validation and read-only dry-run workflows.
+
+
+## Credential-scope correction
+
+GitHub Actions repository secrets are scoped to the repository whose workflow is executing. A workflow running in public `RelictSNG/Humshri-Build` cannot read repository-level secrets stored only in private `RelictSNG/Humshri-GPT`. Therefore the previous setup note directing the Gemini key to the private repository is not valid for the public-only execution architecture.
+
+Before eventual activation, the public runner repository must hold the required secrets (or receive narrowly scoped organization secrets, if available):
+- `HUMSHRI_SOURCE_READ_TOKEN` — already configured and verified for private contents/issues read.
+- `HUMSHRI_PRIVATE_WRITE_TOKEN` — not yet configured/verified; only lease CAS, Attestor and Publisher steps may receive it.
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` — only Planner/Developer steps.
+- `GEMINI_API_KEY` — only Reviewer step.
+
+The activation variables `HUMSHRI_ZERO_COST_CONFIRMED` and `HUMSHRI_AGENT_PIPELINE_ENABLED` must also be set in Humshri-Build, because that is where the workflow runs. No secret values may be copied into chat, commits, workflow outputs or public logs.
