@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Read-only, deterministic cross-repository drift audit for Humshri."""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import json
+import os
+import re
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+
+API_URL = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+PRIVATE_REPOSITORY = os.environ.get("HUMSHRI_PRIVATE_REPOSITORY", "RelictSNG/Humshri-GPT")
+PUBLIC_REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "RelictSNG/Humshri-Build")
+BASELINE_REF = "ci/humshri-0045-baseline"
+SHA40 = re.compile(r"^[0-9a-f]{40}$")
+
+
+class AuditError(RuntimeError):
+    """The audit could not obtain trustworthy evidence."""
+
+
+def _api_json(repository: str, path: str, token: str) -> tuple[Any, dict[str, str]]:
+    if not token:
+        raise AuditError(f"missing read token for {repository}")
+    url = f"{API_URL}/repos/{repository}/{path.lstrip('/')}"
+    request = urllib.request.Request(
+        url,
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {token}",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "Humshri-Repository-Guardian",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=25) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+            headers = {key.lower(): value for key, value in response.headers.items()}
+            return payload, headers
+    except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as error:
+        raise AuditError(f"GitHub API read failed for {repository}/{path}: {type(error).__name__}") from error
+
+
+def _read_file(repository: str, path: str, ref: str, token: str) -> str:
+    encoded_path = urllib.parse.quote(path, safe="/")
+    query = urllib.parse.urlencode({"ref": ref})
+    payload, _ = _api_json(repository, f"contents/{encoded_path}?{query}", token)
+    if not isinstance(payload, dict) or payload.get("encoding") != "base64":
+        raise AuditError(f"unexpected GitHub content response for {repository}/{path}")
+    try:
+        return base64.b64decode(payload["content"], validate=False).decode("utf-8")
+    except (KeyError, ValueError, UnicodeDecodeError) as error:
+        raise AuditError(f"could not decode {repository}/{path}") from error
+
+
+def _ref_sha(repository: str, ref: str, token: str) -> str:
+    encoded_ref = urllib.parse.quote(ref, safe="/")
+    payload, _ = _api_json(repository, f"git/ref/heads/{encoded_ref}", token)
+    sha = payload.get("object", {}).get("sha") if isinstance(payload, dict) else None
+    if not isinstance(sha, str) or not SHA40.fullmatch(sha):
+        raise AuditError(f"invalid ref response for {repository}:{ref}")
+    return sha
+
+
+def _open_pr_count(repository: str, token: str) -> int:
+    total = 0
+    for page in range(1, 11):
+        query = urllib.parse.urlencode({"state": "open", "per_page": 100, "page": page})
+        payload, _ = _api_json(repository, f"pulls?{query}", token)
+        if not isinstance(payload, list):
+            raise AuditError(f"invalid open-PR response for {repository}")
+        total += len(payload)
+        if len(payload) < 100:
+            return total
+    raise AuditError(f"open-PR inventory exceeded the 1,000-item safety bound for {repository}")
+
+
+def _json_object(content: str, label: str) -> dict[str, Any]:
+    try:
+        value = json.loads(content)
+    except json.JSONDecodeError as error:
+        raise AuditError(f"{label} is not valid JSON") from error
+    if not isinstance(value, dict):
+        raise AuditError(f"{label} must contain a JSON object")
+    return value
+
+
+def _finding(code: str, detail: str, severity: str = "error") -> dict[str, str]:
+    return {"code": code, "severity": severity, "detail": detail}
+
+
+def extract_sync_shas(readme: str) -> tuple[str | None, str | None]:
+    match = re.search(
+        r"Current synchronization target[^\n]*\n[^\n]*?([0-9a-f]{40})[^\n]*?([0-9a-f]{40})",
+        readme,
+        re.IGNORECASE,
+    )
+    return (match.group(1), match.group(2)) if match else (None, None)
+
+
+def extract_status_private_sha(status: str) -> str | None:
+    matches = re.findall(r"Private\s+`main`:\s+`([0-9a-f]{40})`", status)
+    return matches[-1] if matches else None
+
+
+def evaluate_snapshot(
+    *,
+    private_main: str,
+    public_main: str,
+    baseline_head: str,
+    pipeline_request: dict[str, Any],
+    validation_request: dict[str, Any],
+    project_state: dict[str, Any],
+    public_readme: str,
+    agent_status: str,
+    private_open_prs: int,
+    now: datetime | None = None,
+) -> list[dict[str, str]]:
+    findings: list[dict[str, str]] = []
+
+    for label, value in (
+        ("private main", private_main),
+        ("public main", public_main),
+        ("application baseline", baseline_head),
+    ):
+        if not isinstance(value, str) or not SHA40.fullmatch(value):
+            raise AuditError(f"live {label} SHA is malformed")
+
+    pipeline_sha = pipeline_request.get("source_sha")
+    validation_sha = validation_request.get("expected_sha")
+    for code, label, value in (
+        ("PIPELINE_SOURCE_PIN_DRIFT", "agent pipeline", pipeline_sha),
+        ("VALIDATION_SOURCE_PIN_DRIFT", "control-plane validation", validation_sha),
+    ):
+        if value != private_main:
+            findings.append(_finding(code, f"{label} pin does not match live private main {private_main}"))
+
+    for code, label, value in (
+        ("PIPELINE_BASELINE_PIN_DRIFT", "agent pipeline", pipeline_request.get("application_baseline_sha")),
+        ("VALIDATION_BASELINE_PIN_DRIFT", "control-plane validation", validation_request.get("application_baseline_sha")),
+    ):
+        if value != baseline_head:
+            findings.append(_finding(code, f"{label} baseline pin does not match live {BASELINE_REF} {baseline_head}"))
+
+    readme_private_sha, readme_baseline_sha = extract_sync_shas(public_readme)
+    if readme_private_sha is None or readme_baseline_sha is None:
+        findings.append(_finding("PUBLIC_README_SYNC_PIN_MISSING", "public README has no parseable current synchronization target"))
+    else:
+        if readme_private_sha != private_main:
+            findings.append(_finding("PUBLIC_README_PRIVATE_PIN_DRIFT", f"public README records {readme_private_sha}; live private main is {private_main}"))
+        if readme_baseline_sha != baseline_head:
+            findings.append(_finding("PUBLIC_README_BASELINE_PIN_DRIFT", f"public README records {readme_baseline_sha}; live baseline is {baseline_head}"))
+
+    status_sha = extract_status_private_sha(agent_status)
+    if status_sha is None:
+        findings.append(_finding("AGENT_STATUS_SOURCE_PIN_MISSING", "agent status has no parseable current private-main SHA"))
+    elif status_sha != private_main:
+        findings.append(_finding("AGENT_STATUS_SOURCE_PIN_DRIFT", f"agent status records {status_sha}; live private main is {private_main}"))
+
+    repository = project_state.get("repository", {})
+    public_build = project_state.get("publicBuild", {})
+    development = project_state.get("developmentBaseline", {})
+    if repository.get("mainHead") != private_main:
+        findings.append(_finding("PROJECT_STATE_PRIVATE_MAIN_DRIFT", "PROJECT_STATE.json repository.mainHead differs from live private main"))
+    if public_build.get("mainHead") != public_main:
+        findings.append(_finding("PROJECT_STATE_PUBLIC_MAIN_DRIFT", "PROJECT_STATE.json publicBuild.mainHead differs from live public main"))
+    if development.get("currentHeadCommit") != baseline_head:
+        findings.append(_finding("PROJECT_STATE_BASELINE_DRIFT", "PROJECT_STATE.json developmentBaseline.currentHeadCommit differs from the live application baseline"))
+
+    recorded_pr_count = project_state.get("openPullRequestsObservedCount")
+    if recorded_pr_count != private_open_prs:
+        findings.append(_finding(
+            "PROJECT_STATE_OPEN_PR_COUNT_DRIFT",
+            f"PROJECT_STATE.json records {recorded_pr_count!r} open private PRs; GitHub currently reports {private_open_prs}",
+        ))
+
+    observed_at = project_state.get("observedAt")
+    try:
+        observed = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+        if observed.tzinfo is None or observed.utcoffset() is None:
+            raise ValueError("timezone missing")
+    except ValueError:
+        findings.append(_finding("PROJECT_STATE_TIMESTAMP_INVALID", "PROJECT_STATE.json observedAt is not timezone-aware ISO-8601"))
+    else:
+        current = now or datetime.now(timezone.utc)
+        if current - observed > timedelta(hours=24):
+            findings.append(_finding("PROJECT_STATE_SNAPSHOT_EXPIRED", f"project-state snapshot is older than 24 hours (observedAt={observed.isoformat()})"))
+
+    return findings
+
+
+def run_audit() -> dict[str, Any]:
+    public_token = os.environ.get("GITHUB_TOKEN", "")
+    private_token = os.environ.get("HUMSHRI_SOURCE_READ_TOKEN", "")
+    if not private_token:
+        raise AuditError("HUMSHRI_SOURCE_READ_TOKEN is not configured")
+
+    private_main = _ref_sha(PRIVATE_REPOSITORY, "main", private_token)
+    public_main = _ref_sha(PUBLIC_REPOSITORY, "main", public_token)
+    baseline_head = _ref_sha(PRIVATE_REPOSITORY, BASELINE_REF, private_token)
+
+    pipeline_request = _json_object(
+        _read_file(PUBLIC_REPOSITORY, "tools/ci/public-agent-pipeline-request.json", "main", public_token),
+        "public agent pipeline request",
+    )
+    validation_request = _json_object(
+        _read_file(PUBLIC_REPOSITORY, "tools/ci/control-plane-validation-request.json", "main", public_token),
+        "control-plane validation request",
+    )
+    project_state = _json_object(
+        _read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/PROJECT_STATE.json", "main", private_token),
+        "private project-state snapshot",
+    )
+    public_readme = _read_file(PUBLIC_REPOSITORY, "README.md", "main", public_token)
+    agent_status = _read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md", "main", private_token)
+    private_open_prs = _open_pr_count(PRIVATE_REPOSITORY, private_token)
+
+    findings = evaluate_snapshot(
+        private_main=private_main,
+        public_main=public_main,
+        baseline_head=baseline_head,
+        pipeline_request=pipeline_request,
+        validation_request=validation_request,
+        project_state=project_state,
+        public_readme=public_readme,
+        agent_status=agent_status,
+        private_open_prs=private_open_prs,
+    )
+    return {
+        "schema_version": 1,
+        "kind": "humshri_repository_guardian_report",
+        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "repositories": {
+            "private": {"name": PRIVATE_REPOSITORY, "main": private_main, "application_baseline": baseline_head, "open_prs": private_open_prs},
+            "public": {"name": PUBLIC_REPOSITORY, "main": public_main},
+        },
+        "findings": findings,
+        "result": "drift_detected" if findings else "clean",
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--summary", type=Path, required=True)
+    args = parser.parse_args()
+
+    try:
+        report = run_audit()
+    except AuditError as error:
+        report = {
+            "schema_version": 1,
+            "kind": "humshri_repository_guardian_report",
+            "observed_at": datetime.now(timezone.utc).isoformat(),
+            "result": "audit_incomplete",
+            "audit_error": str(error),
+            "findings": [{"code": "AUDIT_INCOMPLETE", "severity": "error", "detail": str(error)}],
+        }
+
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+    lines = [
+        "# Humshri Repository Guardian",
+        "",
+        f"**Result:** {report['result']}",
+        f"**Observed:** {report['observed_at']}",
+        "",
+    ]
+    repositories = report.get("repositories", {})
+    for key in ("private", "public"):
+        item = repositories.get(key)
+        if item:
+            lines.append(f"- **{item['name']}** main: `{item['main']}`")
+            if key == "private":
+                lines.append(f"  - Application baseline: `{item['application_baseline']}`; open PRs: {item['open_prs']}")
+    lines.extend(["", "## Findings", ""])
+    findings = report.get("findings", [])
+    if not findings:
+        lines.append("No drift detected.")
+    else:
+        for item in findings:
+            lines.append(f"- **{item['severity']} — {item['code']}**: {item['detail']}")
+    args.summary.parent.mkdir(parents=True, exist_ok=True)
+    args.summary.write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+    print("\n".join(lines))
+    return 0 if report["result"] == "clean" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
