@@ -83,7 +83,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: ${{ steps.request.outputs.source_ref }}
+          ref: ${{ steps.request.outputs.expected_sha }}
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-control-plane
           fetch-depth: 1
