@@ -56,6 +56,7 @@ jobs:
           expected_suite = [
               "tests.agent_runtime.test_pipeline_e2e",
               "tests.agent_runtime.test_agent_lease",
+              "tests.agent_runtime.test_android_smoke_scope",
               "tests.agent_runtime.test_actions_context",
               "tests.agent_runtime.test_cloudflare_workers_ai",
               "tests.agent_runtime.test_github_issue_intake",
@@ -165,6 +166,7 @@ jobs:
               python -m unittest -v \
                 tests.agent_runtime.test_pipeline_e2e \
                 tests.agent_runtime.test_agent_lease \
+                tests.agent_runtime.test_android_smoke_scope \
                 tests.agent_runtime.test_actions_context \
                 tests.agent_runtime.test_cloudflare_workers_ai \
                 tests.agent_runtime.test_github_issue_intake \
