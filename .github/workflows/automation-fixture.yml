@@ -87,7 +87,7 @@ jobs:
               raise SystemExit("fixture request schema mismatch")
           if request["schema_version"] != 1 or request["fixture_id"] != "humshri-automation-e2e-v1":
               raise SystemExit("unsupported fixture identity")
-          if request["private_source_ref"] not in {"main", "automation/cloudflare-reviewer-20261226", "automation/archive-private-agent-workflows-20261226"} or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
+          if request["private_source_ref"] != "main" or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
               raise SystemExit("private source pin is invalid")
           if not re.fullmatch(r"[0-9a-f]{40}", request["private_base_sha"]):
               raise SystemExit("private PR base SHA is invalid")
