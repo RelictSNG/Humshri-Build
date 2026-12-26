@@ -73,10 +73,12 @@ def _open_pr_count(repository: str, token: str) -> int:
     total = 0
     for page in range(1, 11):
         query = urllib.parse.urlencode({"state": "open", "per_page": 100, "page": page})
-        payload, _ = _api_json(repository, f"pulls?{query}", token)
+        # Pull requests are also Issues in GitHub's Issues API. This uses the
+        # existing read-only Issues permission instead of requiring Pull requests: read.
+        payload, _ = _api_json(repository, f"issues?{query}", token)
         if not isinstance(payload, list):
-            raise AuditError(f"invalid open-PR response for {repository}")
-        total += len(payload)
+            raise AuditError(f"invalid open-Issue response for {repository}")
+        total += sum(1 for item in payload if isinstance(item, dict) and "pull_request" in item)
         if len(payload) < 100:
             return total
     raise AuditError(f"open-PR inventory exceeded the 1,000-item safety bound for {repository}")
