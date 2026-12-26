@@ -134,7 +134,7 @@ jobs:
             "$PYTHON_IMAGE" \
             sh -eu -c '
               python -m compileall -q tools/agent_runtime tests/agent_runtime
-              python -c 'import unittest,sys; s=unittest.TestLoader().discover("tests/agent_runtime", pattern="test_*.py"); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)'
+              python -c "import unittest,sys; s=unittest.TestLoader().discover(\\"tests/agent_runtime\\", pattern=\\"test_*.py\\"); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)"
             ' >"$LOG" 2>&1
           RESULT=$?
           set -e
