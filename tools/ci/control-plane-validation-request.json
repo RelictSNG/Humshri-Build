@@ -1,9 +1,9 @@
 {
-  "request_id": "reviewer-baseline-allowlist-20261226-01",
+  "request_id": "orchestrator-contracts-20261226-01",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "525441600f42afec29ea90ca4dcd57e9c32e1045",
+  "expected_sha": "fe8b72a6d82fd13b7039dc3287e5e42786225e4d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Reviewer CLI baseline allowlist alignment and regression tests at exact private process SHA 525441600f42afec29ea90ca4dcd57e9c32e1045 against approved Humshri 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, task registry parser, workflow YAML contracts and actionlint. No APK build, no model inference, no agent execution."
+  "reason": "Validate full Humshri orchestration DAG contracts and regression suite at exact private process SHA fe8b72a6d82fd13b7039dc3287e5e42786225e4d against approved Humshri 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, task registry parser, workflow YAML contracts and actionlint. No APK build, no model inference, no agent execution."
 }
