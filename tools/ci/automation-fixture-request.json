@@ -2,7 +2,7 @@
   "schema_version": 1,
   "fixture_id": "humshri-automation-e2e-v1",
   "private_source_ref": "automation/cloudflare-reviewer-20261226",
-  "private_source_sha": "883faa934f5800a72ce51d067f7dfebef5938236",
+  "private_source_sha": "3f459741a1099896a148301ceb2306de618a5188",
   "synthetic_base_ref": "ci/humshri-0045-baseline",
   "synthetic_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "suite": [
