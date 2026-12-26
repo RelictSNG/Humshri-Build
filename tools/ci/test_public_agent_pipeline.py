@@ -28,7 +28,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
         expected_sha = pipeline["source_sha"]
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
-        baseline_sha = "4712bbd80acf6c15416ff328376a3b089053d78e"
+        baseline_sha = "30ac49c57c9575a587b18b5d167bfddacacdcece"
         self.assertEqual(pipeline["source_sha"], expected_sha)
         self.assertEqual(validation["expected_sha"], expected_sha)
         self.assertEqual(fixture["private_source_sha"], expected_sha)
