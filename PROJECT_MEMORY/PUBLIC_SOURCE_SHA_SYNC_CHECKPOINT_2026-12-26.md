@@ -4,12 +4,13 @@ Date: 2026-12-26
 Repository: RelictSNG/Humshri-Build
 Branch: ci/unify-private-source-sha-20261226
 Base public main: 4dd61639ddcf4bcdabfad67a1cb03cf345449cf1
-Pinned private source target: 2e3dfc73ed3ab846bfe1f1327c50ccf4af279a4e
+Private PR #132 merged into private main as `8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0`.
+Pinned private source target: 8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0
 Application baseline: ci/humshri-0045-baseline @ 4712bbd80acf6c15416ff328376a3b089053d78e
 
 ## Changes in this PR
-- public-agent-pipeline-request.json: source_sha updated from 78dfb6fa... to 2e3dfc73...
-- control-plane-validation-request.json: expected_sha updated to 2e3dfc73... and request ID advanced to ...-02. The path change triggers exact-source control-plane validation after merge.
+- public-agent-pipeline-request.json: source_sha updated from 78dfb6fa... to 8a27438c...
+- control-plane-validation-request.json: expected_sha updated to 2e3dfc73... and request ID advanced to ...-03. The path change triggers exact-source control-plane validation after merge.
 - automation-fixture-request.json: private_source_sha updated from a83db875... to 2e3dfc73...
 - README.md: documents private source/public execution responsibilities, exact SHA contract, unchanged app baseline and all three fail-closed activation variables.
 
