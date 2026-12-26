@@ -17,7 +17,7 @@ def step_block(title):
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
 
-    def test_all_public_requests_share_the_validated_private_source_sha(self):
+    def test_live_pipeline_and_validation_share_source_sha_and_fixture_is_independent(self):
         def read_request(name):
             return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
 
