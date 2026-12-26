@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 import re
 import unittest
@@ -15,6 +16,29 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
+
+    def test_all_public_requests_share_the_validated_private_source_sha(self):
+        def read_request(name):
+            return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
+
+        pipeline = read_request("public-agent-pipeline-request.json")
+        validation = read_request("control-plane-validation-request.json")
+        fixture = read_request("automation-fixture-request.json")
+        queue = read_request("public-queue-dry-run-request.json")
+
+        expected_sha = "8a27438c7fbc726e53c196ad3f70ba1f76e2e4c0"
+        baseline_sha = "4712bbd80acf6c15416ff328376a3b089053d78e"
+        self.assertEqual(pipeline["source_sha"], expected_sha)
+        self.assertEqual(validation["expected_sha"], expected_sha)
+        self.assertEqual(fixture["private_source_sha"], expected_sha)
+        self.assertEqual(queue["source_sha"], expected_sha)
+        self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
+        self.assertEqual(validation["application_baseline_sha"], baseline_sha)
+        self.assertEqual(queue["application_baseline_sha"], baseline_sha)
+        self.assertEqual(queue["validation_run_id"], "52006814890")
+        self.assertEqual(queue["validation_workflow_sha"], "560f8bfcdf1370643d265e25b2c9b479a6c2404a")
+        self.assertEqual(queue["validation_artifact_name"], "Humshri-Control-Plane-Validation-42")
+
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
         self.assertIn('cron: "17 */6 * * *"', WORKFLOW)
