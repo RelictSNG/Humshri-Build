@@ -9,6 +9,8 @@ on:
     branches: [main]
     paths:
       - "tools/ci/control-plane-validation-request.json"
+  schedule:
+    - cron: "31 2 * * *"
   workflow_dispatch:
     inputs:
       source_ref:
@@ -61,7 +63,7 @@ jobs:
           INPUT_APPLICATION_BASELINE_SHA: ${{ inputs.application_baseline_sha || '' }}
         run: |
           set -euo pipefail
-          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" == "push" || "$GITHUB_EVENT_NAME" == "schedule" ]]; then
             REQUEST_JSON="$(cat tools/ci/control-plane-validation-request.json)"
             SOURCE_REF="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["source_ref"])' "$REQUEST_JSON")"
             EXPECTED_SHA="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_sha"])' "$REQUEST_JSON")"
@@ -95,11 +97,13 @@ jobs:
             echo "::error::Unsupported validation suite"
             exit 1
           fi
-          echo "source_ref=$SOURCE_REF" >> "$GITHUB_OUTPUT"
-          echo "expected_sha=$EXPECTED_SHA" >> "$GITHUB_OUTPUT"
-          echo "suite=$SUITE" >> "$GITHUB_OUTPUT"
-          echo "application_baseline_ref=$APP_BASE_REF" >> "$GITHUB_OUTPUT"
-          echo "application_baseline_sha=$APP_BASE_SHA" >> "$GITHUB_OUTPUT"
+          {
+            echo "source_ref=$SOURCE_REF"
+            echo "expected_sha=$EXPECTED_SHA"
+            echo "suite=$SUITE"
+            echo "application_baseline_ref=$APP_BASE_REF"
+            echo "application_baseline_sha=$APP_BASE_SHA"
+          } >> "$GITHUB_OUTPUT"
           echo "Requested process ref: $SOURCE_REF"
           echo "Expected process SHA: $EXPECTED_SHA"
           echo "Requested application baseline ref: $APP_BASE_REF"
