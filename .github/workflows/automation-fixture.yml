@@ -161,7 +161,7 @@ jobs:
             exit 1
           fi
           echo "ANDROID_SMOKE_REQUIRED=false"
-          echo "Automation-only private diff does not invoke Android/Gradle tests."
+          echo "Automation-only private diff does not invoke Android build tests."
 
       - name: Run automation lifecycle tests in isolated networkless container
         id: tests
