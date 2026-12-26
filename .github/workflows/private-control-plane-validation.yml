@@ -132,30 +132,45 @@ jobs:
             -w /workspace \
             "$PYTHON_IMAGE" \
             sh -eu -c '
-              python -m compileall -q tools tests
-              python -c "import sys,unittest; s=unittest.TestLoader().discover(\"tests\"); r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if s.countTestCases() > 0 and r.wasSuccessful() else 1)"
-              python tools/validate_project_state.py
+              python -m compileall -q tools tests || { echo "VALIDATION_STAGE=compileall"; exit 1; }
+              python -c "import sys,unittest; s=unittest.TestLoader().discover(\"tests\"); r=unittest.TextTestRunner(verbosity=2).run(s); sys.exit(0 if s.countTestCases() > 0 and r.wasSuccessful() else 1)" || { echo "VALIDATION_STAGE=unit_tests"; exit 1; }
+              python tools/validate_project_state.py || { echo "VALIDATION_STAGE=project_state_validator"; exit 1; }
+              echo "VALIDATION_STAGE=complete"
             ' >"$LOG" 2>&1
           RESULT=$?
           set -e
-          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" <<'PY'
+          python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" "$SUITE" <<'PY'
           import hashlib, json, re, sys
           from datetime import datetime, timezone
           from pathlib import Path
           log_path = Path(sys.argv[1])
           result = int(sys.argv[2])
           text = log_path.read_text(errors="replace")
-          run_counts = [int(match.group(1)) for line in text.splitlines()
+          lines = text.splitlines()
+          run_counts = [int(match.group(1)) for line in lines
                         if (match := re.match(r"^Ran (\d+) tests? in ", line.strip()))]
-          summaries = [line.strip() for line in text.splitlines()
+          summaries = [line.strip() for line in lines
                        if re.match(r"^Ran \d+ tests? in ", line.strip())
-                       or line.strip() in {"OK", "FAILED"}]
-          failures = [line.strip() for line in text.splitlines()
+                       or line.strip() in {"OK", "FAILED"}
+                       or line.strip().startswith(("PROJECT_STATE_VALID=", "PROJECT_STATE_ERROR:"))]
+          failures = [line.strip() for line in lines
                       if line.strip().startswith(("FAIL: ", "ERROR: "))]
+          stage_markers = [line.split("=", 1)[1].strip() for line in lines
+                           if line.strip().startswith("VALIDATION_STAGE=")]
+          validation_stage = stage_markers[-1] if stage_markers else ("complete" if result == 0 else "unknown")
+          validator_errors = [line.strip() for line in lines
+                              if line.strip().startswith(("PROJECT_STATE_ERROR:", "PROJECT_STATE_VALID=0"))]
+          validator_passed = any(line.strip() == "PROJECT_STATE_VALID=1" for line in lines)
+          validator_status = "passed" if validator_passed else (
+              "failed" if validation_stage == "project_state_validator" or validator_errors else "not_run"
+          )
           report = {
               "workflow_commit": sys.argv[3],
               "private_source_sha": sys.argv[4],
-              "suite": "agent-runtime-and-project-state-unit-tests",
+              "suite": sys.argv[5],
+              "validation_stage": validation_stage,
+              "validator_status": validator_status,
+              "validator_errors": validator_errors,
               "result": "success" if result == 0 else "failure",
               "exit_code": result,
               "test_count": sum(run_counts),
