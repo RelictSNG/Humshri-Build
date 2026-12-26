@@ -1,5 +1,5 @@
 {
-  "request_id": "smoke-0045-run82-macos-hypervisor-20261226-04",
+  "request_id": "humshri-0045-smoke-macos-adb-bootstrap-20261226-6",
   "build_run_id": 51858039383,
   "expected_apk_sha256": "eb09ea382d7a6d75bc24cbf5f31f73fb6cc282f68277ccb1ac2613126f4ca3be",
   "reason": "Retry the exact existing 0.002.0045 APK on a macOS Intel runner using Hypervisor.framework acceleration. APK inspection confirmed GeckoView ARM64 native libraries with no x86_64 GeckoView libraries; the Linux x86_64 TCG run booted in about 16 minutes and adb install exceeded 180 seconds. No rebuild and no app-behavior acceptance claim."

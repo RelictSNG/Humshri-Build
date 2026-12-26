@@ -159,6 +159,8 @@ jobs:
           emulator-boot-timeout: 1200
           disable-animations: false
           emulator-options: -no-window -gpu host -noaudio -no-boot-anim -no-metrics -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
+          # Bootstrap ADB after SDK setup and before the emulator process starts.
+          pre-emulator-launch-script: bash tools/ci/prepare_android_emulator_adb.sh
           # This action executes each script line separately; keep one wrapper command here.
           script: bash tools/run_android_emulator_smoke.sh
 
