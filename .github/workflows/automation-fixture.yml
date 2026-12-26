@@ -78,9 +78,11 @@ jobs:
           if request["suite"] != expected_suite:
               raise SystemExit("fixture suite changed without an explicit contract update")
           with open(__import__("os").environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-            out.write("private_source_sha=" + request["private_source_sha"] + "\\n")
+            out.write("private_source_sha=" + request["private_source_sha"] + "\n")
           print("Fixture request and static isolation contract: PASS")
           PY
+          python3 -m unittest tools.ci.test_public_agent_pipeline
+
 
       - name: Checkout exact private control-plane source (read-only)
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
