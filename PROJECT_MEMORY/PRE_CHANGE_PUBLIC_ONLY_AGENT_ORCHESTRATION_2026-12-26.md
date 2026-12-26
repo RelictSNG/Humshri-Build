@@ -93,3 +93,29 @@ During public-runner stage mapping, a second deterministic control-plane defect 
 - Redundant queue-only identity check was removed so all stages use the same guard.
 - Exact private process SHA `0792500689b1f795c51849ad07fd7b8f08062797` validated in public run #38 / ID 51984946868: 527/527 tests passed, exact app baseline `4712bbd80acf6c15416ff328376a3b089053d78e`.
 - One earlier validation run #37 failed only because the new contract test still expected the old queue-local check. The implementation was centralized, that obsolete check was removed, and run #38 passed.
+
+
+## Architecture decision after mapping all private stages
+
+Chosen design: one trusted public workflow job, sequential stages, one ephemeral runner workspace.
+
+Reason:
+- Existing private orchestration uses separate reusable jobs and uploads candidate/test evidence with Actions artifacts. In a public repository those artifacts and raw candidate diagnostics may be publicly downloadable.
+- A single job can preserve the stage order and scope credentials per step while passing bounded outputs through private files under `RUNNER_TEMP`; no candidate patch, plan, test evidence, review evidence or raw Gradle log needs to enter public Actions outputs/artifacts.
+- The public job must not run candidate code on the host. Candidate Gradle tests remain inside the pinned, networkless, secret-free Docker container with read-only candidate/source mounts and no Docker socket.
+- Raw private summaries are redirected to `RUNNER_TEMP`; public job summary receives only aggregate status and safe error class.
+- Public GITHUB_TOKEN remains read-only. Private write token is a separate secret, supplied only to lease acquisition/renewal, Attestor and Publisher. It is not present in Planner/Developer/Reviewer/candidate-test steps.
+- Planner and Developer receive Cloudflare credentials only; Reviewer receives Gemini key only; candidate test receives no model or GitHub token.
+
+Stage mapping confirmed from private source SHA `0792500689b1f795c51849ad07fd7b8f08062797` and subsequent source history:
+queue → planner → lease → developer → local candidate bundle → lease renew → isolated Android candidate tests → lease renew → Reviewer → Attestor → Draft PR Publisher.
+Candidate Android test workflow currently relies on upload/download-artifact and uses `tee` to print Gradle output; both behaviors must be removed in the public-only workflow.
+
+Critical integration details:
+- Private entrypoints require `GITHUB_REF=refs/heads/main`, `GITHUB_REPOSITORY=RelictSNG/Humshri-Build`, `HUMSHRI_TARGET_REPOSITORY=RelictSNG/Humshri-GPT`, and `HUMSHRI_PUBLIC_EXECUTION=true`.
+- Never overwrite actual GITHUB_REPOSITORY/GITHUB_REF; use the separate target override.
+- All entrypoint `HUMSHRI_OUTPUT_PATH` and `HUMSHRI_SUMMARY_PATH` values point to private RUNNER_TEMP files, never GITHUB_OUTPUT/GITHUB_STEP_SUMMARY.
+- Source checkout is pinned to the exact attested private process SHA; app checkout is pinned to 0.002.0045 SHA `4712bbd80acf6c15416ff328376a3b089053d78e`.
+- Public repo secrets are required because workflows cannot read repository secrets from the private source repository.
+- Do not add a public issue selector input; only canonical queue selection can choose a task.
+- No issue label bootstrap: the existing task registry has no ready task; issue triage/labels are not an execution approval. Do not silently add labels or change registry state.
