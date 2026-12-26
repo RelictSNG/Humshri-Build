@@ -2,8 +2,5 @@
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
   "source_sha": "0792500689b1f795c51849ad07fd7b8f08062797",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
-  "validation_run_id": "51984946868",
-  "validation_workflow_sha": "9ec8a5aa1ac81c9b2be9d7a8b7e42be236ca8eb3",
-  "validation_artifact_name": "Humshri-Control-Plane-Validation-38"
+  "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e"
 }
