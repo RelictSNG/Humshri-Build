@@ -104,7 +104,7 @@ jobs:
           echo "sha=$ACTUAL_SHA" >> "$GITHUB_OUTPUT"
           echo "Exact private source revision verified: $ACTUAL_SHA"
 
-      - name: Run Reviewer, Attestor and cross-stage contract tests without network or secrets
+      - name: Run complete private agent runtime tests without network or secrets
         id: tests
         shell: bash
         env:
@@ -132,10 +132,10 @@ jobs:
             -v "$GITHUB_WORKSPACE/private-control-plane:/workspace:ro" \
             -w /workspace \
             "$PYTHON_IMAGE" \
-            sh -eu -c '
+            /bin/sh -eu -c "
               python -m compileall -q tools/agent_runtime tests/agent_runtime
               python -c 'import unittest,sys; s=unittest.TestLoader().discover("tests/agent_runtime", pattern="test_*.py"); sys.exit(0 if s.countTestCases() and unittest.TextTestRunner(verbosity=2).run(s).wasSuccessful() else 1)'
-            ' >"$LOG" 2>&1
+            " >"$LOG" 2>&1
           RESULT=$?
           set -e
           python3 - "$LOG" "$RESULT" "$GITHUB_SHA" "$PRIVATE_SOURCE_SHA" <<'PY'
