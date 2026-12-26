@@ -150,3 +150,20 @@ The queue run was a read-only dry run. It did not call a model, acquire or renew
 - Therefore the deterministic Guardian audit is verified on GitHub push-triggered runs, but continuous private-event webhook monitoring is not yet accepted as operational. Do not describe the system as fully deployed 24/7 until the Cloudflare operational acceptance checklist above passes.
 
 No Android source, app build, APK, release, signing material or physical-device acceptance record was changed.
+
+
+## Latest reconciliation — 2026-12-27
+
+The private repository advanced once more after the prior checkpoint. The new private commit `4bb772e7a06ddce992e3831fbe3e5830a07ca73a` (PR #141) changes only the agent runtime's Planner tool-call diagnostics and corresponding Python tests/documentation; it does not change Android source.
+
+The public execution pins and queue attestation were refreshed and verified:
+
+- Public PR #83 synchronized README, pipeline request and validation request to private main `4bb772e` and baseline `30ac49c`.
+- Public control-plane validation run #50 / ID `52026512259` passed against exact private source `4bb772e7a06ddce992e3831fbe3e5830a07ca73a` and baseline `30ac49c57c9575a587b18b5d167bfddacacdcece`: 531/531 tests, project-state and task-registry validation, workflow checks and actionlint passed. The runner was offline and secret-free.
+- Guardian run #26 / ID `52026697040` completed with result **clean**; observed private main `4bb772e`, public main `7081a36`, baseline `30ac49c`, and 15 open private PRs.
+- Queue read-only dry-run #31 / ID `52026697008` completed successfully against validation run #50 and its exact artifact. It reported `Registry-approved ready task found: true`.
+- The canonical task registry and open Issue #47 identify the sole ready P0 task as HUM-047, “restore browser session and prevent black-screen crashes”. Issue #47 is open and carries `agent-task` and `ai-ready` labels; the registry records user approval for HUM-047 as the first P0 task.
+
+This remains a dry-run result only. It did not invoke an LLM, acquire a lease, prepare a candidate, write to GitHub, create a Draft PR, run an Android build or produce an APK. The live agent pipeline remains disabled.
+
+The remaining deployment gate is unchanged: no successful Cloudflare Worker deployment/health check or signed private webhook dispatch has been observed, and no successful scheduled Guardian run has yet been confirmed. GitHub push-triggered Guardian audits and exact-source read-only queue dry-runs are verified; 24/7 private-event monitoring and live agent execution are not.
