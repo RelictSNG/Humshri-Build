@@ -2,7 +2,7 @@
   "schema_version": 1,
   "fixture_id": "humshri-automation-e2e-v1",
   "private_source_ref": "candidate",
-  "private_source_sha": "00642d0e49a1e880c9e8a6fe1fc589938a3c0166",
+  "private_source_sha": "a119f8dcd58b1e68e4c76337594577d9b67f38e3",
   "synthetic_base_ref": "ci/humshri-0045-baseline",
   "synthetic_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "suite": [
