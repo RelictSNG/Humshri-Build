@@ -6,6 +6,12 @@ import unittest
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
 
 
+def step_block(title):
+    start = WORKFLOW.index("- name: " + title)
+    end = WORKFLOW.find("\\n      - name:", start + 1)
+    return WORKFLOW[start:] if end < 0 else WORKFLOW[start:end]
+
+
 class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
@@ -52,8 +58,34 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertEqual(WORKFLOW.count("GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}"), 1)
         self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 6)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
-        self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", WORKFLOW.split("Run exact candidate Android unit tests offline (no secrets)")[1].split("Renew lease before independent review")[0])
-        self.assertNotIn("CLOUDFLARE_API_TOKEN", WORKFLOW.split("Review candidate with independent Gemini provider only")[1].split("Attest exact test and review evidence")[0])
+        planner = step_block("Create bounded plan (Cloudflare only)")
+        developer = step_block("Generate bounded Developer proposal (Cloudflare only)")
+        reviewer = step_block("Review candidate with independent Gemini provider only")
+        candidate = step_block("Run exact candidate Android unit tests offline (no secrets)")
+        for block in (planner, developer):
+            self.assertIn("CLOUDFLARE_API_TOKEN", block)
+            self.assertNotIn("GEMINI_API_KEY", block)
+            self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", block)
+        self.assertIn("GEMINI_API_KEY", reviewer)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", reviewer)
+        self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", reviewer)
+        self.assertNotIn("HUMSHRI_SOURCE_READ_TOKEN", reviewer)
+        for block in (candidate,):
+            for credential in ("HUMSHRI_PRIVATE_WRITE_TOKEN", "HUMSHRI_SOURCE_READ_TOKEN", "CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY"):
+                self.assertNotIn(credential, block)
+        write_stages = (
+            "Acquire private durable lease",
+            "Renew lease before candidate environment setup",
+            "Renew lease before candidate tests",
+            "Renew lease before independent review",
+            "Attest exact test and review evidence (private write token only)",
+            "Publish only the exact reviewed candidate as a private Draft PR",
+        )
+        for title in write_stages:
+            block = step_block(title)
+            self.assertIn("HUMSHRI_PRIVATE_WRITE_TOKEN", block)
+            self.assertNotIn("CLOUDFLARE_API_TOKEN", block)
+            self.assertNotIn("GEMINI_API_KEY", block)
 
     def test_secret_bearing_stages_are_skipped_when_upstream_gate_is_false(self):
         required_gates = (
