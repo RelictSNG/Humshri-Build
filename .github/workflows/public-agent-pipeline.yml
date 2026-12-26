@@ -201,6 +201,7 @@ jobs:
 
       - name: Select one canonical registry-approved task (read-only)
         id: queue
+        timeout-minutes: 3
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
@@ -301,7 +302,7 @@ jobs:
           if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi
           issue="$(cat "$STATE_DIR/issue_number")"
           pin="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
-          plan="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          plan="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
           export HUMSHRI_ISSUE_NUMBER="$issue" HUMSHRI_PINNED_COMMIT="$pin" HUMSHRI_BASE_REF=ci/humshri-0045-baseline HUMSHRI_PLAN_JSON_B64="$plan"
           if ! python3 -m tools.agent_runtime.run_issue_lease > "$STATE_DIR/lease.stdout" 2> "$STATE_DIR/lease.stderr"; then
             echo "::error::Lease acquisition failed; private diagnostics withheld."
@@ -463,7 +464,7 @@ jobs:
 
       - name: Prepare candidate and resolve trusted offline dependencies
         if: steps.renew_test.outputs.lease_renewed == 'true'
-        timeout-minutes: 15
+        timeout-minutes: 20
         env:
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
         shell: bash
