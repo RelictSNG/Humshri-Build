@@ -73,3 +73,15 @@ Before eventual activation, the public runner repository must hold the required 
 - `GEMINI_API_KEY` — only Reviewer step.
 
 The activation variables `HUMSHRI_ZERO_COST_CONFIRMED` and `HUMSHRI_AGENT_PIPELINE_ENABLED` must also be set in Humshri-Build, because that is where the workflow runs. No secret values may be copied into chat, commits, workflow outputs or public logs.
+
+
+## Retry-policy defect found and corrected in private process source
+
+During public-runner stage mapping, a second deterministic control-plane defect was found:
+- The registry requires one automatic attempt per fingerprint and manual retry.
+- Queue selector previously treated any expired active lease as automatically recoverable, even for an unchanged issue/baseline.
+- LeaseManager also allowed a different workflow run to replace an expired or FAILED lease with the same fingerprint.
+- Private source correction is now at `RelictSNG/Humshri-GPT` branch `maintenance/development-system-reorganization-clean-20261226`, commit `b68db0cdaa84ede07c106e3fb5ad769a5741c694`.
+- Public validation run #36 / ID 51984600511 passed 526/526 tests against that exact process SHA and unchanged application baseline SHA `4712bbd80acf6c15416ff328376a3b089053d78e`.
+- Expired unchanged fingerprints now require a manual higher workflow attempt; changed issue or baseline fingerprints may requeue after the old lease expires. LeaseManager enforces the same rule as defense in depth.
+- This remains offline/secret-free validation only; no live queue, lease mutation, model, candidate or PR action occurred.
