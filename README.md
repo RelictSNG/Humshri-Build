@@ -19,14 +19,18 @@ Features and compatibility may change as development continues. A successful bui
 
 ## Try the Android test build
 
-A public APK is a test candidate, not a stable release. Before installing one:
+A public APK is an experimental candidate, not a stable release.
 
-1. Open the [Actions page](../../actions).
-2. Find a successful **Humshri public test build** run.
-3. Find the corresponding **Humshri Android emulator smoke** run and confirm it passed for the same build.
-4. Download the APK artifact from the build run and extract `Humshri.apk`.
+For the existing **0.002.0046** candidate:
 
-The emulator smoke test installs the exact signed APK, launches Humshri, and verifies that the home screen appears without an immediate crash. It does **not** certify YouTube playback, PiP frame cadence, background/lock-screen playback, OEM lifecycle behavior, or performance on a physical phone.
+1. Open [Humshri Android emulator smoke](../../actions/workflows/android-emulator-smoke.yml).
+2. Select **Run workflow** and enter public build run ID `51866711959`.
+3. Wait for the smoke run to finish successfully.
+4. Download `Humshri.apk` from the original build run only after the smoke report confirms the same APK checksum.
+
+For future candidates, the Android API 35 emulator smoke check runs inside the public build workflow. The APK artifact is uploaded only after the smoke step succeeds. The separate manual smoke workflow remains available for re-testing older artifacts without rebuilding them.
+
+The smoke test installs the exact signed APK, launches Humshri, checks the home-screen accessibility markers, confirms the process remains alive, and rejects fatal app logs. It does **not** certify YouTube playback, PiP frame cadence, background/lock-screen playback, OEM lifecycle behavior, or performance on a physical phone.
 
 The test build currently targets Android 8.0 (Oreo) and newer. Android may ask you to allow installation from the browser or file manager used to download the APK.
 
@@ -36,11 +40,14 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 - Latest CI-built candidate: **0.002.0046** (version code **49**).
 - Public build run: [#83](https://github.com/RelictSNG/Humshri-Build/actions/runs/51866711959).
-- The exact source revision passed 70/70 JUnit tests in the private-source validation pipeline; the signed public APK was built and its package, version, GeckoView actor patch, and signing certificate were verified.
-- Physical-device status: **0.002.0045 was rejected for PiP quality**. Candidate 0.002.0046 still requires POCO X4 GT acceptance. Do not interpret CI success as proof that PiP or background playback is fixed.
+- APK SHA-256: `4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3`.
+- APK size: 221,716,846 bytes.
+- The exact source revision passed **70/70 JUnit tests** across eight test suites. GeckoView actor/omni patch integrity, package/version, and signing-certificate checks passed.
+- Emulator smoke for this existing artifact is still pending. Candidate 0.002.0046 also requires POCO X4 GT acceptance.
+- Physical-device status: **0.002.0045 was rejected for PiP quality**. Do not interpret CI success as proof that PiP or background playback is fixed.
 - YouTube preroll ads are not blocked by this candidate; ad-blocking is a separate unfinished feature.
 
-The public source snapshot is curated from the private development repository. The build artifact includes its exact source revision and APK checksum so test results can be tied to the binary that was produced.
+The public source snapshot is curated from the private development repository. The build artifact includes its exact source revision, unit-test reports, GeckoView patch metadata and APK checksum so test results can be tied to the binary that was produced.
 
 A successful build and emulator smoke test reduce the chance of shipping a broken startup, but they do not guarantee correct behavior on every Android device. Real-device testing remains required for media, PiP, and OEM-specific behavior.
 
