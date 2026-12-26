@@ -1,7 +1,4 @@
-const ALLOWED_REPOSITORIES = new Set([
-  "RelictSNG/Humshri-GPT",
-  "RelictSNG/Humshri-Build",
-]);
+const ALLOWED_REPOSITORIES = new Set(["RelictSNG/Humshri-GPT"]);
 
 const ALLOWED_EVENTS = new Set([
   "push",
@@ -172,14 +169,5 @@ export default {
     }
 
     return Response.json({ accepted: true, dispatched: true }, { status: 202 });
-  },
-
-  async scheduled(_controller, env, context) {
-    context.waitUntil(dispatchAudit(env, {
-      source_repository: "scheduled-reconciliation",
-      source_event: "scheduled_reconciliation",
-      default_branch: "main",
-      delivery_id: "",
-    }));
   },
 };
