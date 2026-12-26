@@ -1,22 +1,15 @@
 name: Humshri public test build
 
-# Stable-signed build of the CI-validated 0.002.0046 candidate.
-# Pinned private source commit: 3662cfb5fb4cb520cc0077f143e4d26078fe4831.
-
-# Pushing to main synchronizes the latest private GeckoView source and runs a fresh public validation build.
+# Public Actions is the sole CI/build executor for the private Humshri source.
+# The default is the user's approved 0.002.0045 Android source anchor.
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "app/**"
-      - "build.gradle.kts"
-      - "settings.gradle.kts"
-      - "gradle.properties"
-      - "gradle/**"
-      - "vendor/**"
-      - "GECKOVIEW_PATCH_INFO.txt"
-      - "SOURCE_REVISION.txt"
+    inputs:
+      source_sha:
+        description: Exact approved private Humshri-GPT source commit SHA
+        required: true
+        default: "aea61f5d61b2e5fa31124a5bad7102141b0ff166"
+        type: string
 
 permissions:
   contents: write
@@ -37,11 +30,25 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Checkout private GeckoView source read-only
+      - name: Validate exact private source SHA
+        id: source-request
+        shell: bash
+        env:
+          REQUESTED_SOURCE_SHA: ${{ inputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$REQUESTED_SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::source_sha must be an exact 40-character lowercase commit SHA."
+            exit 1
+          fi
+          echo "sha=$REQUESTED_SOURCE_SHA" >> "$GITHUB_OUTPUT"
+          echo "Requested private source commit: $REQUESTED_SOURCE_SHA"
+
+      - name: Checkout exact private GeckoView source read-only
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 3662cfb5fb4cb520cc0077f143e4d26078fe4831
+          ref: ${{ steps.source-request.outputs.sha }}
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
