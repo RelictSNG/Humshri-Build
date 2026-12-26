@@ -145,7 +145,8 @@ jobs:
           force-avd-creation: true
           disable-linux-hw-accel: auto
           emulator-boot-timeout: 1200
-          disable-animations: true
+          # Skip the action's immediate settings-service writes; the wrapper waits for readiness and applies them best-effort.
+          disable-animations: false
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-metrics -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
           # This action executes each script line separately; keep one wrapper command here.
           script: bash tools/run_android_emulator_smoke.sh
@@ -157,6 +158,7 @@ jobs:
           name: Humshri-Android-Smoke-${{ github.run_number }}
           path: |
             candidate/ANDROID_EMULATOR_SMOKE.json
+            candidate/EMULATOR_SETUP.json
             candidate/SMOKE_REQUEST.json
             candidate/SOURCE_REVISION.txt
             candidate/dist/SHA256SUMS.txt
