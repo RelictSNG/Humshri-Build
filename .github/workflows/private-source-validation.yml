@@ -291,6 +291,7 @@ jobs:
           echo "Gradle unit tests and assembleDebug passed."
 
       - name: Verify private checkout credentials were not persisted
+        id: credentials
         if: always()
         shell: bash
         run: |
@@ -308,13 +309,18 @@ jobs:
           GITLEAKS_FINDINGS: ${{ steps.gitleaks.outputs.findings }}
           JS_OUTCOME: ${{ steps.js.outcome }}
           GRADLE_OUTCOME: ${{ steps.gradle.outcome }}
+          CREDENTIALS_OUTCOME: ${{ steps.credentials.outcome }}
         run: |
           echo "Private source ref: $SOURCE_REF"
           echo "Private source commit: $SOURCE_SHA"
           echo "JavaScript validation: $JS_OUTCOME"
           echo "Gradle validation: $GRADLE_OUTCOME"
           echo "Potential secret findings: ${GITLEAKS_FINDINGS:-unknown}"
-          echo "No APK, source archive, test report or raw private log was uploaded."
+          echo "Private source, source archive, test reports and raw private logs are never uploaded."
+          if [ "$CREDENTIALS_OUTCOME" != "success" ]; then
+            echo "::error::Private checkout credential verification did not pass."
+            exit 1
+          fi
           if [ "$JS_OUTCOME" != "success" ] || [ "$GRADLE_OUTCOME" != "success" ]; then
             echo "::error::Build validation did not complete successfully."
             exit 1
@@ -328,3 +334,33 @@ jobs:
             exit 1
           fi
           echo "Security scans, JS checks, Gradle tests and debug APK assembly passed."
+
+      - name: Prepare distributable APK and SHA-256
+        if: success()
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="private-source/geckoview-spike/app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          cp "$APK" "$RUNNER_TEMP/Humshri.apk"
+          (
+            cd "$RUNNER_TEMP"
+            sha256sum Humshri.apk > Humshri.apk.sha256
+          )
+          echo "Prepared Humshri.apk for artifact publication."
+          cat "$RUNNER_TEMP/Humshri.apk.sha256"
+          echo "Source commit: $SOURCE_SHA"
+
+      - name: Publish APK artifact (no private source or logs)
+        if: success()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Humshri-${{ steps.source.outputs.sha }}
+          path: |
+            ${{ runner.temp }}/Humshri.apk
+            ${{ runner.temp }}/Humshri.apk.sha256
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
