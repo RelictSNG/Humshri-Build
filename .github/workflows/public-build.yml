@@ -229,6 +229,7 @@ jobs:
         run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
       - name: Verify and package test APK
+        id: package_apk
         if: steps.sync.outputs.build_needed == 'true'
         shell: bash
         run: |
@@ -267,6 +268,13 @@ jobs:
           test "$ACTUAL_CERT_SHA256" = "$EXPECTED_CERT_SHA256"
           echo "signingCertSha256=$ACTUAL_CERT_SHA256"
           python3 tools/verify_junit_reports.py app/build/test-results/testDebugUnitTest --min-tests 1 --output dist/JUNIT_SUMMARY.json
+          cat > dist/ANDROID_EMULATOR_SMOKE.json <<'JSON'
+          {
+            "status": "NOT_RUN",
+            "reason": "Emulator smoke step has not completed; this placeholder is replaced by the smoke script when it runs successfully.",
+            "app_install_and_launch_verified": false
+          }
+          JSON
           echo "applicationId=$APP_ID"
           echo "versionName=$VERSION_NAME"
           echo "versionCode=$VERSION_CODE"
@@ -300,7 +308,7 @@ jobs:
           key: humshri-public-test-signing-v2-${{ runner.os }}
 
       - name: Upload APK, checksum, source revision, and unit-test results
-        if: steps.sync.outputs.build_needed == 'true'
+        if: always() && steps.sync.outputs.build_needed == 'true' && steps.package_apk.outcome == 'success'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Humshri-${{ github.run_number }}-${{ steps.sync.outputs.source_sha }}
