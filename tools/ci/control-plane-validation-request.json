@@ -1,9 +1,9 @@
 {
-  "request_id": "public-queue-stage-class-test-20261226-01",
+  "request_id": "reviewer-baseline-allowlist-20261226-01",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "7ced5644ce2c7638631df45aa8746b419cf271a6",
+  "expected_sha": "525441600f42afec29ea90ca4dcd57e9c32e1045",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate stage-specific queue dry-run error classification with corrected test setup at exact private process SHA 7ced5644ce2c7638631df45aa8746b419cf271a6 against approved 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
+  "reason": "Validate Reviewer CLI baseline allowlist alignment and regression tests at exact private process SHA 525441600f42afec29ea90ca4dcd57e9c32e1045 against approved Humshri 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, task registry parser, workflow YAML contracts and actionlint. No APK build, no model inference, no agent execution."
 }
