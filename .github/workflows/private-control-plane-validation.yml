@@ -144,7 +144,7 @@ jobs:
           result = int(sys.argv[2])
           text = log_path.read_text(errors="replace")
           summaries = [line.strip() for line in text.splitlines()
-                       if re.match(r"^Ran \\d+ tests? in ", line.strip())
+                       if re.match(r"^Ran \d+ tests? in ", line.strip())
                        or line.strip() in {"OK", "FAILED"}]
           failures = [line.strip() for line in text.splitlines()
                       if line.strip().startswith(("FAIL: ", "ERROR: "))]
@@ -163,7 +163,7 @@ jobs:
               "completed_at": datetime.now(timezone.utc).isoformat(),
           }
           Path(sys.argv[1]).with_name("CONTROL_PLANE_VALIDATION.json").write_text(
-              json.dumps(report, indent=2) + "\\n", encoding="utf-8"
+              json.dumps(report, indent=2) + "\n", encoding="utf-8"
           )
           print("Private control-plane test result: " + report["result"])
           for line in summaries:
