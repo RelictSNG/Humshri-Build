@@ -32,7 +32,7 @@ concurrency:
 
 jobs:
   validate:
-    name: Validate private agent pipeline contracts
+    name: Validate private agent runtime
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
