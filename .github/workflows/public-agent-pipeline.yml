@@ -249,14 +249,20 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "ready" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           test "$HUMSHRI_PINNED_COMMIT" = "$EXPECTED_BASELINE_SHA"
           export HUMSHRI_EXPECTED_BASE_SHA="$HUMSHRI_PINNED_COMMIT"
-          export HUMSHRI_EXPECTED_TASK_ID="$(awk -F= '$1=="task_id"{print $2}' "$STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_PRIORITY="$(awk -F= '$1=="priority"{print $2}' "$STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_TARGET_BUILD="$(awk -F= '$1=="target_build"{print $2}' "$STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_REGISTRY_SHA="$(awk -F= '$1=="registry_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_EXPECTED_TASK_ID="$(awk -F= '$1=="task_id"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_EXPECTED_TASK_ID
+          HUMSHRI_EXPECTED_PRIORITY="$(awk -F= '$1=="priority"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_EXPECTED_PRIORITY
+          HUMSHRI_EXPECTED_TARGET_BUILD="$(awk -F= '$1=="target_build"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_EXPECTED_TARGET_BUILD
+          HUMSHRI_EXPECTED_REGISTRY_SHA="$(awk -F= '$1=="registry_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_EXPECTED_REGISTRY_SHA
           if ! python3 -m tools.agent_runtime.run_issue_planner > "$STATE_DIR/planner.stdout" 2> "$STATE_DIR/planner.stderr"; then
             echo "::error::Planner stage failed; private diagnostics withheld."
             exit 1
@@ -316,10 +322,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "leased" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_developer_agent > "$STATE_DIR/developer.stdout" 2> "$STATE_DIR/developer.stderr"; then
             echo "::error::Developer stage failed; private diagnostics withheld."
             exit 1
@@ -339,10 +348,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "proposal_ready" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          export HUMSHRI_DEVELOPER_PROPOSAL_B64
           if ! python3 -m tools.agent_runtime.run_candidate_bundle > "$STATE_DIR/bundle.stdout" 2> "$STATE_DIR/bundle.stderr"; then
             echo "::error::Candidate packaging failed; private diagnostics withheld."
             exit 1
@@ -364,10 +376,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "bundled" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_issue_lease_renew > "$STATE_DIR/renew-test.stdout" 2> "$STATE_DIR/renew-test.stderr"; then
             echo "::error::Lease renewal before candidate tests failed; private diagnostics withheld."
             exit 1
@@ -541,10 +556,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "tested" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          HUMSHRI_PLAN_JSON_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/plan.out").read_text().splitlines() if x.startswith("plan_json_b64=")))')"
+          export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_issue_lease_renew > "$STATE_DIR/renew-review.stdout" 2> "$STATE_DIR/renew-review.stderr"; then
             echo "::error::Lease renewal before review failed; private diagnostics withheld."
             exit 1
@@ -568,10 +586,13 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "review_lease_renewed" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          export HUMSHRI_DEVELOPER_PROPOSAL_B64
           if ! python3 -m tools.agent_runtime.run_reviewer_agent > "$STATE_DIR/reviewer.stdout" 2> "$STATE_DIR/reviewer.stderr"; then
             echo "::error::Independent review failed; private diagnostics withheld."
             exit 1
@@ -599,11 +620,15 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "review_approved" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
-          export HUMSHRI_REVIEW_EVIDENCE_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/review.out").read_text().splitlines() if x.startswith("review_evidence_json_b64=")))')"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          export HUMSHRI_DEVELOPER_PROPOSAL_B64
+          HUMSHRI_REVIEW_EVIDENCE_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/review.out").read_text().splitlines() if x.startswith("review_evidence_json_b64=")))')"
+          export HUMSHRI_REVIEW_EVIDENCE_B64
           if ! python3 -m tools.agent_runtime.run_agent_attestor > "$STATE_DIR/attestor.stdout" 2> "$STATE_DIR/attestor.stderr"; then
             echo "::error::Evidence attestation failed; private diagnostics withheld."
             exit 1
@@ -626,12 +651,17 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "attested" ]]; then exit 0; fi
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
-          export HUMSHRI_TEST_EVIDENCE_SHA256="$(awk -F= '$1=="test_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
-          export HUMSHRI_REVIEW_EVIDENCE_SHA256="$(awk -F= '$1=="review_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(python3 -c 'from pathlib import Path; print(next(x.split("=",1)[1] for x in Path("'"$STATE_DIR"'/developer.out").read_text().splitlines() if x.startswith("proposal_json_b64=")))')"
+          export HUMSHRI_DEVELOPER_PROPOSAL_B64
+          HUMSHRI_TEST_EVIDENCE_SHA256="$(awk -F= '$1=="test_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
+          export HUMSHRI_TEST_EVIDENCE_SHA256
+          HUMSHRI_REVIEW_EVIDENCE_SHA256="$(awk -F= '$1=="review_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
+          export HUMSHRI_REVIEW_EVIDENCE_SHA256
           if ! python3 -m tools.agent_runtime.run_draft_pr_publisher > "$STATE_DIR/publisher.stdout" 2> "$STATE_DIR/publisher.stderr"; then
             echo "::error::Draft PR publication failed; private diagnostics withheld."
             exit 1
