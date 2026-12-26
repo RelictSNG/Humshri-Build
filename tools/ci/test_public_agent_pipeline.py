@@ -7,6 +7,7 @@ import unittest
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
 VALIDATION_WORKFLOW = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
 FIXTURE_WORKFLOW = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8")
+MANUAL_PREFLIGHT_WORKFLOW = Path(".github/workflows/manual-agent-no-write-preflight.yml").read_text(encoding="utf-8")
 
 
 def step_block(title):
@@ -42,6 +43,17 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
         self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
+    def test_manual_preflight_extracts_only_allowlisted_safe_diagnostic_codes(self):
+        for code in (
+            "http_[1-5][0-9]{2}", "http_error", "transport_failure",
+            "request_invalid", "response_too_large", "malformed_json",
+            "unsuccessful_envelope", "invalid_result", "invalid_choices",
+            "invalid_message", "invalid_tool_calls", "invalid_response",
+            "invalid_usage", "empty_response",
+        ):
+            with self.subTest(code=code):
+                self.assertIn(code, MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("private diagnostics withheld", MANUAL_PREFLIGHT_WORKFLOW)
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
         self.assertIn('cron: "17 */6 * * *"', WORKFLOW)
