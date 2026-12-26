@@ -281,11 +281,27 @@ jobs:
           echo "sourceCommit=$(sed -n 's/^source_commit=//p' SOURCE_REVISION.txt)"
           echo "apkSize=$(stat -c%s dist/Humshri.apk)"
 
+      - name: Enable KVM access for Android Emulator
+        if: steps.sync.outputs.build_needed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -e /dev/kvm ]]; then
+            echo "::error::This runner does not expose /dev/kvm; hardware-accelerated emulator smoke is unavailable."
+            exit 1
+          fi
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+          id
+          test -r /dev/kvm
+          test -w /dev/kvm
+          echo "KVM device is present and readable/writable by the runner."
+
       - name: Smoke-test the signed APK on Android API 35
         if: steps.sync.outputs.build_needed == 'true'
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
@@ -294,8 +310,6 @@ jobs:
           force-avd-creation: true
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
-          # Hosted Linux runners do not expose KVM. The emulator requires this
-          # explicit opt-in before it will use TCG software CPU emulation.
           # v2.38.0 parses each script line as a separate shell command.
           # Keep the invocation on one line via a dedicated wrapper.
           script: bash tools/run_public_build_emulator_smoke.sh

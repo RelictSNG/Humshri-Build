@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import subprocess
 import unittest
 from unittest.mock import patch
@@ -33,19 +32,22 @@ class SmokeCommandTests(unittest.TestCase):
 
 
 class PublicBuildWorkflowContractTests(unittest.TestCase):
-    def test_tcg_opt_in_is_step_environment_not_action_input(self) -> None:
+    def test_kvm_permissions_are_enabled_before_emulator_without_tcg_fallback(self) -> None:
         from pathlib import Path
 
         workflow = Path(".github/workflows/public-build.yml").read_text(encoding="utf-8")
-        smoke_step = workflow.split("Smoke-test the signed APK on Android API 35", 1)[1]
-        self.assertRegex(
-            smoke_step,
-            re.compile(r'(?m)^        env:\n          ANDROID_I_WANT_MY_TCG: "yes"\n        with:'),
-        )
-        self.assertNotRegex(
-            smoke_step,
-            re.compile(r'(?m)^          env:\n            ANDROID_I_WANT_MY_TCG:'),
-        )
+        kvm_step = workflow.index("Enable KVM access for Android Emulator")
+        smoke_step = workflow.index("Smoke-test the signed APK on Android API 35")
+        self.assertLess(kvm_step, smoke_step)
+        kvm_block = workflow[kvm_step:smoke_step]
+        self.assertIn('KERNEL=="kvm", GROUP="kvm", MODE="0666"', kvm_block)
+        self.assertIn("sudo udevadm trigger --name-match=kvm", kvm_block)
+        self.assertIn("test -r /dev/kvm", kvm_block)
+        self.assertIn("test -w /dev/kvm", kvm_block)
+
+        smoke_block = workflow[smoke_step:]
+        self.assertNotIn("ANDROID_I_WANT_MY_TCG", smoke_block)
+        self.assertNotIn("disable-linux-hw-accel: true", smoke_block)
 
     def test_public_build_uses_single_line_wrapper_with_dist_layout(self) -> None:
         from pathlib import Path
