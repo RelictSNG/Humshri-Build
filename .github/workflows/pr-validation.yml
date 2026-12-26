@@ -90,6 +90,7 @@ jobs:
               "workflow_dispatch:",
               'HUMSHRI_PUBLIC_EXECUTION: "true"',
               'HUMSHRI_DRY_RUN: "true"',
+              'HUMSHRI_ZERO_COST_CONFIRMED: "false"',
               "HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT",
               'HUMSHRI_OUTPUT_PATH="$output"',
               'HUMSHRI_SUMMARY_PATH="$summary"',
@@ -99,10 +100,12 @@ jobs:
               "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333",
               "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
+              'error_class="$(grep -oE',
+              "private diagnostics were withheld",
           ):
               if required not in queue_workflow:
                   raise SystemExit("public queue dry-run contract missing: " + required)
-          for forbidden in ("HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "actions/upload-artifact"):
+          for forbidden in ("HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "actions/upload-artifact", 'cat "$stderr"', 'echo "$stderr"', 'cat "$stdout"', 'echo "$stdout"'):
               if forbidden in queue_workflow:
                   raise SystemExit("public queue dry-run must not contain: " + forbidden)
           print("ANDROID_EMULATOR_SCRIPT_AND_REQUEST_CONTRACT=OK")

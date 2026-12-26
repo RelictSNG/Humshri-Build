@@ -195,8 +195,12 @@ jobs:
 
           if ! HUMSHRI_OUTPUT_PATH="$output" HUMSHRI_SUMMARY_PATH="$summary" \
               python3 -m tools.agent_runtime.run_issue_queue > "$stdout" 2> "$stderr"; then
+            error_class="$(grep -oE '[A-Za-z][A-Za-z0-9_]*' "$stderr" | tail -n 1 || true)"
+            if [[ -z "$error_class" ]]; then
+              error_class="Unknown"
+            fi
             rm -f "$output" "$summary" "$stdout" "$stderr"
-            echo "::error::Private read-only queue dry run failed; private diagnostics were withheld."
+            echo "::error::Private read-only queue dry run failed ($error_class); private diagnostics were withheld."
             exit 1
           fi
 
@@ -215,3 +219,4 @@ jobs:
           echo "Registry-approved ready task found: ${ready}."
           echo "No lease, agent-state, model, candidate, review, attestation or publication action was performed."
           rm -f "$output" "$summary" "$stdout" "$stderr"
+
