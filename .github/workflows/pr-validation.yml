@@ -22,6 +22,23 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Detect whether Android build validation is needed
+        id: android-changes
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          changed_files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
+          printf '%s\\n' "$changed_files"
+          if grep -Eq '^(app/|gradle/|build\\.gradle(\\.kts)?$|settings\\.gradle(\\.kts)?$|gradle\\.properties$|buildSrc/|build-logic/|local-maven/|tools/patch_geckoview_aar\\.py$|GECKOVIEW_PATCH_INFO\\.txt$)' <<<"$changed_files"; then
+            echo "android_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "android_changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Validate GeckoView content scripts
         shell: bash
@@ -56,17 +73,20 @@ jobs:
           ruby -e 'require "yaml"; Dir.glob(".github/workflows/*.{yml,yaml}").sort.each { |path| YAML.load_file(path, aliases: true); puts "YAML_OK=#{path}" }'
 
       - name: Set up JDK 17
+        if: steps.android-changes.outputs.android_changed == 'true'
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: "17"
 
       - name: Set up Android SDK
+        if: steps.android-changes.outputs.android_changed == 'true'
         uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
         with:
           packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
 
       - name: Create ephemeral debug signing key for PR validation
+        if: steps.android-changes.outputs.android_changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -80,6 +100,7 @@ jobs:
             -dname "CN=Android Debug,O=Humshri,C=US"
 
       - name: Prepare the same patched GeckoView AAR as the public build
+        if: steps.android-changes.outputs.android_changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
@@ -107,15 +128,18 @@ jobs:
           echo "HUMSHRI_GECKOVIEW_PATCHED_MAVEN=$GITHUB_WORKSPACE/local-maven" >> "$GITHUB_ENV"
 
       - name: Set up Gradle 9.3.1
+        if: steps.android-changes.outputs.android_changed == 'true'
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
           gradle-version: "9.3.1"
           cache-disabled: true
 
       - name: Run unit tests and assemble debug APK
+        if: steps.android-changes.outputs.android_changed == 'true'
         run: gradle --no-daemon --stacktrace testDebugUnitTest assembleDebug
 
       - name: Verify the assembled APK and test reports
+        if: steps.android-changes.outputs.android_changed == 'true'
         shell: bash
         run: |
           set -euo pipefail
