@@ -119,3 +119,16 @@ Critical integration details:
 - Public repo secrets are required because workflows cannot read repository secrets from the private source repository.
 - Do not add a public issue selector input; only canonical queue selection can choose a task.
 - No issue label bootstrap: the existing task registry has no ready task; issue triage/labels are not an execution approval. Do not silently add labels or change registry state.
+
+
+## Pre-test lease timing review
+
+A timing review found that the first public workflow draft moved the 45-minute lease renewal after JDK/Android SDK installation. That is unsafe because the initial lease is only 15 minutes and Developer + bundle + SDK setup could exceed it before renewal.
+
+Correction required before acceptance:
+- Renew immediately after the bounded Developer/bundle stages, while the initial 15-minute lease is still valid.
+- Perform JDK/SDK setup only after that renewal.
+- Renew again immediately after SDK setup and before candidate preparation/dependency resolution/test execution.
+- Bound Planner, lease, Developer, bundle and renewal stages to their existing reusable-workflow timeouts.
+- Candidate preparation/dependency resolution and offline test execution remain capped at 15 + 20 minutes, within the 45-minute renewed lease.
+- The second renewal is defense in depth and protects against slow SDK setup.
