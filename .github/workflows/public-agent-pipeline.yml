@@ -19,6 +19,7 @@ jobs:
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/main' &&
       vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
+      vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true' &&
       vars.HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 100
