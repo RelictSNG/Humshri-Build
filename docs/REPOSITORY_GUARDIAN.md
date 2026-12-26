@@ -11,9 +11,9 @@ Current repository roles:
 
 ## Architecture
 
-1. GitHub sends signed webhooks for default-branch pushes, pull requests, Issues, Releases, and completed default-branch workflows from the two allowlisted repositories.
+1. GitHub sends signed webhooks for default-branch pushes, pull requests, Issues, Releases, and completed default-branch workflows in the private source repository.
 2. A Cloudflare Worker verifies `X-Hub-Signature-256`, rejects unknown repositories/events, strips the original payload down to non-sensitive metadata, and dispatches a `repository_dispatch` event to Humshri-Build.
-3. A Cloudflare Cron trigger requests a full reconciliation every six hours. This catches missed or failed webhook deliveries.
+3. Public Humshri-Build main pushes trigger the audit workflow directly. A GitHub Actions schedule performs full reconciliation every six hours, catching missed or failed private-repository webhook deliveries.
 4. The public GitHub Actions workflow runs deterministic checks using the public GitHub token and the existing read-only `HUMSHRI_SOURCE_READ_TOKEN`.
 5. The first release is read-only: it publishes a machine-readable report and fails the run when drift is found. It does not write to either repository, create PRs, run AI inference, acquire task leases, or activate the application-development agent.
 
@@ -64,7 +64,7 @@ Semantic documentation changes that require engineering judgment remain recommen
 
 Create a Cloudflare Worker secret for `GITHUB_WEBHOOK_SECRET` and a fine-grained GitHub token as `GITHUB_DISPATCH_TOKEN`. The token should be restricted to `RelictSNG/Humshri-Build` and have only the repository permission required to create repository dispatch events (Contents: write). Do not put either secret in Git.
 
-Configure GitHub webhooks on both repositories:
+Configure a GitHub webhook on the private source repository:
 
 - URL: the deployed Worker URL ending in `/github/webhook`
 - Content type: `application/json`
