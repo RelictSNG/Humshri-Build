@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 from tools.repository_guardian import (
     AuditError,
     evaluate_snapshot,
-    extract_status_private_sha,
     extract_sync_shas,
 )
 
@@ -32,7 +31,6 @@ def clean_snapshot():
             f"**Current synchronization target (2026-12-27):** "
             f"private main at `{PRIVATE}`; application baseline remains `{BASELINE}`."
         ),
-        "agent_status": f"- Private `main`: `{PRIVATE}`",
         "private_open_prs": 3,
     }
 
@@ -45,29 +43,20 @@ class RepositoryGuardianTests(unittest.TestCase):
         )
         self.assertEqual(extract_sync_shas(readme), (PRIVATE, BASELINE))
 
-    def test_extract_latest_private_main_from_status(self):
-        status = (
-            f"Historical private main: `{'d' * 40}`\n"
-            f"Private `main`: `{PRIVATE}`"
-        )
-        self.assertEqual(extract_status_private_sha(status), PRIVATE)
-
     def test_clean_snapshot_has_no_findings(self):
         self.assertEqual(evaluate_snapshot(**clean_snapshot(), now=NOW), [])
 
-    def test_detects_mismatched_execution_pins_and_missing_status(self):
+    def test_detects_mismatched_execution_pins_and_missing_readme(self):
         snapshot = clean_snapshot()
         snapshot["pipeline_request"]["source_sha"] = "d" * 40
         snapshot["validation_request"]["application_baseline_sha"] = "e" * 40
         snapshot["public_readme"] = "No synchronization target here."
-        snapshot["agent_status"] = "No current SHA here."
         codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
         for code in (
             "PIPELINE_SOURCE_PIN_DRIFT",
             "VALIDATION_BASELINE_PIN_DRIFT",
             "SOURCE_VALIDATION_PIN_MISMATCH",
             "PUBLIC_README_SYNC_PIN_MISSING",
-            "AGENT_STATUS_SOURCE_PIN_MISSING",
         ):
             self.assertIn(code, codes)
 

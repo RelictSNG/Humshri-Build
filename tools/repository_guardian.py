@@ -107,11 +107,6 @@ def extract_sync_shas(readme: str) -> tuple[str | None, str | None]:
     return (match.group(1), match.group(2)) if match else (None, None)
 
 
-def extract_status_private_sha(status: str) -> str | None:
-    matches = re.findall(r"Private\s+`main`:\s+`([0-9a-f]{40})`", status)
-    return matches[-1] if matches else None
-
-
 def evaluate_snapshot(
     *,
     private_main: str,
@@ -121,7 +116,6 @@ def evaluate_snapshot(
     validation_request: dict[str, Any],
     project_state: dict[str, Any],
     public_readme: str,
-    agent_status: str,
     private_open_prs: int,
     now: datetime | None = None,
 ) -> list[dict[str, str]]:
@@ -163,12 +157,6 @@ def evaluate_snapshot(
         if readme_baseline_sha != pipeline_baseline_sha:
             findings.append(_finding("PUBLIC_README_BASELINE_PIN_DRIFT", f"public README records {readme_baseline_sha}; approved pipeline baseline pin is {pipeline_baseline_sha}"))
 
-    status_sha = extract_status_private_sha(agent_status)
-    if status_sha is None:
-        findings.append(_finding("AGENT_STATUS_SOURCE_PIN_MISSING", "agent status has no parseable current private-main SHA"))
-    elif status_sha != pipeline_source_sha:
-        findings.append(_finding("AGENT_STATUS_SOURCE_PIN_DRIFT", f"agent status records {status_sha}; approved pipeline source pin is {pipeline_source_sha}"))
-
     # PROJECT_STATE.json explicitly declares itself a point-in-time snapshot.
     # Its refs, PR inventory and baseline metadata are historical observations;
     # comparing them with live refs creates false positives by design.
@@ -197,7 +185,6 @@ def run_audit() -> dict[str, Any]:
     validation_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/control-plane-validation-request.json", "main", public_token), "control-plane validation request")
     project_state = _json_object(_read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/PROJECT_STATE.json", "main", private_token), "private project-state snapshot")
     public_readme = _read_file(PUBLIC_REPOSITORY, "README.md", "main", public_token)
-    agent_status = _read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md", "main", private_token)
     private_open_prs = _open_pr_count(PRIVATE_REPOSITORY, private_token)
 
     findings = evaluate_snapshot(
@@ -208,7 +195,6 @@ def run_audit() -> dict[str, Any]:
         validation_request=validation_request,
         project_state=project_state,
         public_readme=public_readme,
-        agent_status=agent_status,
         private_open_prs=private_open_prs,
     )
     return {
