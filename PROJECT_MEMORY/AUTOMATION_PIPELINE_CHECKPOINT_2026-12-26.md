@@ -96,3 +96,10 @@ Do not enable live agents yet.
 
 ## Next
 Continue on this branch. Refresh public main and PR state before further mutations. Do not trigger `private-source-validation.yml`, any APK workflow, Android SDK/Gradle tests, or any app build. Keep all live-agent activation vars unset until $0 quotas and credential scopes are verified.
+
+
+## Single public execution plane completed
+
+- Private PR #131 merged as `ef7a9f243b0770b9ed3ef0ac186735273f9d2c61`. All 10 legacy private `humshri-agent-*` workflows are now archived outside `.github/workflows`; only public `Humshri-Build` owns active agent orchestration and full-suite validation.
+- Fixture run #31 / `52004239414` tested private branch source `c5c58902c5b3771f4e2998ac817b82cb240ba390`: **529/529 private tests + 12 public contract tests passed**, Android smoke classifier false, no network/secrets/live calls/writes/build/APK. Artifact `17932784422`, SHA-256 `586f2151707cdcd39378ef2a4bfef3b8d49cb5e7484588b1f075ee6de3ae3e95`.
+- Fixture request now pins private `main` at `ef7a9f243b0770b9ed3ef0ac186735273f9d2c61`; no private feature branch is allowed by the canonical fixture workflow.
