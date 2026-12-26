@@ -1,0 +1,107 @@
+name: Humshri Android emulator smoke
+
+on:
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Successful Humshri public test build run ID to smoke-test
+        required: true
+        default: "51866711959"
+        type: string
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: humshri-android-smoke-${{ inputs.build_run_id }}
+  cancel-in-progress: false
+
+jobs:
+  smoke:
+    name: Install and launch the exact published APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout trusted smoke-test script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Download and verify the exact build artifact
+        shell: bash
+        env:
+          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]; then
+            echo "::error::Invalid build run ID"
+            exit 1
+          fi
+
+          RUN_JSON="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID")"
+          python3 - "$RUN_JSON" <<'PY'
+          import json, sys
+          run = json.loads(sys.argv[1])
+          if run.get("name") != "Humshri public test build":
+              raise SystemExit("Selected run is not the Humshri public test build workflow")
+          if run.get("conclusion") != "success":
+              raise SystemExit("Selected public build did not complete successfully")
+          if run.get("head_branch") != "main":
+              raise SystemExit("Selected public build did not run from main")
+          print(f"BUILD_RUN={run['id']} RUN_NUMBER={run['run_number']} HEAD={run['head_sha']}")
+          PY
+
+          ARTIFACTS_JSON="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$BUILD_RUN_ID/artifacts?per_page=100")"
+          ARTIFACT_NAME="$(python3 - "$ARTIFACTS_JSON" "$BUILD_RUN_ID" <<'PY'
+          import json, sys
+          data = json.loads(sys.argv[1])
+          run_id = sys.argv[2]
+          matches = [
+              item for item in data.get("artifacts", [])
+              if not item.get("expired") and item.get("name", "").startswith("Humshri-")
+          ]
+          if len(matches) != 1:
+              raise SystemExit(f"Expected exactly one non-expired Humshri artifact for run {run_id}; found {len(matches)}")
+          print(matches[0]["name"])
+          PY
+          )"
+          echo "Selected artifact: $ARTIFACT_NAME"
+          gh run download "$BUILD_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$ARTIFACT_NAME" --dir candidate
+
+          test -s candidate/dist/Humshri.apk
+          test -s candidate/dist/SHA256SUMS.txt
+          test -s candidate/SOURCE_REVISION.txt
+          (cd candidate/dist && sha256sum --check SHA256SUMS.txt)
+
+      - name: Smoke-test APK on Android API 35
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          force-avd-creation: true
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-load -no-snapshot-save -camera-back none -camera-front none
+          script: |
+            python3 tools/android_emulator_smoke.py \
+              --apk candidate/dist/Humshri.apk \
+              --application-id com.humshri.geckospike.publicbuild2 \
+              --activity com.humshri.geckospike.HumshriBrowserActivity \
+              --source-revision candidate/SOURCE_REVISION.txt \
+              --report candidate/ANDROID_EMULATOR_SMOKE.json
+
+      - name: Upload emulator smoke attestation
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: Humshri-Android-Smoke-${{ inputs.build_run_id }}
+          path: |
+            candidate/ANDROID_EMULATOR_SMOKE.json
+            candidate/SOURCE_REVISION.txt
+            candidate/dist/SHA256SUMS.txt
+          if-no-files-found: warn
+          retention-days: 7
