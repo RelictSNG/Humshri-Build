@@ -411,12 +411,16 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$(cat "$STATE_DIR/status")" != "test_lease_renewed" ]]; then exit 0; fi
-          PYTHONPATH="$GITHUB_WORKSPACE/private-source" python3 -m tools.agent_runtime.prepare_candidate \
+          if ! PYTHONPATH="$GITHUB_WORKSPACE/private-source" python3 -m tools.agent_runtime.prepare_candidate \
             --base-dir "$GITHUB_WORKSPACE/application-baseline" \
             --bundle-dir "$STATE_DIR/candidate-bundle" \
             --output-dir "$STATE_DIR/candidate" \
             --expected-base-sha "$EXPECTED_BASELINE_SHA" \
-            --expected-base-ref ci/humshri-0045-baseline
+            --expected-base-ref ci/humshri-0045-baseline \
+            > "$STATE_DIR/prepare-candidate.log" 2>&1; then
+            echo "::error::Candidate preparation failed; private diagnostics withheld."
+            exit 1
+          fi
           CACHE_VOLUME="humshri-gradle-$GITHUB_RUN_ID"
           docker volume create "$CACHE_VOLUME" >/dev/null
           echo "$CACHE_VOLUME" > "$STATE_DIR/cache-volume"
