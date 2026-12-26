@@ -47,7 +47,7 @@ jobs:
           ref: main
           persist-credentials: false
 
-      - name: Validate pinned source request
+      - name: Validate pinned private source and application baseline request
         id: request
         shell: bash
         run: |
@@ -56,74 +56,102 @@ jobs:
           import json, os, re
           from pathlib import Path
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text())
-          required = {
-              "source_ref", "source_sha", "application_baseline_ref",
-              "application_baseline_sha", "validation_run_id",
-              "validation_workflow_sha", "validation_artifact_name",
-          }
+          required = {"source_ref", "source_sha", "application_baseline_ref", "application_baseline_sha"}
           if not isinstance(request, dict) or set(request) != required:
               raise SystemExit("pinned agent request schema is invalid")
-          patterns = {
-              "source_sha": r"[0-9a-f]{40}",
-              "application_baseline_sha": r"[0-9a-f]{40}",
-              "validation_workflow_sha": r"[0-9a-f]{40}",
-              "validation_run_id": r"[1-9][0-9]{5,19}",
-              "validation_artifact_name": r"Humshri-Control-Plane-Validation-[1-9][0-9]*",
-          }
-          for key, pattern in patterns.items():
-              if not isinstance(request[key], str) or not re.fullmatch(pattern, request[key]):
-                  raise SystemExit("pinned agent request contains invalid " + key)
           if request["source_ref"] != "maintenance/development-system-reorganization-clean-20261226":
               raise SystemExit("private source ref is outside the reviewed maintenance branch")
           if request["application_baseline_ref"] != "ci/humshri-0045-baseline":
               raise SystemExit("application baseline ref is not the fixed approved baseline")
           if request["application_baseline_sha"] != "4712bbd80acf6c15416ff328376a3b089053d78e":
               raise SystemExit("application baseline SHA is not the approved 0.002.0045 commit")
+          for key in ("source_sha", "application_baseline_sha"):
+              if not isinstance(request[key], str) or not re.fullmatch(r"[0-9a-f]{40}", request[key]):
+                  raise SystemExit("pinned agent request contains invalid " + key)
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               for key, value in request.items():
-                  out.write(f"{key}={value}\n")
+                  out.write(f"{key}={value}\\n")
           PY
 
-      - name: Verify validation run identity and success
+      - name: Resolve latest fresh successful control-plane validation
+        id: validation
         env:
           GH_TOKEN: ${{ github.token }}
-          VALIDATION_RUN_ID: ${{ steps.request.outputs.validation_run_id }}
-          VALIDATION_WORKFLOW_SHA: ${{ steps.request.outputs.validation_workflow_sha }}
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
         shell: bash
         run: |
           set -euo pipefail
-          gh api "repos/${GITHUB_REPOSITORY}/actions/runs/${VALIDATION_RUN_ID}" > "$RUNNER_TEMP/validation-run.json"
-          python3 - "$RUNNER_TEMP/validation-run.json" <<'PY'
-          import json, os, sys
-          run = json.load(open(sys.argv[1], encoding="utf-8"))
-          valid = (
-              run.get("id") == int(os.environ["VALIDATION_RUN_ID"])
-              and run.get("path") == ".github/workflows/private-control-plane-validation.yml"
-              and run.get("event") == "push"
-              and run.get("conclusion") == "success"
-              and run.get("head_branch") == "main"
-              and run.get("head_sha") == os.environ["VALIDATION_WORKFLOW_SHA"]
-              and (run.get("repository") or {}).get("full_name") == "RelictSNG/Humshri-Build"
-          )
-          if not valid:
-              raise SystemExit("pinned private source validation run is not trusted and successful")
-          print("Pinned private source validation run identity confirmed.")
+          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/private-control-plane-validation.yml/runs?branch=main&status=success&per_page=20" > "$RUNNER_TEMP/validation-runs.json"
+          python3 - "$RUNNER_TEMP/validation-runs.json" <<'PY'
+          import json, os, re, subprocess, sys
+          from datetime import datetime, timezone, timedelta
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              payload = json.load(stream)
+          runs = payload.get("workflow_runs")
+          if not isinstance(runs, list):
+              raise SystemExit("validation workflow run list is malformed")
+          now = datetime.now(timezone.utc)
+          eligible = []
+          for run in runs:
+              if not isinstance(run, dict):
+                  continue
+              if (
+                  run.get("path") != ".github/workflows/private-control-plane-validation.yml"
+                  or run.get("event") not in {"push", "schedule"}
+                  or run.get("conclusion") != "success"
+                  or run.get("status") != "completed"
+                  or run.get("head_branch") != "main"
+                  or (run.get("repository") or {}).get("full_name") != "RelictSNG/Humshri-Build"
+                  or not isinstance(run.get("head_sha"), str)
+                  or not re.fullmatch(r"[0-9a-f]{40}", run["head_sha"])
+                  or not isinstance(run.get("run_number"), int)
+                  or isinstance(run.get("run_number"), bool)
+              ):
+                  continue
+              try:
+                  created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+              except (KeyError, AttributeError, ValueError):
+                  continue
+              if created.tzinfo is None or now - created > timedelta(hours=48) or created > now + timedelta(minutes=5):
+                  continue
+              eligible.append((created, run))
+          eligible.sort(key=lambda item: item[0], reverse=True)
+          selected = None
+          for _created, run in eligible:
+              result = subprocess.run(
+                  ["gh", "api", f"repos/RelictSNG/Humshri-Build/actions/runs/{run['id']}/artifacts"],
+                  check=True, capture_output=True, text=True,
+              )
+              artifacts = json.loads(result.stdout).get("artifacts", [])
+              expected_name = f"Humshri-Control-Plane-Validation-{run['run_number']}"
+              if any(isinstance(item, dict) and item.get("name") == expected_name and item.get("expired") is False for item in artifacts):
+                  selected = (run, expected_name)
+                  break
+          if selected is None:
+              raise SystemExit("no fresh successful metadata-only private-source validation attestation is available")
+          run, artifact_name = selected
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write(f"validation_run_id={run['id']}\\n")
+              out.write(f"validation_workflow_sha={run['head_sha']}\\n")
+              out.write(f"validation_artifact_name={artifact_name}\\n")
+          print("Fresh successful private-source validation run resolved; exact source/baseline attestation will be checked next.")
           PY
 
       - name: Download metadata-only validation attestation
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ${{ steps.request.outputs.validation_artifact_name }}
+          name: ${{ steps.validation.outputs.validation_artifact_name }}
           path: ${{ runner.temp }}/validation
           repository: ${{ github.repository }}
-          run-id: ${{ steps.request.outputs.validation_run_id }}
+          run-id: ${{ steps.validation.outputs.validation_run_id }}
           github-token: ${{ github.token }}
 
       - name: Verify exact validated source and baseline
         env:
           EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
-          VALIDATION_WORKFLOW_SHA: ${{ steps.request.outputs.validation_workflow_sha }}
+          VALIDATION_WORKFLOW_SHA: ${{ steps.validation.outputs.validation_workflow_sha }}
         shell: bash
         run: |
           set -euo pipefail
