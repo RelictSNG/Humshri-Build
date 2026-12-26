@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "fixture_id": "humshri-automation-e2e-v1",
-  "private_source_ref": "automation/archive-private-agent-workflows-20261226",
-  "private_source_sha": "c5c58902c5b3771f4e2998ac817b82cb240ba390",
+  "private_source_ref": "main",
+  "private_source_sha": "ef7a9f243b0770b9ed3ef0ac186735273f9d2c61",
   "synthetic_base_ref": "ci/humshri-0045-baseline",
   "synthetic_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "suite": [
