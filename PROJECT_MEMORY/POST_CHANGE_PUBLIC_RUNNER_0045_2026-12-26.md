@@ -38,3 +38,11 @@ Approved app version: 0.002.0045 / versionCode 48
 3. Merge only after all checks pass.
 4. Dispatch public build with exact source SHA aea61f5d61b2e5fa31124a5bad7102141b0ff166; verify source SHA, 0045 version/code, tests, emulator install/launch, APK SHA256 and artifact.
 5. Separately design least-privilege private writeback token and guarded agent PR creation; do not activate without a safe secret/access arrangement.
+
+## Merge confirmation and exact remaining action (2026-12-26)
+- PR #37 was marked ready after all four required checks passed on exact head `62eecd880526fd81c6584371360955c8cfe8056b`.
+- PR #37 merged by squash as public main commit `8566113616f15fc6477285e591a1f123b1ffd247`.
+- Verified live: PR is closed/merged and main points to the merge commit. The merged workflow is `workflow_dispatch` only and defaults to private source SHA `aea61f5d61b2e5fa31124a5bad7102141b0ff166`.
+- The available GitHub connector supports reading workflow runs and rerunning jobs, but does not expose a workflow_dispatch action. The workflow dispatch API is a POST and the available fetch connector is GET-only. Therefore no dispatch was fabricated or claimed.
+- To run the exact 0045 build, a user with GitHub Actions access must open Actions → Humshri public test build → Run workflow, keep branch `main`, and use source_sha `aea61f5d61b2e5fa31124a5bad7102141b0ff166`. No app build has yet run after this merge.
+- Once run exists, inspect run/job logs, verify the checked-out SHA, Gradle tests, emulator install/launch report, APK SHA256 and artifact contents before considering it a usable build.
