@@ -37,8 +37,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/android_emulator_smoke.py tools/verify_junit_reports.py
+          python3 -m py_compile tools/android_emulator_smoke.py tools/verify_junit_reports.py tools/test_android_emulator_smoke_wrapper.py
           bash -n tools/run_android_emulator_smoke.sh
+          python3 tools/test_android_emulator_smoke_wrapper.py
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           python3 - <<'PY'
           from pathlib import Path
