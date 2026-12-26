@@ -109,3 +109,15 @@ Close/revert PR #51 if any trust-boundary issue is found. The existing public va
 - Public queue dry-run #11 / ID `51988694322`: exact validation attestation accepted, private source checkout and credential hygiene passed, central runner identity passed, canonical queue returned no ready task; no model, lease, write, candidate, review, attestation or publication action ran.
 - No live agent pipeline was dispatched. The first daily scheduled validation refresh after merge remains pending observation.
 - No Android app source, version, APK or physical-device behavior changed.
+
+
+## Canonical private main pin — final correction
+
+The clean PR #125 merge is now the canonical source, so the public validation, queue and agent workflows no longer depend on a maintenance branch name.
+
+- Public agent request source_ref: `main`.
+- Exact source SHA: `78dfb6fa77bdc6b4fb071ea2ba9198ef62e470f2` (private Humshri-GPT main merge commit).
+- Exact app baseline remains `4712bbd80acf6c15416ff328376a3b089053d78e`.
+- Public validation run #40 / ID `51989221779`: 527/527 tests passed, exact private main source and baseline verified, no secrets and network disabled.
+- Public queue dry-run #12 / ID `51989330335`: exact attestation accepted, private main checkout verified, no credentials persisted, public runner identity passed, canonical queue returned no ready task; no model, lease, write, candidate, review, attestation or publication action ran.
+- The retained clean review branch `maintenance/clean-process-reorg-20261226` @ `e7a82786dc6b0f8b980605f33af169957ce45837` is historical only; public workflows now pin the merged private main commit.
