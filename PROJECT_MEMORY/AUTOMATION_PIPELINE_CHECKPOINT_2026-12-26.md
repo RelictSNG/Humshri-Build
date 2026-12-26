@@ -28,16 +28,16 @@ Automation/control-plane only. Android application source, Android builds, APK g
 4. Extended `tools/ci/test_public_agent_pipeline.py` with assertions for the new activation gate and fixture isolation.
 
 ## Verified end-to-end fixture result
-- Initial successful Actions run: **#7**, ID `52000790018` (128 private + 12 public tests). Expanded successful Actions run: **#10**, ID `52001078096`.
-- Tested public workflow commit: `65458e5f243337f393928fd4f9dfdc91347f2fce`.
-- Exact private source SHA: `4f2206bb9616b5bade9c53e37d7ddae0c2155d14`.
-- Expanded private runtime tests: **250 passed** across 24 modules.
-- Public workflow contract tests: **12 passed**.
-- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=128`.
+- Initial successful Actions run #7 / `52000790018`: 128 private + 12 public tests.
+- Expanded successful Actions run #10 / `52001078096`: 250 private + 12 public tests.
+- Final privacy-safe automation fixture run #20 / `52002507329`: **258 private tests + 12 public contract tests passed**.
+- Exact private source tested: `3f459741a1099896a148301ceb2306de618a5188`.
+- Public workflow commit tested: `c031ea2d874a0a69786c5a18b4f10d0e19b3668c`.
+- Fixture report: `AUTOMATION_FIXTURE_RESULT=success`, `AUTOMATION_FIXTURE_TESTS=258`, no failed tests.
 - Network disabled; no secrets mounted; no real model calls; no real GitHub writes; simulated Draft PR only; no Android build; no APK.
-- All fixture workflow steps passed, including source identity, fake-adapter guard, test execution, binary absence check, and metadata-only artifact upload.
-- Expanded fixture artifact: `Humshri-Automation-Fixture-10`, artifact ID `17931949505`, 553 bytes, SHA-256 `3928619036e640ccb662595e932ed7778da808f1bf072e9e8ceb3659871ee95f`.
-- The source read token was successfully used by Actions to check out the private repository. No other private write or model credentials were used.
+- All fixture workflow steps passed: request/schema validation, exact private checkout, fake-adapter guard, tests, fail-closed binary check and metadata-only artifact upload.
+- Artifact: `Humshri-Automation-Fixture-20`, ID `17932939185`, 577 bytes, SHA-256 `34ea43a981d35a0f7fb518ca47a5bd4d3a7cbfd5e738a941297a922ce17c6f39`.
+- Private source read token was successfully used for checkout. No private write or model credentials were used.
 
 ## Failure history / corrections
 - Early fixture attempts failed closed before private checkout due to a self-matching static forbidden-token check; the check was corrected.
@@ -53,9 +53,12 @@ Automation/control-plane only. Android application source, Android builds, APK g
 - The private E2E test uses deterministic fake Developer/Reviewer/GitHub/lease adapters. It exercises proposal → candidate manifest → evidence validation → lease transitions → simulated Draft PR → idempotent retry, plus negative paths.
 - The E2E test is an offline integration test of the runtime components, not proof of real provider calls or a real PR write.
 
-## Additional privacy correction in progress
+## Reviewer privacy correction implemented
 
-The Gemini Free Tier Reviewer was removed from the private automation branch before any live request. Google marks Gemini API Free Tier content as used to improve its products, so private candidate diffs must not be sent there. The replacement is Cloudflare Workers AI `@cf/zai-org/glm-4.7-flash`, separate from the IBM Granite Planner/Developer model, with JSON mode, `store=false`, 1,024-token cap, and Cloudflare-documented Zero Data Retention. This private branch is currently being validated by the same offline fixture; no live inference is permitted until the owner verifies Workers Free and the 10,000-Neuron daily allocation.
+The Gemini Free Tier Reviewer client and tests were removed before any live request because Google marks Free Tier content as used to improve its products. Reviewer now uses Cloudflare Workers AI `@cf/zai-org/glm-4.7-flash`, separate from the IBM Granite Planner/Developer model, with JSON mode, `store=false`, 1,024-token cap, and Cloudflare-documented Zero Data Retention. The private implementation branch `automation/cloudflare-reviewer-20261226` passed the 258-test fixture above. Cloudflare account plan/quota and live API permissions remain unverified; no live inference is permitted until the owner confirms Workers Free and the 10,000-Neuron daily allocation.
+
+The old private issue/schedule orchestrator is archived outside `.github/workflows`; the public runner is the sole active orchestrator. Android smoke is now scoped to explicit candidate-build/patcher files, so reviewer/planner/lease/attestor changes do not invoke Android smoke.
+
 
 ## Activation remains intentionally blocked
 Do not enable live agents yet.
