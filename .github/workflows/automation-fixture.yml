@@ -82,13 +82,15 @@ jobs:
           ]
           if set(request) != {
               "schema_version", "fixture_id", "private_source_ref", "private_source_sha",
-              "synthetic_base_ref", "synthetic_base_sha", "suite",
+              "private_base_sha", "synthetic_base_ref", "synthetic_base_sha", "suite",
           }:
               raise SystemExit("fixture request schema mismatch")
           if request["schema_version"] != 1 or request["fixture_id"] != "humshri-automation-e2e-v1":
               raise SystemExit("unsupported fixture identity")
           if request["private_source_ref"] not in {"main", "automation/cloudflare-reviewer-20261226"} or not re.fullmatch(r"[0-9a-f]{40}", request["private_source_sha"]):
               raise SystemExit("private source pin is invalid")
+          if not re.fullmatch(r"[0-9a-f]{40}", request["private_base_sha"]):
+              raise SystemExit("private PR base SHA is invalid")
           if request["synthetic_base_ref"] != "ci/humshri-0045-baseline" or request["synthetic_base_sha"] != "a" * 40:
               raise SystemExit("synthetic fixture base identity is invalid")
           if request["suite"] != expected_suite:
@@ -135,6 +137,23 @@ jobs:
           print("Pinned source and deterministic fake adapters: PASS")
           PY
 
+      - name: Confirm private automation diff skips Android smoke
+        shell: bash
+        env:
+          PRIVATE_BASE_SHA: ${{ steps.request.outputs.private_base_sha }}
+          PRIVATE_HEAD_SHA: ${{ steps.request.outputs.private_source_sha }}
+        run: |
+          set -euo pipefail
+          git -C private-source cat-file -e "$PRIVATE_BASE_SHA^{commit}"
+          CHANGED_FILES="$(git -C private-source diff --name-only "$PRIVATE_BASE_SHA...$PRIVATE_HEAD_SHA")"
+          ANDROID_SMOKE="$(printf '%s\\n' "$CHANGED_FILES" | PYTHONPATH=private-source python3 -m tools.agent_runtime.android_smoke_scope)"
+          if [[ "$ANDROID_SMOKE" != "false" ]]; then
+            echo "::error::Automation-only change set unexpectedly requests Android smoke."
+            exit 1
+          fi
+          echo "ANDROID_SMOKE_REQUIRED=false"
+          echo "Automation-only private diff does not invoke Android/Gradle tests."
+
       - name: Run automation lifecycle tests in isolated networkless container
         id: tests
         env:
@@ -163,32 +182,9 @@ jobs:
             -w /workspace \
             "$PYTHON_IMAGE" \
             sh -eu -c '
-              python -m unittest -v \
-                tests.agent_runtime.test_pipeline_e2e \
-                tests.agent_runtime.test_agent_lease \
-                tests.agent_runtime.test_android_smoke_scope \
-                tests.agent_runtime.test_actions_context \
-                tests.agent_runtime.test_cloudflare_workers_ai \
-                tests.agent_runtime.test_github_issue_intake \
-                tests.agent_runtime.test_issue_queue \
-                tests.agent_runtime.test_run_issue_planner \
-                tests.agent_runtime.test_run_developer_agent \
-                tests.agent_runtime.test_run_draft_pr_publisher \
-                tests.agent_runtime.test_run_reviewer_agent \
-                tests.agent_runtime.test_run_issue_lease \
-                tests.agent_runtime.test_run_issue_lease_renew \
-                tests.agent_runtime.test_run_candidate_bundle \
-                tests.agent_runtime.test_secret_scanner \
-                tests.agent_runtime.test_patch_applier \
-                tests.agent_runtime.test_prepare_candidate \
-                tests.agent_runtime.test_draft_pr_publisher \
-                tests.agent_runtime.test_run_agent_attestor \
-                tests.agent_runtime.test_reviewer_agent \
-                tests.agent_runtime.test_agent_coordinator \
-                tests.agent_runtime.test_candidate_bundle \
-                tests.agent_runtime.test_patch_validator \
-                tests.agent_runtime.test_task_registry \
-                tests.agent_runtime.test_pipeline_contracts
+              python -m compileall -q tools tests
+              python tools/validate_project_state.py
+              python -m unittest discover -s tests -v
             ' >"$LOG" 2>&1
           TEST_EXIT=$?
           set -e
