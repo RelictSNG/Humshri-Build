@@ -1,9 +1,9 @@
 {
-  "request_id": "public-queue-error-classes-20261226-01",
+  "request_id": "public-queue-stage-class-test-20261226-01",
   "source_ref": "maintenance/development-system-reorganization-clean-20261226",
-  "expected_sha": "2af7141651ed4c359766d142f6a4b55a3b2c8062",
+  "expected_sha": "7ced5644ce2c7638631df45aa8746b419cf271a6",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4712bbd80acf6c15416ff328376a3b089053d78e",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate stage-specific public queue dry-run error classes (QueueSelectionFailed, RegistryPreflightFailed, IssueReadAccessFailed) at exact private process SHA 2af7141651ed4c359766d142f6a4b55a3b2c8062 against the approved 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
+  "reason": "Revalidate stage-specific queue dry-run error classification with corrected test setup at exact private process SHA 7ced5644ce2c7638631df45aa8746b419cf271a6 against approved 0.002.0045 baseline SHA 4712bbd80acf6c15416ff328376a3b089053d78e. Run full Python tests, project-state validator, actual task registry parser, workflow YAML contracts and actionlint. No APK build."
 }
