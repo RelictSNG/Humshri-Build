@@ -48,7 +48,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "http_[1-5][0-9]{2}", "http_error", "transport_failure",
             "request_invalid", "response_too_large", "malformed_json",
             "unsuccessful_envelope", "invalid_result", "invalid_choices",
-            "invalid_message", "invalid_tool_calls", "invalid_response",
+            "invalid_message", "invalid_tool_call_list", "invalid_function_shape", "invalid_function_name",
+            "tool_arguments_too_large", "malformed_tool_arguments", "invalid_tool_arguments",
+            "invalid_native_tool_call_shape", "invalid_native_tool_call_fields", "invalid_response",
             "invalid_usage", "empty_response",
         ):
             with self.subTest(code=code):
