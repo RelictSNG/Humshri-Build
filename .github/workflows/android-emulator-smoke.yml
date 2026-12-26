@@ -8,13 +8,22 @@ on:
         required: true
         default: "51866711959"
         type: string
+      expected_apk_sha256:
+        description: Expected SHA-256 of dist/Humshri.apk
+        required: true
+        default: "4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3"
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/smoke-request.json"
 
 permissions:
   actions: read
   contents: read
 
 concurrency:
-  group: humshri-android-smoke-${{ inputs.build_run_id }}
+  group: humshri-android-smoke-${{ github.event_name == 'push' && github.sha || inputs.build_run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -23,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - name: Checkout trusted smoke-test script
+      - name: Checkout trusted smoke-test script and request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
@@ -32,12 +41,32 @@ jobs:
       - name: Download and verify the exact build artifact
         shell: bash
         env:
-          BUILD_RUN_ID: ${{ inputs.build_run_id }}
+          INPUT_BUILD_RUN_ID: ${{ inputs.build_run_id || '' }}
+          INPUT_EXPECTED_APK_SHA256: ${{ inputs.expected_apk_sha256 || '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            REQUEST_JSON="$(cat tools/ci/smoke-request.json)"
+            BUILD_RUN_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["build_run_id"])' "$REQUEST_JSON")"
+            EXPECTED_APK_SHA256="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["expected_apk_sha256"])' "$REQUEST_JSON")"
+            REQUEST_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1])["request_id"])' "$REQUEST_JSON")"
+          else
+            BUILD_RUN_ID="$INPUT_BUILD_RUN_ID"
+            EXPECTED_APK_SHA256="$INPUT_EXPECTED_APK_SHA256"
+            REQUEST_ID="manual-$GITHUB_RUN_ID"
+          fi
+
           if [[ ! "$BUILD_RUN_ID" =~ ^[0-9]+$ ]]; then
             echo "::error::Invalid build run ID"
+            exit 1
+          fi
+          if [[ ! "$EXPECTED_APK_SHA256" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::Invalid expected APK SHA-256"
+            exit 1
+          fi
+          if [[ ! "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,100}$ ]]; then
+            echo "::error::Invalid smoke request ID"
             exit 1
           fi
 
@@ -75,6 +104,24 @@ jobs:
           test -s candidate/dist/SHA256SUMS.txt
           test -s candidate/SOURCE_REVISION.txt
           (cd candidate/dist && sha256sum --check SHA256SUMS.txt)
+          ACTUAL_APK_SHA256="$(sha256sum candidate/dist/Humshri.apk | awk '{print $1}')"
+          if [[ "$ACTUAL_APK_SHA256" != "$EXPECTED_APK_SHA256" ]]; then
+            echo "::error::APK checksum mismatch: expected $EXPECTED_APK_SHA256, got $ACTUAL_APK_SHA256"
+            exit 1
+          fi
+          python3 - "$BUILD_RUN_ID" "$EXPECTED_APK_SHA256" "$REQUEST_ID" <<'PY'
+          import json, sys
+          from datetime import datetime, timezone
+          request = {
+              "build_run_id": int(sys.argv[1]),
+              "expected_apk_sha256": sys.argv[2],
+              "request_id": sys.argv[3],
+              "requested_at": datetime.now(timezone.utc).isoformat(),
+          }
+          with open("candidate/SMOKE_REQUEST.json", "w", encoding="utf-8") as stream:
+              json.dump(request, stream, indent=2)
+              stream.write("\n")
+          PY
 
       - name: Smoke-test APK on Android API 35
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -92,15 +139,17 @@ jobs:
               --application-id com.humshri.geckospike.publicbuild2 \
               --activity com.humshri.geckospike.HumshriBrowserActivity \
               --source-revision candidate/SOURCE_REVISION.txt \
+              --request-metadata candidate/SMOKE_REQUEST.json \
               --report candidate/ANDROID_EMULATOR_SMOKE.json
 
       - name: Upload emulator smoke attestation
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: Humshri-Android-Smoke-${{ inputs.build_run_id }}
+          name: Humshri-Android-Smoke-${{ github.run_number }}
           path: |
             candidate/ANDROID_EMULATOR_SMOKE.json
+            candidate/SMOKE_REQUEST.json
             candidate/SOURCE_REVISION.txt
             candidate/dist/SHA256SUMS.txt
           if-no-files-found: warn
