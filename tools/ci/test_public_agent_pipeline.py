@@ -46,7 +46,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         # The offline fixture intentionally validates an arbitrary candidate SHA;
         # it must not rewrite the live pipeline's trusted source pin.
         self.assertRegex(fixture["private_source_sha"], r"^[0-9a-f]{40}$")
-        self.assertEqual(queue["source_sha"], expected_sha)
+        # The read-only queue request is pinned to its own successful validation
+        # artifact; the workflow verifies that artifact exact private_source_sha
+        # before checking out the requested source. It need not track today main pin.
+        self.assertRegex(queue["source_sha"], r"^[0-9a-f]{40}$")
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
         self.assertEqual(queue["application_baseline_sha"], baseline_sha)
@@ -67,7 +70,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertEqual(validation["source_ref"], "main")
         self.assertEqual(validation["expected_sha"], expected_sha)
         self.assertEqual(planner["source_sha"], expected_sha)
-        self.assertEqual(queue["source_sha"], expected_sha)
+        # The read-only queue request is pinned to its own successful validation
+        # artifact; the workflow verifies that artifact exact private_source_sha
+        # before checking out the requested source. It need not track today main pin.
+        self.assertRegex(queue["source_sha"], r"^[0-9a-f]{40}$")
         self.assertFalse(planner["enabled"], "source-pin sync must not authorize Planner inference")
 
         match = re.search(r'"source_sha":\s*"([0-9a-f]{40})"', MANUAL_PREFLIGHT_WORKFLOW)
@@ -114,6 +120,24 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         for forbidden_key in ('"issue_number":', '"task_id":', '"model_output":', '"tool_arguments":', '"private_stderr":'):
             with self.subTest(forbidden_key=forbidden_key):
                 self.assertNotIn(forbidden_key, create_step)
+
+    def test_manual_preflight_exposes_only_allowlisted_planner_block_reasons(self):
+        for reason in (
+            "empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist",
+            "protected_path_in_scope", "source_path_outside_agent_allowlist",
+            "protected_source_path", "high_risk_requires_infrastructure_gate",
+            "infrastructure_task_requires_dedicated_gate",
+        ):
+            with self.subTest(reason=reason):
+                self.assertIn(reason, MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('base64.b64decode(values["plan_json_b64"], validate=True)', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('output.write("planner_decision=" + decision + "\\n")', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('output.write("planner_block_reasons="', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('"planner_decision": os.environ.get("PLANNER_DECISION", "not_available")', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('"planner_block_reasons": os.environ.get("PLANNER_BLOCK_REASONS", "not_available")', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("Planner block reasons (safe enum)", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertNotIn('plan.get("summary")', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertNotIn('plan.get("scope_paths")', MANUAL_PREFLIGHT_WORKFLOW)
 
     def test_manual_preflight_requires_explicit_enabled_request_before_private_checkout(self):
         # A request-file push must never dispatch this privileged workflow.
