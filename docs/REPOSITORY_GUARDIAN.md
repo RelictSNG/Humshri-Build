@@ -167,3 +167,34 @@ The public execution pins and queue attestation were refreshed and verified:
 This remains a dry-run result only. It did not invoke an LLM, acquire a lease, prepare a candidate, write to GitHub, create a Draft PR, run an Android build or produce an APK. The live agent pipeline remains disabled.
 
 The remaining deployment gate is unchanged: no successful Cloudflare Worker deployment/health check or signed private webhook dispatch has been observed, and no successful scheduled Guardian run has yet been confirmed. GitHub push-triggered Guardian audits and exact-source read-only queue dry-runs are verified; 24/7 private-event monitoring and live agent execution are not.
+
+
+## Current deployment status — 2026-12-27 (supersedes earlier deployment-gate snapshots)
+
+The earlier statements that the Worker was not deployed are historical checkpoints and are superseded by the live deployment evidence below.
+
+### Verified since deployment
+
+- Production Worker endpoint: `https://humshri-repository-guardian.alexandrgubko.workers.dev`.
+- GitHub webhook is active on private `RelictSNG/Humshri-GPT` and targets the Worker `/github/webhook` route.
+- A valid signed GitHub ping returned HTTP 200 with `pong`.
+- Valid signed private-repository issue events reached the public `repository_dispatch` trigger. Guardian runs #35 and #36 (run IDs `52044080514` and `52044089514`) completed successfully.
+- Both event-triggered runs audited private and public repositories and reported `clean` / no drift.
+- A push event from a non-default test branch was ignored as designed.
+- Inspected logs contained no unmasked token values. This is a targeted inspection, not a claim that every historical artifact has been exhaustively reviewed.
+
+### Automated invalid-signature check
+
+The audit workflow now probes the production Worker before reading repository state. It sends a deliberately invalid SHA-256 signature with a harmless synthetic issue payload and requires both HTTP 401 and JSON field `error: "Invalid signature"`. It uses no credentials and cannot dispatch an event because signature verification fails before payload processing.
+
+This probe runs on each non-PR Guardian audit, including the six-hour scheduled reconciliation. A failed network request, missing Worker secret (HTTP 503), unexpected status, or unexpected response fails the audit job. The first successful workflow run after this change is required before marking the automated check as passed.
+
+### Still pending
+
+- Observe a successful scheduled Guardian run; schedule configuration alone is not acceptance evidence.
+- Observe the automated invalid-signature probe passing in a live workflow run.
+- Exercise a validly signed event for a non-allowlisted repository. The Worker source enforces the allowlist, but a live HMAC-valid negative test has not yet been observed.
+- Rotate the webhook secret because its former value was disclosed in a prior conversation. Rotate it directly in Cloudflare Worker secrets and the matching GitHub webhook configuration; never put the value in GitHub Actions logs, issues, or chat.
+- Review the report artifact contents, not only the workflow log and artifact metadata.
+
+The system is deployed and its valid-event path is live, but full operational acceptance remains incomplete until the pending checks above are evidenced. No Android application source, build, APK, release, signing material, or physical-device acceptance record is changed by this operational work.
