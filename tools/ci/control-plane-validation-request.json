@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-validation-categories-main-20261227-ba7af92c",
+  "request_id": "planner-validation-final-main-20261227-67a6d401",
   "source_ref": "main",
-  "expected_sha": "ba7af92c9837b4cd6c77dad3211b525ebd0d8b90",
+  "expected_sha": "67a6d4013903bc1cc7b2e31b9271f9fd3a970d93",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Fresh exact-main validation after merging Planner safe validation diagnostic categories; offline contract tests only, no live agent stages or Android build."
+  "reason": "Refresh exact-main offline validation after Planner diagnostics merge and durable project-memory checkpoint updates; no live agent stages or Android build."
 }
