@@ -1,9 +1,9 @@
 {
-  "request_id": "cloudflare-http-diagnostics-main-20261227-85ea",
+  "request_id": "planner-cloudflare-schema-main-20261227",
   "source_ref": "main",
-  "expected_sha": "85ea9cf42a58d256ee129f29a949e47a0d85730f",
+  "expected_sha": "e5e54f4e0d52c1dc81fc1c3076739c88cd90480d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after safe Cloudflare HTTP error-code diagnostics; offline tests only, no live inference or Android build."
+  "reason": "Validate current private main after the Planner Cloudflare schema projection fix; offline tests only, no live inference or Android build."
 }
