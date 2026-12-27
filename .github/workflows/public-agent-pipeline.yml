@@ -2,8 +2,6 @@ name: Humshri private agent pipeline (single-runner, no private artifacts)
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "17 */6 * * *"
 
 permissions:
   actions: read
@@ -16,6 +14,7 @@ concurrency:
 jobs:
   agent:
     if: >-
+      github.event_name == 'workflow_dispatch' &&
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/main' &&
       vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
