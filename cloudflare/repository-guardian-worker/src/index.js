@@ -134,12 +134,38 @@ export default {
       return new Response("Payload too large", { status: 413 });
     }
 
-    const valid = await verifySignature(
-      body,
-      request.headers.get("x-hub-signature-256"),
-      env.GITHUB_WEBHOOK_SECRET,
-    );
-    if (!valid) return new Response("Invalid signature", { status: 401 });
+    const signatureHeader = request.headers.get("x-hub-signature-256");
+    const webhookSecret = env.GITHUB_WEBHOOK_SECRET;
+    if (typeof webhookSecret !== "string" || webhookSecret.length === 0) {
+      return Response.json(
+        { error: "Webhook secret is not configured", delivery_id: request.headers.get("x-github-delivery") || "" },
+        { status: 503 },
+      );
+    }
+    if (!signatureHeader?.startsWith("sha256=") || !hexToBytes(signatureHeader.slice(7))) {
+      return Response.json(
+        { error: "Missing or malformed SHA-256 signature", delivery_id: request.headers.get("x-github-delivery") || "" },
+        { status: 400 },
+      );
+    }
+
+    const valid = await verifySignature(body, signatureHeader, webhookSecret);
+    if (!valid) {
+      // Operational metadata only: never expose the secret or its digest.
+      return Response.json(
+        {
+          error: "Invalid signature",
+          diagnostic: {
+            secretLength: webhookSecret.length,
+            secretHasOuterWhitespace: webhookSecret.trim() !== webhookSecret,
+            signatureHeaderValid: true,
+            bodyBytes: body.byteLength,
+            deliveryId: (request.headers.get("x-github-delivery") || "").slice(0, 100),
+          },
+        },
+        { status: 401 },
+      );
+    }
 
     const eventName = request.headers.get("x-github-event") || "";
     if (eventName === "ping") return new Response("pong", { status: 200 });
