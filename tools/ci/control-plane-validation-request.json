@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-safe-coordinator-diagnostics-postmerge-20261227-01",
+  "request_id": "planner-safe-coordinator-diagnostics-final-20261227-01",
   "source_ref": "main",
-  "expected_sha": "3d2a3c6cd6f35d792bfd280ded63abcae9e961e9",
+  "expected_sha": "0cc1b678342cf05ccf4d49d710747fdddbce2821",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Post-merge offline validation of safe Planner coordinator diagnostics, strict redaction tests, and complete private control-plane suite."
+  "reason": "Final post-merge offline validation including the completed recovery checkpoint."
 }
