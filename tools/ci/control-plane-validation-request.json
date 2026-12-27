@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-source-context-merged-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "8a480a78db30d4be4861cd3634c201fc6c8d9075",
+  "request_id": "humshri-planner-source-context-pr183-20261227",
+  "source_ref": "validation/planner-source-context-183",
+  "expected_sha": "0ec3c0e91d497748edd9edf6605a48f2dd29b5c9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source private main validation after merging Planner READY source-context contract and durable checkpoint."
+  "reason": "Pre-merge exact-SHA validation of private PR #183: Planner source-context recovery; no app build or write pipeline."
 }
