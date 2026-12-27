@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-readable-path-guidance-validation-20261227",
-  "source_ref": "validation/planner-readable-path-guidance-20261227",
-  "expected_sha": "e66b80ff6861894d30841934c0cea36d37355a9a",
+  "request_id": "planner-broker-diagnostics-final-main-validation-20261227",
+  "source_ref": "main",
+  "expected_sha": "78499618c6a8fa9643e1f0a13990470821e40ab3",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of the Planner readable-path guidance change; full Python agent/project-state tests in the existing networkless, secret-free control-plane container. No model inference or Android build."
+  "reason": "Final exact-source validation of private main including the queue dry-run repair checkpoint; networkless, secret-free control-plane tests only."
 }
