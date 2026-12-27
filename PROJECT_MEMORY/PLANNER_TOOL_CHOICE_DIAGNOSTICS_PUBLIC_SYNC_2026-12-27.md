@@ -64,3 +64,17 @@ No inference run was made by this sync. No lease, Developer, Reviewer, private w
 - No Guardian workflow was modified. No pipeline run was dispatched by this change.
 - Remaining activation gate: `HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'` (plus existing zero-cost and fixture acceptance variables). The available GitHub connector cannot read or change repository Actions variables and cannot dispatch a workflow. Therefore variable state is unverified and a manual Run workflow action is still required if the gate is not already enabled.
 - Next: verify this workflow revision on main, then user-trigger the now-manual-only pipeline; monitor it through terminal completion and inspect the resulting private-safe stage summary. Do not claim any agent stage has run until Actions confirms it.
+
+
+## Full pipeline run #6 — lease credential blocker — 2026-12-27
+
+- User enabled the missing `HUMSHRI_AGENT_PIPELINE_ENABLED` repository variable and manually dispatched run #6: https://github.com/RelictSNG/Humshri-Build/actions/runs/52140949302
+- Run used public workflow commit `6c35079ed54db2127569e6d6cb4339926c1598e6`, private source pin `3f6126d68e4cb25b3ba059d67bf8f1b008480708`, and application baseline `30ac49c57c9575a587b18b5d167bfddacacdcece`.
+- Request validation, fresh control-plane attestation resolution, exact source/baseline verification, read-only checkouts, Python setup, canonical task selection, and Cloudflare Planner all succeeded.
+- Planner completed with a READY plan; the workflow advanced to `Acquire private durable lease`.
+- Lease step failed. Public job log shows the step's `GITHUB_TOKEN` environment variable resolved to an empty value (not masked/nonempty). The workflow maps this from `secrets.HUMSHRI_PRIVATE_WRITE_TOKEN`; therefore that Actions secret is absent, unavailable to this workflow, or empty. The connector cannot distinguish those account-side states.
+- The step exited before any Developer proposal. All later steps (candidate packaging, Android SDK setup, tests, independent Reviewer, attestation, Draft PR publication) were skipped.
+- Fail-closed behavior worked: no candidate, attestation, or publication; no raw private diagnostics or task metadata uploaded. Cleanup and public-safe summary succeeded.
+- Next blocker is external configuration: set a non-empty `HUMSHRI_PRIVATE_WRITE_TOKEN` Actions secret in the public `Humshri-Build` repository. It must be a narrowly scoped token able to create/update the lease state in private `Humshri-GPT` and later create a private Draft PR; do not paste it into chat or logs. Verify token scope/expiry before another run. Existing source-read token and Cloudflare credentials were sufficient for earlier stages.
+- Do not retry the full pipeline until the write-token secret is configured; retrying unchanged would repeat the same failure.
+- Guardian was not modified. No Android build/test or physical-device test occurred.
