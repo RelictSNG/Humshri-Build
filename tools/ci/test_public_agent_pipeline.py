@@ -88,10 +88,32 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "openai_compatible_tool_arguments_boolean_scalar",
             "invalid_native_tool_call_shape", "invalid_native_tool_call_fields", "invalid_response",
             "invalid_usage", "empty_response",
+            "post_read_tool_call_count_invalid", "post_read_tool_call_shape_invalid",
+            "post_read_tool_name_invalid",
         ):
             with self.subTest(code=code):
                 self.assertIn(code, MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("private diagnostics withheld", MANUAL_PREFLIGHT_WORKFLOW)
+
+    def test_preflight_uploads_sanitized_artifact_even_after_failure(self):
+        create_step = MANUAL_PREFLIGHT_WORKFLOW.split(
+            "- name: Create sanitized diagnostic artifact", 1
+        )[1].split("- name: Upload sanitized diagnostic artifact", 1)[0]
+        upload_step = MANUAL_PREFLIGHT_WORKFLOW.split(
+            "- name: Upload sanitized diagnostic artifact", 1
+        )[1]
+        self.assertIn("if: always()", create_step)
+        self.assertIn('"schema_version": 1', create_step)
+        self.assertIn('"planner_safe_diagnostic": diagnostic', create_step)
+        self.assertIn('"developer_ran": False', create_step)
+        self.assertIn('"lease_acquired": False', create_step)
+        self.assertIn('"private_write_token_used": False', create_step)
+        self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", upload_step)
+        self.assertIn("retention-days: 14", upload_step)
+        self.assertIn("if: always()", upload_step)
+        for forbidden_key in ('"issue_number":', '"task_id":', '"model_output":', '"tool_arguments":', '"private_stderr":'):
+            with self.subTest(forbidden_key=forbidden_key):
+                self.assertNotIn(forbidden_key, create_step)
 
     def test_manual_preflight_requires_explicit_enabled_request_before_private_checkout(self):
         # A request-file push must never dispatch this privileged workflow.
