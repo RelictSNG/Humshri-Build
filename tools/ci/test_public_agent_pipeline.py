@@ -54,6 +54,26 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
         self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
+    def test_all_preflight_source_pins_match_canonical_pipeline_pin(self):
+        def read_request(name):
+            return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
+
+        pipeline = read_request("public-agent-pipeline-request.json")
+        validation = read_request("control-plane-validation-request.json")
+        planner = read_request("planner-only-preflight-request.json")
+        queue = read_request("public-queue-dry-run-request.json")
+        expected_sha = pipeline["source_sha"]
+
+        self.assertEqual(validation["source_ref"], "main")
+        self.assertEqual(validation["expected_sha"], expected_sha)
+        self.assertEqual(planner["source_sha"], expected_sha)
+        self.assertEqual(queue["source_sha"], expected_sha)
+        self.assertFalse(planner["enabled"], "source-pin sync must not authorize Planner inference")
+
+        match = re.search(r'"source_sha":\s*"([0-9a-f]{40})"', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIsNotNone(match, "manual preflight must contain one explicit reviewed source pin")
+        self.assertEqual(match.group(1), expected_sha)
+
     def test_manual_preflight_extracts_only_allowlisted_safe_diagnostic_codes(self):
         for code in (
             "http_[1-5][0-9]{2}", "http_error", "transport_failure",
