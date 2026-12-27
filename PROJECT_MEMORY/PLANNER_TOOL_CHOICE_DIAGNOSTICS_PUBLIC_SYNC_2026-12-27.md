@@ -92,3 +92,22 @@ No inference run was made by this sync. No lease, Developer, Reviewer, private w
 - Candidate packaging, Android SDK setup, candidate unit tests, independent Reviewer, attestation, and private Draft PR publication were skipped. Cleanup and public-safe summary succeeded. Run ended failed.
 - No candidate, attestation, or Draft PR was created. No Android build/test or physical-device test occurred. Guardian workflows remain untouched.
 - Do not retry Developer blindly. Next investigation must inspect the exact pinned private Developer entrypoint and its safe failure classification / model request contract, then add a sanitized diagnostic that distinguishes provider HTTP errors, malformed tool protocol, and empty/invalid proposal without exposing task text, model output, or tool arguments. Only after that evidence-based change and its tests should another pipeline attempt be made.
+
+
+## Developer diagnostics instrumentation and exact-source validation — 2026-12-27
+
+- Full pipeline run #6 attempt 2 accepted the newly configured `HUMSHRI_PRIVATE_WRITE_TOKEN`; durable lease acquisition succeeded. Developer proposal generation failed, and the previous public wrapper hid all stage diagnostics.
+- Private PR #164 merged as `1893da63d17f1e833c8ed33c6a4da112c2a0ea21`. It adds finite safe diagnostic codes for Developer contract failures, strict allowlisting in the public-safe formatter, and unit tests. No prompt, provider, task selection, patch policy, or write capability changed.
+- Private checkpoint `PROJECT_MEMORY/DEVELOPER_SAFE_DIAGNOSTICS_2026-12-27.md` committed separately as `ae055bce675f8f8a501a3571fa3347b146750624`.
+- Public PR #146 merged as `f4ed716f96b3cc624f7279f2418495df841afa18`. It surfaces only the bounded sanitized Developer summary (max 2048 bytes) on failure and updates stale contract tests to assert manual-only triggering and the single sanitized summary sink.
+- Public PR #146 checks all passed: PR validation, workflow security audit, dependency review, and Gradle dependency submission. The first PR attempt exposed two stale contract tests that still expected the old scheduled trigger and prohibited all step summaries; those tests were corrected and the rerun passed.
+- Exact-source validation run #105 succeeded: https://github.com/RelictSNG/Humshri-Build/actions/runs/52142920071
+  - Private source validated: `1893da63d17f1e833c8ed33c6a4da112c2a0ea21`.
+  - Application baseline: `30ac49c57c9575a587b18b5d167bfddacacdcece`.
+  - `Ran 556 tests ... OK`; `PROJECT_STATE_VALID=1`.
+  - Network disabled, secrets not mounted, exact source and baseline verified, private checkout credentials not persisted, metadata-only attestation uploaded.
+  - Artifact ID `17988513625`, 30-day retention.
+- Public pipeline request now pins private source SHA `1893da63d17f1e833c8ed33c6a4da112c2a0ea21`, which is the exact source SHA covered by run #105.
+- Existing issue #47 lease from run #6 attempt 2 remains in `PLANNING` and expires at `2026-12-27T17:20:08Z`. Do not retry before expiry; no lease mutation was made manually.
+- Next: after lease expiry, rerun only the failed `agent` job in run #6. It will consume the updated exact-source request and fresh validation attestation. The newly merged wrapper should expose a finite safe Developer diagnostic if Developer fails again. Continue monitoring through completion.
+- No candidate, Android tests, Reviewer, attestation, Draft PR, APK build, or physical-device test has occurred. Guardian workflows remain untouched.
