@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-10",
+  "request_id": "canonical-private-main-validation-20261227-11",
   "source_ref": "main",
-  "expected_sha": "e0e8c968fbf84779e4b531228bf40a7748329ab6",
+  "expected_sha": "fbd28f5fbf82fd6ee65927212b581d077e47d8f0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact current private main after the documentation-only Planner diagnostic checkpoint; full offline control-plane and project-state suite."
+  "reason": "Validate exact private main after merging the granular safe inference diagnostic allowlist; full offline control-plane and project-state suite."
 }
