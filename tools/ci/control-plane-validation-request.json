@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-safe-coordinator-diagnostics-refresh-20261227-02",
-  "source_ref": "main",
-  "expected_sha": "0cc1b678342cf05ccf4d49d710747fdddbce2821",
+  "request_id": "planner-validation-categories-20261227-086a2038",
+  "source_ref": "validation/planner-diagnostic-categories-20261227",
+  "expected_sha": "086a20382538799898ebde1f85899d1267215c0e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Fresh post-PR-110 exact-source validation to produce a new metadata attestation after the prior artifact download failed its digest check."
+  "reason": "Exact-source offline validation for granular safe Planner plan-validation diagnostics; no model, lease, downstream agent, candidate, publication, or Android build."
 }
