@@ -201,14 +201,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$PREFLIGHT_STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_BASE_SHA="$HUMSHRI_PINNED_COMMIT"
-          export HUMSHRI_EXPECTED_TASK_ID="$(awk -F= '$1=="task_id"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_PRIORITY="$(awk -F= '$1=="priority"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_TARGET_BUILD="$(awk -F= '$1=="target_build"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_EXPECTED_REGISTRY_SHA="$(awk -F= '$1=="registry_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
+          HUMSHRI_ISSUE_NUMBER="$(cat "$PREFLIGHT_STATE_DIR/issue_number")"
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
+          HUMSHRI_EXPECTED_BASE_SHA="$HUMSHRI_PINNED_COMMIT"
+          HUMSHRI_EXPECTED_TASK_ID="$(awk -F= '$1=="task_id"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
+          HUMSHRI_EXPECTED_PRIORITY="$(awk -F= '$1=="priority"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
+          HUMSHRI_EXPECTED_TARGET_BUILD="$(awk -F= '$1=="target_build"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
+          HUMSHRI_EXPECTED_REGISTRY_SHA="$(awk -F= '$1=="registry_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
+          HUMSHRI_BASE_REF=ci/humshri-0045-baseline
+          export HUMSHRI_ISSUE_NUMBER HUMSHRI_PINNED_COMMIT HUMSHRI_EXPECTED_BASE_SHA
+          export HUMSHRI_EXPECTED_TASK_ID HUMSHRI_EXPECTED_PRIORITY HUMSHRI_EXPECTED_TARGET_BUILD
+          export HUMSHRI_EXPECTED_REGISTRY_SHA HUMSHRI_BASE_REF
           if ! python3 -m tools.agent_runtime.run_issue_planner > "$PREFLIGHT_STATE_DIR/planner.stdout" 2> "$PREFLIGHT_STATE_DIR/planner.stderr"; then
             diagnostic="$(python3 - "$PREFLIGHT_STATE_DIR/planner.stderr" <<'PY'
           import re, sys

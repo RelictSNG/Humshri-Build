@@ -73,6 +73,30 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
                 self.assertIn(code, MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("private diagnostics withheld", MANUAL_PREFLIGHT_WORKFLOW)
 
+    def test_manual_preflight_requires_explicit_enabled_request_before_private_checkout(self):
+        # A request-file push must never dispatch this privileged workflow.
+        self.assertIn("workflow_dispatch:", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertNotRegex(MANUAL_PREFLIGHT_WORKFLOW, r"(?m)^  push:")
+        self.assertIn('request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('if not request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("run_planner=false", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("run_planner=true", MANUAL_PREFLIGHT_WORKFLOW)
+        lines = MANUAL_PREFLIGHT_WORKFLOW.splitlines()
+        for step in (
+            "Initialize private ephemeral workspace",
+            "Set up Python 3.12",
+            "Checkout exact private process source (read-only)",
+            "Checkout exact application baseline (read-only)",
+            "Verify exact checkouts and credential cleanup",
+        ):
+            with self.subTest(step=step):
+                start = lines.index("      - name: " + step)
+                end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("      - name:")), len(lines))
+                block = chr(10).join(lines[start:end])
+                self.assertIn("if: steps.intent.outputs.run_planner == 'true'", block)
+        self.assertIn("if: steps.queue.outputs.task_ready == 'true'", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", MANUAL_PREFLIGHT_WORKFLOW)
+
     def test_manual_preflight_is_planner_only_and_never_invokes_developer(self):
         for forbidden in (
             "run_developer_agent",
