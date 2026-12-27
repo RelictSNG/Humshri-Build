@@ -1,6 +1,6 @@
 {
   "request_id": "hum-047-planner-post-read-protocol-pr172-20261227",
-  "source_ref": "fix/planner-post-read-context",
+  "source_ref": "ci/planner-post-read-context",
   "expected_sha": "25e9a012cd8e6cf34a593d6daef92f78c2c426ba",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
