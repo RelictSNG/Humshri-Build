@@ -1,9 +1,9 @@
 {
   "request_id": "planner-tool-choice-main-validation-20261227",
   "source_ref": "main",
-  "expected_sha": "433cb158d7be1071b1ae6141d72490494e2e05df",
+  "expected_sha": "eb0416cb34abdc919b96e7c36a83d789cf20ec20",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of private main after publishing finite safe Developer diagnostics directly to the standard Actions step summary for same-run retry observability."
+  "reason": "Exact-source networkless, secret-free validation of private main after routing safe Developer step-summary output through the shared public-execution context adapter."
 }
