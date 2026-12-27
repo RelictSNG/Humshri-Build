@@ -13,7 +13,7 @@ Add a focused contract test in `tools/ci/test_public_agent_pipeline.py` assertin
 - private workspace/setup/checkout/verification steps are gated on validated `run_planner=true`;
 - queue selection is gated and the live agent pipeline must remain disabled.
 
-## Scope and safety
+- Add `.github/workflows/manual-agent-no-write-preflight.yml` to the PR workflow's pinned actionlint invocation; previously it was YAML-parsed but omitted from actionlint semantic validation.\n\n## Scope and safety
 - Test-only change; no workflow, runtime, request, activation variable, secret, or source pin changes.
 - No workflow dispatch, model inference, private checkout, queue selection, lease, or repository write from an agent.
 - No Android source/build/APK/PiP/media/UI work.
