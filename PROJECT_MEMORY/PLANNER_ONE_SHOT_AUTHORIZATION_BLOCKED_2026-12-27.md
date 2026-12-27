@@ -13,7 +13,8 @@
 - Application baseline SHA: `30ac49c57c9575a587b18b5d167bfddacacdcece`.
 - Planner request file: `tools/ci/planner-only-preflight-request.json`.
 - Request ID: `planner-only-2026-12-27-user-authorized-03`.
-- Request remains `enabled=false`; mode `planner_only_no_write`; source SHA matches the reviewed pin.
+- Request is armed `enabled=true` under the one-shot ID below; mode `planner_only_no_write`; source SHA matches the reviewed pin.
+- Arming commit: `4fd08be2b3e4a70b4cb73dadb54988ce5b61c752`.
 
 ## Safety gates verified
 - Workflow job requires `HUMSHRI_ZERO_COST_CONFIRMED=true` and `HUMSHRI_AGENT_PIPELINE_ENABLED != true`.
@@ -31,12 +32,12 @@
 ## Result
 - No workflow run was started.
 - No private checkout, queue selection, Cloudflare inference, model call, lease, write, or Android build occurred.
-- One-shot request remains disabled to prevent accidental later execution.
+- One-shot request is armed but cannot execute without a manual dispatch and the separately authorized fixture-acceptance variable. Do not dispatch more than once.
 - User authorization for one Planner-only inference is recorded; execution is pending the required repository configuration and manual Actions dispatch.
 
 ## Required account-side operation
 1. In repository Settings → Secrets and variables → Actions → Variables, set `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED=true` only after confirming the recorded technical acceptance policy.
-2. In Actions → “Humshri manual agent preflight (no lease, no Android build, no writes)” → Run workflow, dispatch the reviewed `main` workflow once after the one-shot request has been explicitly enabled in the reviewed request file.
+2. In Actions → “Humshri manual agent preflight (no lease, no Android build, no writes)” → Run workflow, dispatch the reviewed `main` workflow once the one-shot request is already armed by commit `4fd08be2b3e4a70b4cb73dadb54988ce5b61c752`.
 3. Keep `HUMSHRI_AGENT_PIPELINE_ENABLED` unset or false. Do not enable the full agent pipeline.
 
 No credentials, secrets, billing settings, activation variables, broker allowlists, or write permissions were changed. No Android source/build/APK/device test occurred.
