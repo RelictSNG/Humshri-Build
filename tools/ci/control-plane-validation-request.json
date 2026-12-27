@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-diagnostic-final-main-validation-20261227",
+  "request_id": "planner-tool-choice-main-validation-20261227",
   "source_ref": "main",
-  "expected_sha": "c2adcfb61c6f7fe301f4c368a8f30f5d705fe3dd",
+  "expected_sha": "f33a19349986f2e2a04be7ac94ed7a0825eda178",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of private main after final Planner diagnostic checkpoint."
+  "reason": "Exact-source networkless, secret-free validation of private main after forced single-tool Planner response and granular safe diagnostics."
 }
