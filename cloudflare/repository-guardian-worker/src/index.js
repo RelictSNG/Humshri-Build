@@ -27,20 +27,61 @@ function constantTimeEqual(left, right) {
   return difference === 0;
 }
 
-async function verifySignature(body, header, secret) {
-  if (!header?.startsWith("sha256=") || !secret) return false;
-  const supplied = hexToBytes(header.slice(7));
-  if (!supplied) return false;
+async function verifyHmac(body, header, secret, algorithm, prefix, expectedHexLength) {
+  if (!header?.startsWith(prefix) || !secret) return false;
+  const value = header.slice(prefix.length);
+  if (!new RegExp(`^[0-9a-f]{${expectedHexLength}}const ALLOWED_REPOSITORIES = new Set(["RelictSNG/Humshri-GPT"]);
+
+const ALLOWED_EVENTS = new Set([
+  "push",
+  "pull_request",
+  "issues",
+  "release",
+  "workflow_run",
+]);
+
+function hexToBytes(value) {
+  if (!/^[0-9a-f]{64}$/i.test(value)) return null;
+  const bytes = new Uint8Array(32);
+  for (let i = 0; i < bytes.length; i += 1) {
+    bytes[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+function constantTimeEqual(left, right) {
+  if (!(left instanceof Uint8Array) || !(right instanceof Uint8Array)) return false;
+  let difference = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    difference |= (left[i % left.length] || 0) ^ (right[i % right.length] || 0);
+  }
+  return difference === 0;
+}
+
+, "i").test(value)) return false;
+  const supplied = new Uint8Array(expectedHexLength / 2);
+  for (let i = 0; i < supplied.length; i += 1) {
+    supplied[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
+  }
 
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
+    { name: "HMAC", hash: algorithm },
     false,
     ["sign"],
   );
   const digest = new Uint8Array(await crypto.subtle.sign("HMAC", key, body));
   return constantTimeEqual(digest, supplied);
+}
+
+async function verifySignature(body, header, secret) {
+  return verifyHmac(body, header, secret, "SHA-256", "sha256=", 64);
+}
+
+async function verifyLegacySignature(body, header, secret) {
+  return verifyHmac(body, header, secret, "SHA-1", "sha1=", 40);
 }
 
 function safeEventPayload(eventName, payload, deliveryId) {
@@ -152,16 +193,17 @@ export default {
     const valid = await verifySignature(body, signatureHeader, webhookSecret);
     if (!valid) {
       // Operational metadata only: never expose the secret or its digest.
+      const legacySignatureMatches = await verifyLegacySignature(
+        body,
+        request.headers.get("x-hub-signature"),
+        webhookSecret,
+      );
       return Response.json(
         {
           error: "Invalid signature",
-          diagnostic: {
-            secretLength: webhookSecret.length,
-            secretHasOuterWhitespace: webhookSecret.trim() !== webhookSecret,
-            signatureHeaderValid: true,
-            bodyBytes: body.byteLength,
-            deliveryId: (request.headers.get("x-github-delivery") || "").slice(0, 100),
-          },
+          diagnostic: legacySignatureMatches
+            ? "sha1_matches_sha256_mismatch"
+            : "sha1_does_not_match_sha256_mismatch",
         },
         { status: 401 },
       );
