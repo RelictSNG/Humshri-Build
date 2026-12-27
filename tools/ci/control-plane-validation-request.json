@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-tool-choice-main-validation-20261227",
-  "source_ref": "main",
-  "expected_sha": "eb0416cb34abdc919b96e7c36a83d789cf20ec20",
+  "request_id": "developer-source-read-diagnostics-20261227",
+  "source_ref": "ci/developer-source-read-diagnostics",
+  "expected_sha": "4cccba1c9cbc6dc6179c7eb0d2221bc1ea0926bf",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of private main after routing safe Developer step-summary output through the shared public-execution context adapter."
+  "reason": "Exact-source networkless, secret-free validation of stage-specific, allowlisted Developer pinned-source read diagnostics and regression tests."
 }
