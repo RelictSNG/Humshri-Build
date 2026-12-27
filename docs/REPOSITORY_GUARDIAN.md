@@ -226,3 +226,16 @@ The system is deployed and its valid-event path is live, but full operational ac
 - The artifact content review is complete for run `52045474962`; it should not be generalized to all historical artifacts.
 
 The Worker source deployed in Cloudflare was not changed by PR #91, so no Worker redeployment was required. No Android source, Android build, APK, release, signing material, or physical-device evidence was changed.
+
+
+## Guardian checkpoint — 2026-12-28 — README source-pin repair
+
+The latest read-only Guardian audit on public main `f6ba2d922ccfda6ed9ef007591bbcb757f3dee0d` (run [#52185186044](https://github.com/RelictSNG/Humshri-Build/actions/runs/52185186044)) verified the deployed Worker's invalid-signature rejection and read both repositories. Its only error was `PUBLIC_README_PRIVATE_PIN_DRIFT`: README recorded `a8c16635c2712510030a00aaf885d2bf44528e81` while the production pipeline and validation requests were already synchronized to private `main` `900b63c30a3c8774ec26eebd52c4e45406b6e295`. The application baseline remained `30ac49c57c9575a587b18b5d167bfddacacdcece`.
+
+Exact-source validation run [#164](https://github.com/RelictSNG/Humshri-Build/actions/runs/52184921803) completed successfully against private source `900b63c30a3c8774ec26eebd52c4e45406b6e295` and the unchanged application baseline. The pipeline request and control-plane validation request both currently pin that same source SHA; the queue dry-run request also references the matching validation run/artifact.
+
+This PR changes only the public README synchronization SHA to the validated private source revision. No request pin, application baseline, Worker, secret, variable, automation activation gate, Android source, APK, release, signing material, or physical-device record is changed.
+
+The audit still reports `PROJECT_STATE_SNAPSHOT_EXPIRED` as a warning because the private point-in-time snapshot was last observed at `2026-12-26T02:30:24.168Z`. It is intentionally not rewritten here: refreshing that record requires a complete canonical inventory of current private refs, open PRs, workflow attestations, and queue state, followed by the private validator. A partial/manual timestamp edit would create false evidence.
+
+**Status:** README pin repair prepared on branch `fix/guardian-readme-source-pin-20261228`; PR checks and post-merge Guardian audit pending. Agent pipeline remains fail-closed/disabled. Android work remains paused.
