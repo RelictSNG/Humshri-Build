@@ -2,6 +2,12 @@ name: Humshri manual agent preflight (no lease, no Android build, no writes)
 
 on:
   workflow_dispatch:
+    inputs:
+      authorize_planner_only:
+        description: "Run the explicitly scoped Planner-only no-write diagnostic"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -64,6 +70,7 @@ jobs:
         env:
           PINNED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}
+          AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -79,10 +86,12 @@ jobs:
               raise SystemExit("Planner-only request mode is invalid.")
           if request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]:
               raise SystemExit("Planner-only request source does not match the reviewed private source pin.")
-          if not request["enabled"]:
+          if request["enabled"]:
+              raise SystemExit("Planner request file must remain disabled; use the one-run workflow_dispatch approval input.")
+          if os.environ.get("AUTHORIZE_PLANNER_ONLY") != "true":
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                   output.write("run_planner=false\n")
-              print("Planner-only request is disabled; no private checkout, queue selection, or model stage will run.")
+              print("Planner-only dispatch approval was not selected; no private checkout, queue selection, or model stage will run.")
               raise SystemExit(0)
           if os.environ.get("FIXTURE_ACCEPTED") != "true":
               raise SystemExit("Planner inference is blocked until the offline automation fixture is formally accepted.")
