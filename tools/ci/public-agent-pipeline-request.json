@@ -2,6 +2,5 @@
   "source_ref": "main",
   "source_sha": "b5778d797a6e6e0e4779efcd05fa99b9ac676277",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
-  "request_id": "hum-047-planner-read-envelope-20261227"
+  "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece"
 }
