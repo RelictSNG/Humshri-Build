@@ -78,3 +78,17 @@ No inference run was made by this sync. No lease, Developer, Reviewer, private w
 - Next blocker is external configuration: set a non-empty `HUMSHRI_PRIVATE_WRITE_TOKEN` Actions secret in the public `Humshri-Build` repository. It must be a narrowly scoped token able to create/update the lease state in private `Humshri-GPT` and later create a private Draft PR; do not paste it into chat or logs. Verify token scope/expiry before another run. Existing source-read token and Cloudflare credentials were sufficient for earlier stages.
 - Do not retry the full pipeline until the write-token secret is configured; retrying unchanged would repeat the same failure.
 - Guardian was not modified. No Android build/test or physical-device test occurred.
+
+
+## Full pipeline retry #6 attempt 2 — lease passed, Developer failed — 2026-12-27
+
+- User confirmed creation of the `HUMSHRI_PRIVATE_WRITE_TOKEN` Actions secret. The secret value was not requested or exposed in chat.
+- Re-ran only the previously failed `agent` job in workflow run #6. GitHub accepted the rerun; attempt 2 started at 2026-12-27T17:04:32Z.
+- Run: https://github.com/RelictSNG/Humshri-Build/actions/runs/52140949302
+- Exact public workflow commit remains `6c35079ed54db2127569e6d6cb4339926c1598e6`; private source pin remains `3f6126d68e4cb25b3ba059d67bf8f1b008480708`; application baseline remains `30ac49c57c9575a587b18b5d167bfddacacdcece`.
+- Request validation, fresh control-plane attestation, exact source/baseline verification, read-only checkouts, Python setup, canonical task selection, and Cloudflare Planner all succeeded.
+- Crucial credential result: `Acquire private durable lease` succeeded. This proves the configured Actions secret was available and sufficient for the private lease write path.
+- `Generate bounded Developer proposal (Cloudflare only)` then failed. Public workflow log reports only: “Developer stage failed; private diagnostics withheld.” No safe diagnostic category or provider error is exposed in the public log; the exact cause is therefore not established.
+- Candidate packaging, Android SDK setup, candidate unit tests, independent Reviewer, attestation, and private Draft PR publication were skipped. Cleanup and public-safe summary succeeded. Run ended failed.
+- No candidate, attestation, or Draft PR was created. No Android build/test or physical-device test occurred. Guardian workflows remain untouched.
+- Do not retry Developer blindly. Next investigation must inspect the exact pinned private Developer entrypoint and its safe failure classification / model request contract, then add a sanitized diagnostic that distinguishes provider HTTP errors, malformed tool protocol, and empty/invalid proposal without exposing task text, model output, or tool arguments. Only after that evidence-based change and its tests should another pipeline attempt be made.
