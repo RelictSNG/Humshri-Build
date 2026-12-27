@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-final-main-validation-20261228",
+  "request_id": "humshri-planner-verified-source-context-pr191-validation-20261228",
   "source_ref": "main",
-  "expected_sha": "b0ea17a10fc566736957ef4abebce0df3b88de40",
+  "expected_sha": "c3b024b1bc6f0705ced8c0b6f43956c22c669a8a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Final exact private main validation including the durable checkpoint for the source-context recovery correction. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact private PR #191 candidate validation for broker-verified source-context canonicalization. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
