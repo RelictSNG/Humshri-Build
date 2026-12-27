@@ -49,6 +49,13 @@ jobs:
           python -m compileall -q tools/repository_guardian.py tests/test_repository_guardian.py
           python -m unittest discover -s tests -p 'test_repository_guardian.py' -v
 
+      - name: Run Worker webhook contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --version
+          node --test cloudflare/repository-guardian-worker/test/worker.test.mjs
+
   audit:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
