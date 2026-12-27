@@ -1,9 +1,9 @@
 {
   "request_id": "developer-source-read-diagnostics-20261227",
   "source_ref": "ci/developer-source-read-diagnostics",
-  "expected_sha": "4cccba1c9cbc6dc6179c7eb0d2221bc1ea0926bf",
+  "expected_sha": "d7fa89397d0f9dcf65a27e3a4e4df9d2c716ac83",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of stage-specific, allowlisted Developer pinned-source read diagnostics and regression tests."
+  "reason": "Exact-source networkless, secret-free validation of stage-specific, allowlisted Developer pinned-source read diagnostics and regression tests (including internal broker error compatibility)."
 }
