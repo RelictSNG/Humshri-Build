@@ -1,6 +1,6 @@
 {
   "request_id": "planner-safe-coordinator-diagnostics-20261227-01",
-  "source_ref": "fix/planner-safe-coordinator-diagnostics",
+  "source_ref": "ci/planner-safe-coordinator-diagnostics",
   "expected_sha": "9101d11ad8e05f7aef6d8d166e970bb55aaf8d4b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
