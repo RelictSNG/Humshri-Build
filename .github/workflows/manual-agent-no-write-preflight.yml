@@ -1,6 +1,10 @@
 name: Humshri manual agent preflight (no lease, no Android build, no writes)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/planner-only-preflight-request.json"
   workflow_dispatch:
 
 permissions:
@@ -59,6 +63,40 @@ jobs:
               output.write("baseline_sha=" + request["application_baseline_sha"] + "\n")
           PY
 
+      - name: Validate explicit Planner-only request
+        id: intent
+        shell: bash
+        env:
+          PINNED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/planner-only-preflight-request.json").read_text(encoding="utf-8"))
+          expected_keys = {"request_id", "enabled", "mode", "source_sha"}
+          if not isinstance(request, dict) or set(request) != expected_keys:
+              raise SystemExit("Planner-only request shape is invalid.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"planner-only-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Planner-only request ID is invalid.")
+          if request["mode"] != "planner_only_no_write" or not isinstance(request["enabled"], bool):
+              raise SystemExit("Planner-only request mode is invalid.")
+          if not request["enabled"]:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("run_planner=false\n")
+              print("One-shot Planner request is disabled; no queue or model stage will run.")
+              raise SystemExit(0)
+          if request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]:
+              raise SystemExit("Planner-only request source does not match the reviewed private source pin.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("run_planner=true\n")
+          print("Explicit one-shot Planner-only request verified.")
+          PY
+          else
+            echo "run_planner=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Initialize private ephemeral workspace
         shell: bash
         run: |
@@ -113,6 +151,7 @@ jobs:
 
       - name: Select one eligible task (read-only queue dry-run)
         id: queue
+        if: steps.intent.outputs.run_planner == 'true'
         timeout-minutes: 3
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
