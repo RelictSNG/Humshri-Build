@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-verified-source-context-merged-main-validation-20261228",
+  "request_id": "humshri-planner-safe-source-read-diagnostic-merged-main-validation-20261228",
   "source_ref": "main",
-  "expected_sha": "08a2f3cf708d69d274afc15a0f1f0b2b05becb4a",
+  "expected_sha": "900b63c30a3c8774ec26eebd52c4e45406b6e295",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after PR #191 and its durable checkpoint. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact merged private main validation after PR #192 and its durable checkpoint. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
