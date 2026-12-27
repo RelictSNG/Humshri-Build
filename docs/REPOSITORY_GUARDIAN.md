@@ -207,3 +207,22 @@ The system is deployed and its valid-event path is live, but full operational ac
 - The audit then completed successfully and reported only the existing expired point-in-time PROJECT_STATE snapshot warning; there were no drift errors.
 - Run log: https://github.com/RelictSNG/Humshri-Build/actions/runs/52045251364
 - This verifies rejection of an invalid signature. It does not yet verify a validly signed event from a non-allowlisted repository, successful scheduled reconciliation, secret rotation, or artifact-content review.
+
+
+### Acceptance update — Worker contract tests and report review
+
+- PR #91 merged as `763b251fd0fc825f07ac426b6ef10347653db970`.
+- Added dependency-free Node.js tests that import and execute the actual Worker module. All four passed: invalid signature rejected before dispatch; valid HMAC from a non-allowlisted repository ignored without dispatch; allowlisted issue dispatched with sanitized metadata only; missing secret returns HTTP 503.
+- Existing Python Guardian suite also passed (6/6). zizmor, dependency review, and workflow checks passed. The Android validation workflow detected that no Android files changed; JDK/SDK setup, Gradle, unit-test, and APK-assembly steps were all skipped.
+- PR test run: https://github.com/RelictSNG/Humshri-Build/actions/runs/52045625585
+- The report artifact from push audit run `52045474962` (artifact ID `17950282183`) was downloaded and its JSON inspected. It contains schema version 1, exact private/public/baseline refs, 15 open private PRs, and one warning only: `PROJECT_STATE_SNAPSHOT_EXPIRED`. There are no error-severity findings. The report does not contain issue/PR body text or secret values.
+- Push audit run `52045474962` completed successfully; the production invalid-signature smoke-test step also passed. Audit result is warning-only, not clean, because the historical PROJECT_STATE snapshot is older than 24 hours.
+
+### Remaining operational acceptance gates
+
+- **Scheduled reconciliation:** still unverified. The only schedule-triggered run currently listed is the earlier skipped run `52013255363`. Cron `17 */6 * * *` corresponds to 03:17, 09:17, 15:17, and 21:17 Minsk time; verify a completed successful schedule-triggered run before acceptance.
+- **Webhook secret rotation:** still required because the previous value was exposed in a prior conversation. Rotate the secret in Cloudflare Worker secrets and update the matching GitHub webhook configuration. Never disclose the replacement value in chat, Git, issues, or logs.
+- The non-allowlisted-repository check is now proven by a deterministic unit test against the actual Worker handler with a test-only HMAC secret and mocked outbound fetch. It is not a live production-secret negative webhook test.
+- The artifact content review is complete for run `52045474962`; it should not be generalized to all historical artifacts.
+
+The Worker source deployed in Cloudflare was not changed by PR #91, so no Worker redeployment was required. No Android source, Android build, APK, release, signing material, or physical-device evidence was changed.
