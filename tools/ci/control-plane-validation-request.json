@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-cloudflare-schema-final-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "3bcf461c3cf2109a46be5f4c8dcce86a02f57286",
+  "request_id": "planner-broker-diagnostics-validation-20261227",
+  "source_ref": "validation/planner-broker-safe-diagnostics-20261227",
+  "expected_sha": "c5a960e6e038e31c477f0cee3aa483ee8c4159f3",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate current private main after the Planner Cloudflare schema projection fix; offline tests only, no live inference or Android build."
+  "reason": "Validate exact private Planner broker diagnostic patch in a networkless, secret-free control-plane test container; no live inference, downstream agent, Android build, or publication."
 }
