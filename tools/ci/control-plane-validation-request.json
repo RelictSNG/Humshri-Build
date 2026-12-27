@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-validation-merged-main-20261227-a96e6916",
+  "request_id": "granite-transcript-validation-main-20261227-1e62bb03",
   "source_ref": "main",
-  "expected_sha": "a96e69160545c4421ee020236832b0317132192a",
+  "expected_sha": "1e62bb033d1f5955f4df9f2cd785a96a1686e143",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after merging Planner response-shape diagnostics; offline tests only, no live agent inference or Android build."
+  "reason": "Validate exact private main after aligning Granite post-read tool transcript with Cloudflare ai-utils; offline tests only, no live inference or Android build."
 }
