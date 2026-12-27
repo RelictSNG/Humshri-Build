@@ -58,6 +58,18 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             with self.subTest(code=code):
                 self.assertIn(code, MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("private diagnostics withheld", MANUAL_PREFLIGHT_WORKFLOW)
+
+    def test_manual_preflight_is_planner_only_and_never_invokes_developer(self):
+        for forbidden in (
+            "run_developer_agent",
+            "run_candidate_bundle",
+            "prepare_candidate",
+        ):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("immediately after Planner", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("Developer: **not run**", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("Lease acquired: **false**", MANUAL_PREFLIGHT_WORKFLOW)
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
         self.assertIn('cron: "17 */6 * * *"', WORKFLOW)
