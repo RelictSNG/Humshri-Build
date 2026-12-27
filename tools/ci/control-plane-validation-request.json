@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-post-read-protocol-merged-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "54ac3bad5236cc5e37a7434d87b7f6c694b91f70",
+  "request_id": "hum-047-developer-patch-diagnostic-20261227",
+  "source_ref": "fix/developer-patch-validation-diagnostics",
+  "expected_sha": "e60dce4daaad1414702b12e985224e7c73419f2b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of merged Planner post-read protocol fix and durable checkpoint; private PR #172."
+  "reason": "Exact-source, networkless and secret-free validation of bounded Developer patch-validation diagnostic classification and regression tests; private branch fix/developer-patch-validation-diagnostics."
 }
