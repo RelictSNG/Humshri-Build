@@ -111,3 +111,21 @@ No inference run was made by this sync. No lease, Developer, Reviewer, private w
 - Existing issue #47 lease from run #6 attempt 2 remains in `PLANNING` and expires at `2026-12-27T17:20:08Z`. Do not retry before expiry; no lease mutation was made manually.
 - Next: after lease expiry (`2026-12-27T17:20:08Z`), start a NEW `workflow_dispatch` run (run #7), not a rerun of run #6. A rerun would retain run #6's older workflow YAML and would not include the newly merged sanitized-summary step. The GitHub connector cannot dispatch workflows, so the user must click Run workflow on the manual-only pipeline page after expiry. The new run will use the updated request pin and fresh validation attestation; its Developer failure path will expose only the finite safe diagnostic. Continue monitoring through completion.
 - No candidate, Android tests, Reviewer, attestation, Draft PR, APK build, or physical-device test has occurred. Guardian workflows remain untouched.
+
+
+## Same-run Developer diagnostic visibility and attempt 3 — 2026-12-27
+
+- Private PR #166 merged as `eb0416cb34abdc919b96e7c36a83d789cf20ec20`.
+- It centralizes access to the standard Actions step-summary path in `actions_context.public_step_summary_path()`; the Developer entrypoint writes only `safe_error_message()` output there when public execution is enabled. Raw exception text, stdout/stderr, issue text, source content, model output and tool arguments remain private.
+- Exact-source validation run #107 succeeded for `eb0416cb34abdc919b96e7c36a83d789cf20ec20`: https://github.com/RelictSNG/Humshri-Build/actions/runs/52143784316
+  - 558 tests passed; `PROJECT_STATE_VALID=1`.
+  - Network disabled, no secrets mounted, exact source/baseline verified, metadata-only attestation uploaded (artifact `17989638336`).
+- Pipeline request pins exactly this validated private source SHA.
+- Reran failed `agent` job in run #6 as attempt 3 (same run ID, required by the lease retry protocol): https://github.com/RelictSNG/Humshri-Build/actions/runs/52140949302
+  - Exact validation attestation and source/baseline checks passed.
+  - Task selection, Planner and lease acquisition succeeded.
+  - Developer proposal failed again.
+  - The updated private Developer entrypoint writes a sanitized `Humshri Developer safe diagnostic` section to the Actions job summary. The connector can read job steps/logs but does not expose the GitHub job-summary markdown; the raw log continues to suppress private diagnostics.
+  - User must open the run's `agent` job summary and provide only the line under `Humshri Developer safe diagnostic`. Do not paste raw logs, task text, model output, or credentials.
+- Lease is now owned by run `52140949302`, attempt `3`, phase `PLANNING`, and expires at `2026-12-27T17:33:51Z`. Do not blindly retry attempt 4 before identifying the safe diagnostic.
+- No candidate, Android tests, Reviewer, attestation, Draft PR, APK build, or physical-device test occurred. Guardian workflows remain untouched.
