@@ -1,9 +1,9 @@
 {
-  "request_id": "granite-transcript-validation-main-20261227-1e62bb03",
-  "source_ref": "main",
-  "expected_sha": "1e62bb033d1f5955f4df9f2cd785a96a1686e143",
+  "request_id": "planner-tool-result-unwrapping-validation-20261227",
+  "source_ref": "validation/planner-tool-result-unwrapping-20261227",
+  "expected_sha": "8b8d2ec5d8ef62e84d9aff226c4ebe55c43eb546",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after aligning Granite post-read tool transcript with Cloudflare ai-utils; offline tests only, no live inference or Android build."
+  "reason": "Offline validation of standard OpenAI-compatible Granite tool-call round-trip and validated broker-result unwrapping; no model inference or Android build."
 }

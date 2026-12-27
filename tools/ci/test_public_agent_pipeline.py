@@ -31,7 +31,18 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
         baseline_sha = "30ac49c57c9575a587b18b5d167bfddacacdcece"
         self.assertEqual(pipeline["source_sha"], expected_sha)
-        self.assertEqual(validation["expected_sha"], expected_sha)
+        validation_ref = validation.get("source_ref")
+        if validation_ref == pipeline.get("source_ref") == "main":
+            # Production validation and the live pipeline must share the same
+            # trusted main commit.
+            self.assertEqual(validation["expected_sha"], expected_sha)
+        else:
+            # An explicitly named validation/* ref is a one-off offline test
+            # candidate; it must never move the live pipeline or queue source pin.
+            self.assertIsInstance(validation_ref, str)
+            self.assertRegex(validation_ref, r"^validation/[A-Za-z0-9._/-]+$")
+            self.assertRegex(validation["expected_sha"], r"^[0-9a-f]{40}$")
+            self.assertNotEqual(validation["expected_sha"], expected_sha)
         # The offline fixture intentionally validates an arbitrary candidate SHA;
         # it must not rewrite the live pipeline's trusted source pin.
         self.assertRegex(fixture["private_source_sha"], r"^[0-9a-f]{40}$")
