@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-validation-final-main-20261227-67a6d401",
+  "request_id": "planner-validation-merged-main-20261227-a96e6916",
   "source_ref": "main",
-  "expected_sha": "67a6d4013903bc1cc7b2e31b9271f9fd3a970d93",
+  "expected_sha": "a96e69160545c4421ee020236832b0317132192a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Refresh exact-main offline validation after Planner diagnostics merge and durable project-memory checkpoint updates; no live agent stages or Android build."
+  "reason": "Validate exact private main after merging Planner response-shape diagnostics; offline tests only, no live agent inference or Android build."
 }
