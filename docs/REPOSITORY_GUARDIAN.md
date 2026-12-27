@@ -248,3 +248,12 @@ The audit still reports `PROJECT_STATE_SNAPSHOT_EXPIRED` as a warning because th
 - Exact-source public validation for the new private main is pending. The preceding parent-source validation #164 passed 580 tests; it does not attest this new SHA.
 - Current state records 270 private branches, 15 open PRs, one registry-ready HUM-047 P0 task, but runtime queue dry-run #79 selected no task while the zero-cost gate was false. Agent pipeline remains disabled.
 - Latest Guardian #595 passed on public main by push event. Scheduled acceptance remains pending. No Worker, secret, variable, activation gate or Cloudflare setting changed.
+
+
+## Guardian checkpoint — 2026-12-28 — PROJECT_STATE refresh validated
+
+- Private PROJECT_STATE refresh PR [#193](https://github.com/RelictSNG/Humshri-GPT/pull/193) merged as `925dbcef16c2d902b5a67b6698105cb0dfc2d035`. Public source-pin synchronization PR [#172](https://github.com/RelictSNG/Humshri-Build/pull/172) merged as `af46e5c1813ea14a611e8a86b24a26cea3d73a97`; exact-source validation run [#165](https://github.com/RelictSNG/Humshri-Build/actions/runs/52187206427) passed 582/582 tests for private source `925dbcef16c2d902b5a67b6698105cb0dfc2d035` and baseline `30ac49c57c9575a587b18b5d167bfddacacdcece`. Artifact `Humshri-Control-Plane-Validation-165`, ID `18005893257`, digest `d0a16386fb0c37f8c8d9b41eeffd43b20ab99848486c0b1f8ea6ac2fdf0f752e`.
+- Queue attestation PR [#173](https://github.com/RelictSNG/Humshri-Build/pull/173) merged as `57b277dc2b58b41cdfed082c623b85cd0904b6c5`; read-only queue dry-run [#81](https://github.com/RelictSNG/Humshri-Build/actions/runs/52187513237) completed successfully. It returned `task_ready=false` while `HUMSHRI_ZERO_COST_CONFIRMED=false`; no lease, inference, candidate, review, attestation or publication action was performed.
+- Post-merge Guardian audit [#604](https://github.com/RelictSNG/Humshri-Build/actions/runs/52187513246) completed with result **clean** and `No drift detected`. Worker invalid-signature smoke also passed.
+- Public PR checks passed: PR validation, workflow security, Dependency Review and Gradle dependency submission. The Android-specific build/test steps were skipped for these documentation/config-only changes; no Android APK was built.
+- Agent pipeline and Planner-only request remain disabled. Scheduled Guardian acceptance is still pending; the successful #604 run was event=push, not schedule. No Android source, APK, release, signing material, secrets, variables, Worker deployment or Cloudflare setting changed.
