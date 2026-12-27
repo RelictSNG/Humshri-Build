@@ -1,9 +1,9 @@
 {
   "request_id": "hum-047-developer-patch-diagnostic-20261227",
   "source_ref": "validation/developer-patch-validation-diagnostics",
-  "expected_sha": "2fdd976624cc9d2fad2f9819e0157476121d0e3e",
+  "expected_sha": "b219bef0f08fecf57b328fbdcd09aa1211140450",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of granular, bounded Developer patch-validation diagnostics and regression tests after correcting the diagnostic allowlist regex."
+  "reason": "Exact-source validation including durable HUM-047 Developer patch diagnostic checkpoint; no workflow, credentials, or runtime behavior changes."
 }
