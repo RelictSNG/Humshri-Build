@@ -30,36 +30,7 @@ function constantTimeEqual(left, right) {
 async function verifyHmac(body, header, secret, algorithm, prefix, expectedHexLength) {
   if (!header?.startsWith(prefix) || !secret) return false;
   const value = header.slice(prefix.length);
-  if (!new RegExp(`^[0-9a-f]{${expectedHexLength}}const ALLOWED_REPOSITORIES = new Set(["RelictSNG/Humshri-GPT"]);
-
-const ALLOWED_EVENTS = new Set([
-  "push",
-  "pull_request",
-  "issues",
-  "release",
-  "workflow_run",
-]);
-
-function hexToBytes(value) {
-  if (!/^[0-9a-f]{64}$/i.test(value)) return null;
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < bytes.length; i += 1) {
-    bytes[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
-  }
-  return bytes;
-}
-
-function constantTimeEqual(left, right) {
-  if (!(left instanceof Uint8Array) || !(right instanceof Uint8Array)) return false;
-  let difference = left.length ^ right.length;
-  const length = Math.max(left.length, right.length);
-  for (let i = 0; i < length; i += 1) {
-    difference |= (left[i % left.length] || 0) ^ (right[i % right.length] || 0);
-  }
-  return difference === 0;
-}
-
-, "i").test(value)) return false;
+  if (value.length !== expectedHexLength || !/^[0-9a-f]+$/i.test(value)) return false;
   const supplied = new Uint8Array(expectedHexLength / 2);
   for (let i = 0; i < supplied.length; i += 1) {
     supplied[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
@@ -83,7 +54,6 @@ async function verifySignature(body, header, secret) {
 async function verifyLegacySignature(body, header, secret) {
   return verifyHmac(body, header, secret, "SHA-1", "sha1=", 40);
 }
-
 function safeEventPayload(eventName, payload, deliveryId) {
   const repository = payload?.repository?.full_name;
   if (!ALLOWED_REPOSITORIES.has(repository)) return null;
