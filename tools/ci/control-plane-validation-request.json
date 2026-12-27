@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-project-state-refresh-20261228-validation",
+  "request_id": "humshri-planner-missing-source-path-recovery-pr194-candidate-20261228",
   "source_ref": "main",
-  "expected_sha": "925dbcef16c2d902b5a67b6698105cb0dfc2d035",
+  "expected_sha": "57cc08d1aa2f44cca31c03732faf5f14cc1f08be",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after PR #193 refreshed PROJECT_STATE, handoff docs, and nullable GitHub API state validation. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact private PR #194 candidate validation: bounded path recovery after missing model-proposed source path. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
