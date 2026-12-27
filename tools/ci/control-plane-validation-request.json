@@ -1,7 +1,7 @@
 {
-  "request_id": "planner-safe-coordinator-diagnostics-20261227-01",
-  "source_ref": "ci/planner-safe-coordinator-diagnostics",
-  "expected_sha": "9101d11ad8e05f7aef6d8d166e970bb55aaf8d4b",
+  "request_id": "planner-safe-coordinator-diagnostics-20261227-02",
+  "source_ref": "ci/planner-safe-coordinator-diagnostics-v2",
+  "expected_sha": "4798c3472cd5b3b8f1ab01b7d09f113c21e1310a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
