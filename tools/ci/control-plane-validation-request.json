@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-rest-main-postmerge-validation-20261227",
-  "source_ref": "validation/planner-rest-main-postmerge-20261227",
+  "request_id": "planner-rest-main-validation-20261227-fdbd",
+  "source_ref": "main",
   "expected_sha": "fdbd6d06490e725e9417be90831be791b9398175",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Post-merge offline validation of the exact private main tree containing the standard Granite REST Chat Completions tool-call round-trip; no model inference or Android build."
+  "reason": "Validate exact private main after the standard Granite REST Chat Completions tool-call round-trip was merged; offline tests only, no live inference or Android build."
 }
