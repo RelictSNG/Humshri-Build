@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-developer-path-diagnostics-pr177-validation-20261227",
+  "request_id": "hum-047-developer-path-diagnostics-pr177-validation-retry2-20261227",
   "source_ref": "validation/developer-path-diagnostics",
-  "expected_sha": "5e70664f779fc15017f65ccd42ca1be7a2f4ac06",
+  "expected_sha": "011e4ee4b954447b073872029a96a2d93acf840c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of PR #177 using the control-plane's approved validation/* ref namespace; diagnostic-only changes."
+  "reason": "Exact-source validation retry for PR #177 after adding the missing safe-diagnostic allowlist regression fixture."
 }
