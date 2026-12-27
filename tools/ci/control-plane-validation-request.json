@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-context-preservation-20261228",
+  "request_id": "humshri-planner-final-main-validation-20261228",
   "source_ref": "main",
-  "expected_sha": "e4dacf094913a8716757fc2e85881602e2594dce",
+  "expected_sha": "b0ea17a10fc566736957ef4abebce0df3b88de40",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after preserving already-verified source context during Planner recovery. Networkless full Python suite; no Planner inference, lease, private writes, or Android build."
+  "reason": "Final exact private main validation including the durable checkpoint for the source-context recovery correction. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
