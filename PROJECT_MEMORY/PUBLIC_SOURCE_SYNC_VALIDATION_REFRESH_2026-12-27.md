@@ -24,4 +24,4 @@ The private `PROJECT_MEMORY/PROJECT_STATE.json` is a point-in-time snapshot from
 ## Validation and pending work
 - Public PR #111 checks all passed; its Android test/build steps were correctly skipped because no Android files changed.
 - PR #112 pins queue dry-run request #28 to run #65, workflow SHA `b8d4880089bbd89abac8ef8f9157c1e1ed5eb696`, and artifact `Humshri-Control-Plane-Validation-65`.
-- Pending: merge PR #112 after checks pass, verify the read-only queue dry run through private source checkout, then manually run the Planner-only no-write preflight. Developer, Reviewer, lease, candidate, attestation, publication and Android build remain out of scope.
+- Remaining: manually run the Planner-only no-write preflight to expose the safe diagnostic category for the ready task. The workflow has no connected dispatch action in this session. Developer, Reviewer, lease, candidate, attestation, publication and Android build remain out of scope.
