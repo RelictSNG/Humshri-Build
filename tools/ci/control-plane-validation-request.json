@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-recovery-merged-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "79aee33b2e3a259e80b31a1b7add0e5a46389bf7",
+  "request_id": "humshri-planner-post-read-json-contract-20261227",
+  "source_ref": "validation/planner-post-read-json-contract",
+  "expected_sha": "60b6fbe503de23f3d45737887bb31b2ba88529da",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after Planner verified-source recovery and final checkpoint documentation. No Planner inference, lease, private write, or Android build is triggered by this validation."
+  "reason": "Validate PR #187 candidate that resolves contradictory source-context replan output contract. Read-only offline tests only; no Planner inference, lease, writes, or Android build."
 }
