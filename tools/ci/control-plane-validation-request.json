@@ -1,9 +1,9 @@
 {
   "request_id": "planner-broker-diagnostics-final-main-validation-20261227",
   "source_ref": "main",
-  "expected_sha": "45cf8fbafb46165d49c764acc745278c29fde438",
+  "expected_sha": "8e143dce073b3f6362e34af6631bbe0d014c63a8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Final exact-source validation of private main including the queue dry-run repair checkpoint; networkless, secret-free control-plane tests only."
+  "reason": "Exact-source networkless, secret-free validation after fixing Granite assistant tool-call content schema mismatch (HTTP 400 / 5006)."
 }
