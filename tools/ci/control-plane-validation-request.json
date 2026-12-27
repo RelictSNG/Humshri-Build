@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-tool-result-unwrapping-validation-20261227",
+  "request_id": "planner-granite-rest-roundtrip-validation-20261227-r2",
   "source_ref": "validation/planner-tool-result-unwrapping-20261227",
-  "expected_sha": "8b8d2ec5d8ef62e84d9aff226c4ebe55c43eb546",
+  "expected_sha": "b017ae1bd7271910b3f6fc11a35cf01a71dd061a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Offline validation of standard OpenAI-compatible Granite tool-call round-trip and validated broker-result unwrapping; no model inference or Android build."
+  "reason": "Rerun offline validation after requiring tool_call_id on every tool result message; previous run found one negative-case validator test gap. No model inference or Android build."
 }
