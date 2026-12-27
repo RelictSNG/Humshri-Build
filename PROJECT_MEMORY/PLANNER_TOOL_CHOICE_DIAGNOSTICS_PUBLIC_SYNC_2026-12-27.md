@@ -41,3 +41,14 @@
 ## Scope and safety
 
 No inference run was made by this sync. No lease, Developer, Reviewer, private write token, agent-pipeline source write, candidate, attestation, publication, Android build, or physical-device test occurred. The existing standing authorization remains limited to repeated Planner-only no-write inference runs.
+
+
+## Live verification and disarm — 2026-12-27
+
+- Planner-only workflow run #35 succeeded: https://github.com/RelictSNG/Humshri-Build/actions/runs/52139304447
+- Exact private source pin: 3f6126d68e4cb25b3ba059d67bf8f1b008480708; application baseline: 30ac49c57c9575a587b18b5d167bfddacacdcece.
+- Sanitized artifact Humshri-Planner-Diagnostic-52139304447-1 confirms queue selection, request validation, and Planner all succeeded; no safe failure diagnostic was emitted.
+- The live run validates the forced single-tool Planner request for this inference. It is not a guarantee against every possible provider response.
+- No lease, Developer, Reviewer, private write token, candidate, attestation, publication, repository-source change, Android build, or Android test occurred.
+- One-shot Planner-only request was disarmed immediately after run detection. Disarm commit: 0414542949b1fa636d77e2fcbecd6511cb9a859c.
+- Artifact ID 17987913266; 14-day retention. Private checkpoint updated with the full run evidence.
