@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-post-read-json-contract-20261227",
+  "request_id": "humshri-planner-post-read-json-contract-20261227-2",
   "source_ref": "validation/planner-post-read-json-contract",
-  "expected_sha": "60b6fbe503de23f3d45737887bb31b2ba88529da",
+  "expected_sha": "0dc24511d401740a37409949a586f78a8bb824a5",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate PR #187 candidate that resolves contradictory source-context replan output contract. Read-only offline tests only; no Planner inference, lease, writes, or Android build."
+  "reason": "Revalidate corrected PR #187 candidate after fixing one regression-test assertion. Networkless offline control-plane tests only."
 }
