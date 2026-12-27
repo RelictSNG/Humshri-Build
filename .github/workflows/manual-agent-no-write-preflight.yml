@@ -298,6 +298,8 @@ jobs:
         if: always()
         env:
           PLAN_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not available' }}
+          PLAN_DECISION: ${{ steps.plan.outputs.planner_decision || 'not available' }}
+          PLAN_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -306,8 +308,8 @@ jobs:
             echo "- Queue selection: ${{ steps.queue.outcome || 'not run' }}"
             echo "- Planner: ${{ steps.plan.outcome || 'not run' }}"
             echo "- Planner safe diagnostic: $PLAN_SAFE_DIAGNOSTIC"
-            echo "- Planner decision: ${{ steps.plan.outputs.planner_decision || 'not available' }}"
-            echo "- Planner block reasons (safe enum): ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}"
+            echo "- Planner decision: $PLAN_DECISION"
+            echo "- Planner block reasons (safe enum): $PLAN_BLOCK_REASONS"
             echo "- Developer: **not run**"
             echo "- Candidate preparation: **not run**"
             echo "- Lease acquired: **false**"
