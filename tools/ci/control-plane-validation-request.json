@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-09",
-  "source_ref": "validation/planner-response-shape-diagnostics",
-  "expected_sha": "3e6e0a078cdd873c34d230954c09e486f9a221ec",
+  "request_id": "canonical-private-main-validation-20261227-10",
+  "source_ref": "main",
+  "expected_sha": "e0e8c968fbf84779e4b531228bf40a7748329ab6",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after adding safe Planner OpenAI-compatible scalar subtype diagnostics; offline and secret-free control-plane validation."
+  "reason": "Validate exact current private main after the documentation-only Planner diagnostic checkpoint; full offline control-plane and project-state suite."
 }
