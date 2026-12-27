@@ -52,3 +52,15 @@ No inference run was made by this sync. No lease, Developer, Reviewer, private w
 - No lease, Developer, Reviewer, private write token, candidate, attestation, publication, repository-source change, Android build, or Android test occurred.
 - One-shot Planner-only request was disarmed immediately after run detection. Disarm commit: 0414542949b1fa636d77e2fcbecd6511cb9a859c.
 - Artifact ID 17987913266; 14-day retention. Private checkpoint updated with the full run evidence.
+
+
+## Full agent pipeline made manual-only — 2026-12-27
+
+- User explicitly authorized proceeding with HUM-047 execution and all required pipeline stages.
+- Public workflow `.github/workflows/public-agent-pipeline.yml` changed in commit `823b6368a01d5c8429464ae7fc6a936f2ee842d8`.
+- Removed the six-hour `schedule` trigger; retained only `workflow_dispatch`.
+- Added an explicit `github.event_name == 'workflow_dispatch'` job guard, so scheduled or other event types cannot enter the agent job even if repository enablement variables are true.
+- Existing zero-cost, accepted-fixture, pipeline-enabled, repository, and main-branch gates remain unchanged.
+- No Guardian workflow was modified. No pipeline run was dispatched by this change.
+- Remaining activation gate: `HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'` (plus existing zero-cost and fixture acceptance variables). The available GitHub connector cannot read or change repository Actions variables and cannot dispatch a workflow. Therefore variable state is unverified and a manual Run workflow action is still required if the gate is not already enabled.
+- Next: verify this workflow revision on main, then user-trigger the now-manual-only pipeline; monitor it through terminal completion and inspect the resulting private-safe stage summary. Do not claim any agent stage has run until Actions confirms it.
