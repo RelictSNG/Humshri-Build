@@ -289,10 +289,19 @@ jobs:
           }
           if not isinstance(source_context, str) or source_context not in allowed_source_context:
               raise SystemExit("Planner source-context diagnostic is outside the safe enum allowlist.")
+          source_read = plan.get("source_context_read_diagnostic", "not_available")
+          allowed_source_read = {
+              "not_available", "path_missing_or_ambiguous", "repository_tree_invalid",
+              "file_blob_invalid", "github_read_failed", "executor_rejected",
+              "context_budget_exceeded", "read_rejected", "mixed_read_failures",
+          }
+          if not isinstance(source_read, str) or source_read not in allowed_source_read:
+              raise SystemExit("Planner source-read diagnostic is outside the safe enum allowlist.")
           with open(sys.argv[2], "a", encoding="utf-8") as output:
-              output.write("planner_decision=" + decision + "\n")
-              output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\n")
-              output.write("planner_source_context_diagnostic=" + source_context + "\n")
+              output.write("planner_decision=" + decision + "\\n")
+              output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\\n")
+              output.write("planner_source_context_diagnostic=" + source_context + "\\n")
+              output.write("planner_source_context_read_diagnostic=" + source_read + "\\n")
           PY
           decision="$(awk -F= '$1=="decision"{print $2}' "$PREFLIGHT_STATE_DIR/plan.out")"
           if [[ "$decision" != "READY" ]]; then
@@ -309,6 +318,7 @@ jobs:
           PLAN_DECISION: ${{ steps.plan.outputs.planner_decision || 'not available' }}
           PLAN_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}
           PLAN_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not available' }}
+          PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not available' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -320,6 +330,7 @@ jobs:
             echo "- Planner decision: $PLAN_DECISION"
             echo "- Planner block reasons (safe enum): $PLAN_BLOCK_REASONS"
             echo "- Planner source-context diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_DIAGNOSTIC"
+            echo "- Planner source-read diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC"
             echo "- Developer: **not run**"
             echo "- Candidate preparation: **not run**"
             echo "- Lease acquired: **false**"
@@ -347,6 +358,7 @@ jobs:
           PLANNER_DECISION: ${{ steps.plan.outputs.planner_decision || 'not_available' }}
           PLANNER_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not_available' }}
+          PLANNER_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not_available' }}
           INTENT_OUTCOME: ${{ steps.intent.outcome || 'not_run' }}
         run: |
           set -euo pipefail
@@ -387,6 +399,7 @@ jobs:
               "planner_decision": os.environ.get("PLANNER_DECISION", "not_available"),
               "planner_block_reasons": os.environ.get("PLANNER_BLOCK_REASONS", "not_available"),
               "planner_source_context_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_DIAGNOSTIC", "not_available"),
+              "planner_source_context_read_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_READ_DIAGNOSTIC", "not_available"),
               "developer_ran": False,
               "reviewer_ran": False,
               "lease_acquired": False,
