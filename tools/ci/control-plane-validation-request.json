@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-granite-rest-roundtrip-validation-20261227-r2",
-  "source_ref": "validation/planner-tool-result-unwrapping-20261227",
-  "expected_sha": "b017ae1bd7271910b3f6fc11a35cf01a71dd061a",
+  "request_id": "planner-rest-main-postmerge-validation-20261227",
+  "source_ref": "validation/planner-rest-main-postmerge-20261227",
+  "expected_sha": "fdbd6d06490e725e9417be90831be791b9398175",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Rerun offline validation after requiring tool_call_id on every tool result message; previous run found one negative-case validator test gap. No model inference or Android build."
+  "reason": "Post-merge offline validation of the exact private main tree containing the standard Granite REST Chat Completions tool-call round-trip; no model inference or Android build."
 }
