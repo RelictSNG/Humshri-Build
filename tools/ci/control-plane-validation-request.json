@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-08",
+  "request_id": "canonical-private-main-validation-20261227-09",
   "source_ref": "main",
-  "expected_sha": "4bb772e7a06ddce992e3831fbe3e5830a07ca73a",
+  "expected_sha": "399e691a566e8e11867022d1f978fdcdeba6e251",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after PR #141 split Planner tool-call diagnostics into precise safe failure categories; offline and secret-free control-plane validation."
+  "reason": "Validate exact private main after PR #144 split Planner tool-call diagnostics into precise safe failure categories; offline and secret-free control-plane validation."
 }
