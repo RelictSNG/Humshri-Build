@@ -81,6 +81,15 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('if not request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=false", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=true", MANUAL_PREFLIGHT_WORKFLOW)
+        # The disabled no-op preflight must remain runnable before fixture acceptance.
+        job_guard = MANUAL_PREFLIGHT_WORKFLOW.split("jobs:", 1)[1].split("steps:", 1)[0]
+        self.assertNotIn("HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED", job_guard)
+        self.assertIn('FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}', MANUAL_PREFLIGHT_WORKFLOW)
+        disabled_branch = MANUAL_PREFLIGHT_WORKFLOW.split('if not request["enabled"]:', 1)[1].split('with open(os.environ["GITHUB_OUTPUT"]', 1)[1]
+        self.assertLess(
+            MANUAL_PREFLIGHT_WORKFLOW.index('if not request["enabled"]'),
+            MANUAL_PREFLIGHT_WORKFLOW.index('if os.environ.get("FIXTURE_ACCEPTED") != "true"'),
+        )
         lines = MANUAL_PREFLIGHT_WORKFLOW.splitlines()
         for step in (
             "Initialize private ephemeral workspace",
