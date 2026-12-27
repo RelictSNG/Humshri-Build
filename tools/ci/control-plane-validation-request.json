@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-broker-diagnostics-validation-20261227-final",
-  "source_ref": "validation/planner-broker-safe-diagnostics-20261227",
-  "expected_sha": "25af69db76190031194dc9f3b6414e4122980d5b",
+  "request_id": "planner-broker-diagnostics-validation-restore-main-20261227",
+  "source_ref": "main",
+  "expected_sha": "c22f7f7e9f2c969082572017ae6ac46a6ca7cfb7",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Final exact-source validation including the durable checkpoint after 549/549 tests passed; networkless, secret-free control-plane tests only."
+  "reason": "Restore the scheduled control-plane validation request to the current private main source after the one-off Planner broker diagnostics validation."
 }
