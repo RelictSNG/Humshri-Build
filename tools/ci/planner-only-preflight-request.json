@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-27-confirmed-1034",
-  "enabled": true,
+  "request_id": "planner-only-2026-12-27-confirmed-1034-consumed",
+  "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "1e62bb033d1f5955f4df9f2cd785a96a1686e143"
 }
