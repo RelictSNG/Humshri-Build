@@ -77,7 +77,7 @@ jobs:
             APP_BASE_REF="$INPUT_APPLICATION_BASELINE_REF"
             APP_BASE_SHA="$INPUT_APPLICATION_BASELINE_SHA"
           fi
-          if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
+          if [[ ! "$SOURCE_REF" =~ ^(main|maintenance/[A-Za-z0-9._/-]+|ci/[A-Za-z0-9._/-]+|validation/[A-Za-z0-9._/-]+)$ ]] || [[ "$SOURCE_REF" == *..* ]] || [[ "$SOURCE_REF" == */ ]]; then
             echo "::error::Unsupported private source ref"
             exit 1
           fi
