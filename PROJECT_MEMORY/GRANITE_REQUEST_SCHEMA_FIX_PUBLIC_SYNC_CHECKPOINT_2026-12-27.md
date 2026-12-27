@@ -29,7 +29,7 @@ Updated to the merged private SHA:
 - `.github/workflows/manual-agent-no-write-preflight.yml`
 - `README.md`
 
-Guardian initially detected stale source references in the agent-pipeline pin and README. Those references were synchronized. Latest Guardian run #? passed:
+Guardian initially detected stale source references in the agent-pipeline pin and README. Those references were synchronized. Latest Guardian run #271 passed:
 - https://github.com/RelictSNG/Humshri-Build/actions/runs/52131050795
 
 Latest workflow checks for the synchronization commit:
