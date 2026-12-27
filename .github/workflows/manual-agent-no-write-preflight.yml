@@ -81,11 +81,11 @@ jobs:
               raise SystemExit("Planner-only request source does not match the reviewed private source pin.")
           if not request["enabled"]:
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write("run_planner=false\\n")
+                  output.write("run_planner=false\n")
               print("Planner-only request is disabled; no private checkout, queue selection, or model stage will run.")
               raise SystemExit(0)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("run_planner=true\\n")
+              output.write("run_planner=true\n")
           print("Explicit one-shot Planner-only request verified.")
           PY
 
