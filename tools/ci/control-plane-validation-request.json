@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-post-read-json-contract-20261227-2",
-  "source_ref": "validation/planner-post-read-json-contract",
-  "expected_sha": "0dc24511d401740a37409949a586f78a8bb824a5",
+  "request_id": "humshri-planner-post-read-json-merged-main-20261227",
+  "source_ref": "main",
+  "expected_sha": "6bb3484b93e809e306ab49d549b1ecf13e0b2f25",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate corrected PR #187 candidate after fixing one regression-test assertion. Networkless offline control-plane tests only."
+  "reason": "Exact merged private main validation after correcting the Planner source-context replan response contract. Networkless tests only; no Planner inference, lease, private writes, or Android build."
 }
