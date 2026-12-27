@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-native-granite-endpoint-20261227",
-  "source_ref": "ci/planner-native-granite-endpoint",
-  "expected_sha": "25ff3f8f228feeb53b4e1f09d8d7112acd3eced4",
+  "request_id": "hum-047-planner-native-granite-merged-main-20261227",
+  "source_ref": "main",
+  "expected_sha": "cb4a803262afcf036dbc368c371b1cd74d9dfa54",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of Granite native Workers AI endpoint and tool transcript adapter."
+  "reason": "Exact-source networkless, secret-free validation of merged Planner Granite native Workers AI endpoint and durable checkpoint."
 }
