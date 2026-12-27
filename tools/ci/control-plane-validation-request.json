@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-11",
-  "source_ref": "main",
-  "expected_sha": "fbd28f5fbf82fd6ee65927212b581d077e47d8f0",
+  "request_id": "bounded-nested-tool-arguments-20261227-01",
+  "source_ref": "ci/bounded-nested-tool-arguments",
+  "expected_sha": "5f725d866ef05f7872df3ad197aa1f91a0390cd1",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after merging the granular safe inference diagnostic allowlist; full offline control-plane and project-state suite."
+  "reason": "Pre-merge offline validation of the bounded nested Planner tool-arguments decoder and complete private control-plane test suite."
 }
