@@ -1,6 +1,6 @@
 {
   "request_id": "hum-047-planner-source-context-merged-main-20261227",
-  "source_ref": "validation/planner-source-context-merged-main",
+  "source_ref": "main",
   "expected_sha": "a8c16635c2712510030a00aaf885d2bf44528e81",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
