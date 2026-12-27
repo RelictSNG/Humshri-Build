@@ -283,8 +283,8 @@ jobs:
           if plan.get("decision") != decision:
               raise SystemExit("Planner decision does not match its structured plan.")
           with open(sys.argv[2], "a", encoding="utf-8") as output:
-              output.write("planner_decision=" + decision + "\\n")
-              output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\\n")
+              output.write("planner_decision=" + decision + "\n")
+              output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\n")
           PY
           decision="$(awk -F= '$1=="decision"{print $2}' "$PREFLIGHT_STATE_DIR/plan.out")"
           if [[ "$decision" != "READY" ]]; then
