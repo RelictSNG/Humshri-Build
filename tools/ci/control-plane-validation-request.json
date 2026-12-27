@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-structured-edits-pr179-exact-source-20261227",
-  "source_ref": "validation/developer-structured-edits-179",
-  "expected_sha": "27636c827fd80d74cff816fbf5c3480effc10bf0",
+  "request_id": "hum-047-structured-edits-pr179-exact-source-r2-20261227",
+  "source_ref": "validation/developer-structured-edits-179-r2",
+  "expected_sha": "ffdc5d752a6ce63f97e93624200b276b0172ef67",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source private control-plane validation of structured Developer edit protocol PR #179."
+  "reason": "Exact-source private control-plane validation after updating offline Developer fixtures for PR #179."
 }
