@@ -239,3 +239,12 @@ This PR changes only the public README synchronization SHA to the validated priv
 The audit still reports `PROJECT_STATE_SNAPSHOT_EXPIRED` as a warning because the private point-in-time snapshot was last observed at `2026-12-26T02:30:24.168Z`. It is intentionally not rewritten here: refreshing that record requires a complete canonical inventory of current private refs, open PRs, workflow attestations, and queue state, followed by the private validator. A partial/manual timestamp edit would create false evidence.
 
 **Completed:** PR [#171](https://github.com/RelictSNG/Humshri-Build/pull/171) merged by squash as `fa3c7382111b4d7408b1f1cfd21aa62689dc156c`. The exact PR head passed Guardian contract tests, Worker webhook contract tests, public PR validation (Android build steps correctly skipped for this documentation-only diff), zizmor, Dependency Review, and Gradle dependency submission. Post-merge push audit [#52185770129](https://github.com/RelictSNG/Humshri-Build/actions/runs/52185770129) completed successfully with result `warnings`: no errors or pin drift; Worker invalid-signature smoke passed; the sole remaining finding is `PROJECT_STATE_SNAPSHOT_EXPIRED` for the historical point-in-time snapshot observed at `2026-12-26T02:30:24.168Z`. Agent pipeline remains fail-closed/disabled. Android work remains paused.
+
+
+## Guardian checkpoint — 2026-12-28 — private project-state refresh
+
+- Private PR [#193](https://github.com/RelictSNG/Humshri-GPT/pull/193) merged by squash as `925dbcef16c2d902b5a67b6698105cb0dfc2d035`. It refreshes `PROJECT_MEMORY/PROJECT_STATE.json` from live refs/inventory/PRs/task registry and exact workflow evidence; updates the recovery handoff and entry point; and corrects the validator to preserve GitHub API `null` mergeability/protection values as unknown.
+- Exact approved Android baseline remains `ci/humshri-0045-baseline` @ `30ac49c57c9575a587b18b5d167bfddacacdcece`; no Android source, build, APK, version, signing, release or physical-device record changed.
+- Exact-source public validation for the new private main is pending. The preceding parent-source validation #164 passed 580 tests; it does not attest this new SHA.
+- Current state records 270 private branches, 15 open PRs, one registry-ready HUM-047 P0 task, but runtime queue dry-run #79 selected no task while the zero-cost gate was false. Agent pipeline remains disabled.
+- Latest Guardian #595 passed on public main by push event. Scheduled acceptance remains pending. No Worker, secret, variable, activation gate or Cloudflare setting changed.
