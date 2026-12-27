@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-verified-source-context-pr191-validation-20261228",
+  "request_id": "humshri-planner-verified-source-context-pr191-validation-retry-20261228",
   "source_ref": "main",
-  "expected_sha": "c3b024b1bc6f0705ced8c0b6f43956c22c669a8a",
+  "expected_sha": "1993c60bc764c8c6d3ded3d3dcb664ce737bcc4c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact private PR #191 candidate validation for broker-verified source-context canonicalization. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact private PR #191 retry after correcting a stale regression-test expectation. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
