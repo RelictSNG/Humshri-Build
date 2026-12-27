@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-rest-checkpoint-validation-20261227",
-  "source_ref": "validation/planner-rest-checkpoint-20261227",
+  "request_id": "planner-rest-main-validation-20261227-9fc5",
+  "source_ref": "main",
   "expected_sha": "9fc5c3329ceb301cae639c14cafb10d2e0229c77",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Offline validation of exact private main after the final durable project checkpoint was merged; executable code unchanged from the 544-test REST protocol validation, no live inference or Android build."
+  "reason": "Validate exact private main after the final durable checkpoint; offline tests only, no live inference or Android build."
 }
