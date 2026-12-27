@@ -160,7 +160,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("Lease acquired: **false**", MANUAL_PREFLIGHT_WORKFLOW)
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
-        self.assertIn('cron: "17 */6 * * *"', WORKFLOW)
+        self.assertNotIn("schedule:", WORKFLOW)
+        self.assertNotIn('cron: "17 */6 * * *"', WORKFLOW)
+        self.assertIn("github.event_name == 'workflow_dispatch'", WORKFLOW)
         self.assertIn("github.repository == 'RelictSNG/Humshri-Build'", WORKFLOW)
         self.assertIn("github.ref == 'refs/heads/main'", WORKFLOW)
         self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", WORKFLOW)
@@ -223,7 +225,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_sensitive_outputs_stay_under_runner_temp(self):
         self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
         self.assertIn('chmod 700 "$RUNNER_TEMP/humshri-private-state"', WORKFLOW)
-        self.assertNotIn("GITHUB_STEP_SUMMARY", WORKFLOW)
+        self.assertEqual(WORKFLOW.count("GITHUB_STEP_SUMMARY"), 1)
+        self.assertIn('head -c 2048 "$STATE_DIR/developer.summary"', WORKFLOW)
         self.assertIn('echo "task_ready=false" >> "$GITHUB_OUTPUT"', WORKFLOW)
         self.assertIn('echo "task_ready=true" >> "$GITHUB_OUTPUT"', WORKFLOW)
         self.assertNotRegex(WORKFLOW, r'echo "(?:issue_number|plan_json_b64|proposal_json_b64|review_evidence_json_b64)=')
