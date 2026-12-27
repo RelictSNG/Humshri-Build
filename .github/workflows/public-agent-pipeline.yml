@@ -375,7 +375,14 @@ jobs:
           HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
           export HUMSHRI_PLAN_JSON_B64
           if ! python3 -m tools.agent_runtime.run_developer_agent > "$STATE_DIR/developer.stdout" 2> "$STATE_DIR/developer.stderr"; then
-            echo "::error::Developer stage failed; private diagnostics withheld."
+            echo "::error::Developer stage failed; private diagnostics withheld from raw logs."
+            if [[ -s "$STATE_DIR/developer.summary" ]]; then
+              {
+                echo "### Sanitized Developer diagnostic"
+                head -c 2048 "$STATE_DIR/developer.summary"
+                echo
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
             exit 1
           fi
           test -s "$STATE_DIR/developer.out"
