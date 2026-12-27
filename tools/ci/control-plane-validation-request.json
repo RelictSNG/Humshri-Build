@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-public-safe-diagnostic-20261227",
-  "source_ref": "ci/planner-public-safe-diagnostic",
-  "expected_sha": "f613cda0f5dc58572417a020deed3a5b8db7891b",
+  "request_id": "hum-047-planner-safe-diagnostic-main-20261227",
+  "source_ref": "main",
+  "expected_sha": "7238e807221161cae701aa7ebd5f32b6936bd15e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of Planner public-safe diagnostics and regression coverage."
+  "reason": "Exact-source networkless, secret-free validation of current private main including safe Planner diagnostic reporting."
 }
