@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-native-granite-merged-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "cb4a803262afcf036dbc368c371b1cd74d9dfa54",
+  "request_id": "hum-047-planner-post-read-protocol-pr172-20261227",
+  "source_ref": "fix/planner-post-read-context",
+  "expected_sha": "25e9a012cd8e6cf34a593d6daef92f78c2c426ba",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of merged Planner Granite native Workers AI endpoint and durable checkpoint."
+  "reason": "Exact-source networkless, secret-free validation of Planner post-read context isolation; PR #172."
 }
