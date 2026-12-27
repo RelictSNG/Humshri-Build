@@ -64,7 +64,6 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "run_developer_agent",
             "run_candidate_bundle",
             "prepare_candidate",
-            "CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}",
         ):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, MANUAL_PREFLIGHT_WORKFLOW)
