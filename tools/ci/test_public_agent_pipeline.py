@@ -120,7 +120,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("workflow_dispatch:", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertNotRegex(MANUAL_PREFLIGHT_WORKFLOW, r"(?m)^  push:")
         self.assertIn('request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]', MANUAL_PREFLIGHT_WORKFLOW)
-        self.assertIn('if not request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("authorize_planner_only:", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only }}", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('if request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=false", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=true", MANUAL_PREFLIGHT_WORKFLOW)
         # The disabled no-op preflight must remain runnable before fixture acceptance.
@@ -128,7 +130,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotIn("HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED", job_guard)
         self.assertIn('FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertLess(
-            MANUAL_PREFLIGHT_WORKFLOW.index('if not request["enabled"]'),
+            MANUAL_PREFLIGHT_WORKFLOW.index('if os.environ.get("AUTHORIZE_PLANNER_ONLY") != "true"'),
             MANUAL_PREFLIGHT_WORKFLOW.index('if os.environ.get("FIXTURE_ACCEPTED") != "true"'),
         )
         lines = MANUAL_PREFLIGHT_WORKFLOW.splitlines()
