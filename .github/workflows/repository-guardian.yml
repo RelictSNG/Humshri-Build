@@ -67,6 +67,32 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Verify deployed Worker rejects invalid signatures
+        id: webhook-smoke
+        shell: bash
+        run: |
+          set -euo pipefail
+          response_file="$RUNNER_TEMP/guardian-invalid-signature-response.json"
+          status="$(curl --silent --show-error \
+            --connect-timeout 10 --max-time 30 \
+            --output "$response_file" --write-out '%{http_code}' \
+            --request POST \
+            "https://humshri-repository-guardian.alexandrgubko.workers.dev/github/webhook" \
+            --header "Content-Type: application/json" \
+            --header "X-GitHub-Event: issues" \
+            --header "X-GitHub-Delivery: guardian-invalid-signature-smoke" \
+            --header "X-Hub-Signature-256: sha256=0000000000000000000000000000000000000000000000000000000000000000" \
+            --data '{"repository":{"full_name":"RelictSNG/Humshri-GPT","default_branch":"main"},"action":"opened","issue":{"number":999999}}')"
+          if [[ "$status" != "401" ]]; then
+            echo "Expected HTTP 401 for an invalid webhook signature; received HTTP $status."
+            exit 1
+          fi
+          if ! jq -e '.error == "Invalid signature"' "$response_file" >/dev/null; then
+            echo "Worker returned HTTP 401 but the response did not contain the expected error."
+            exit 1
+          fi
+          echo "Worker correctly rejected an invalid signature (HTTP 401)." >> "$GITHUB_STEP_SUMMARY"
+
       - name: Audit private and public repositories
         id: audit
         shell: bash
