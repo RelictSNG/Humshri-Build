@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-developer-path-syntax-diagnostics-merged-main-20261227",
+  "request_id": "hum-047-developer-path-syntax-diagnostics-checkpoint-main-20261227",
   "source_ref": "main",
-  "expected_sha": "7f5f686fe81990d757ba05868be7e67a809c7655",
+  "expected_sha": "9a0a2423a374eb819b51caedc37f0d53246e77c2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of merged private main after PR #178 split Developer path syntax diagnostics; validator path rules unchanged."
+  "reason": "Exact-source validation of private main after durable checkpoint for merged PR #178."
 }
