@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-safe-diagnostic-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "7238e807221161cae701aa7ebd5f32b6936bd15e",
+  "request_id": "hum-047-planner-read-envelope-exact-20261227",
+  "source_ref": "ci/planner-repository-read-envelope",
+  "expected_sha": "6337878f99a41c90178e4d02804d8b0ebc40fe76",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of current private main including safe Planner diagnostic reporting."
+  "reason": "Exact-source networkless, secret-free validation of the Planner coordinator's accepted read-executor failure envelope and regression test."
 }
