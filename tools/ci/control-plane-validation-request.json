@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-safe-coordinator-diagnostics-final-20261227-01",
+  "request_id": "planner-safe-coordinator-diagnostics-refresh-20261227-02",
   "source_ref": "main",
   "expected_sha": "0cc1b678342cf05ccf4d49d710747fdddbce2821",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Final post-merge offline validation including the completed recovery checkpoint."
+  "reason": "Fresh post-PR-110 exact-source validation to produce a new metadata attestation after the prior artifact download failed its digest check."
 }

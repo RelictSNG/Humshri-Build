@@ -89,7 +89,7 @@ Humshri uses two repositories with separate responsibilities:
 
 The public automation checks out an exact, pinned private commit SHA using a read-only source token. It must not infer the source revision from a moving branch during a run. Public request files for the agent pipeline, control-plane validation, queue dry-run and offline fixture must refer to the same private source SHA. A queue dry-run is accepted only when it references a successful validation run and metadata artifact for that exact SHA.
 
-**Current synchronization target (2026-12-27): private `main` at `fbd28f5fbf82fd6ee65927212b581d077e47d8f0`; application baseline remains `ci/humshri-0045-baseline` at `30ac49c57c9575a587b18b5d167bfddacacdcece` (0.002.0045 / versionCode 48). This is an automation source revision, not a new Android app build.
+**Current synchronization target (2026-12-27): private `main` at `0cc1b678342cf05ccf4d49d710747fdddbce2821`; application baseline remains `ci/humshri-0045-baseline` at `30ac49c57c9575a587b18b5d167bfddacacdcece` (0.002.0045 / versionCode 48). This is an automation source revision, not a new Android app build.
 
 The autonomous agent remains fail-closed unless all three repository variables are explicitly enabled: `HUMSHRI_ZERO_COST_CONFIRMED`, `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`, and `HUMSHRI_AGENT_PIPELINE_ENABLED`. No secret, billing setting or activation variable is changed by a source-pin update.
 
