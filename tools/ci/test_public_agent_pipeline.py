@@ -50,6 +50,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "unsuccessful_envelope", "invalid_result", "invalid_choices",
             "invalid_message", "invalid_tool_call_list", "invalid_function_shape", "invalid_function_name",
             "tool_arguments_too_large", "malformed_tool_arguments", "invalid_tool_arguments",
+            "missing_tool_arguments", "null_tool_arguments",
+            "non_object_tool_arguments_array", "non_object_tool_arguments_scalar",
             "invalid_native_tool_call_shape", "invalid_native_tool_call_fields", "invalid_response",
             "invalid_usage", "empty_response",
         ):
