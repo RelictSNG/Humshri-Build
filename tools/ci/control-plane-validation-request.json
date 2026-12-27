@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-broker-diagnostics-validation-20261227",
+  "request_id": "planner-broker-diagnostics-validation-20261227-r2",
   "source_ref": "validation/planner-broker-safe-diagnostics-20261227",
-  "expected_sha": "c5a960e6e038e31c477f0cee3aa483ee8c4159f3",
+  "expected_sha": "2bb74a39d4c7340f203bc97ca0ad9a2b13b4b71e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private Planner broker diagnostic patch in a networkless, secret-free control-plane test container; no live inference, downstream agent, Android build, or publication."
+  "reason": "Revalidate exact private Planner broker diagnostic patch after restoring compatibility with the existing forbidden-read exception wording; networkless, secret-free control-plane tests only."
 }
