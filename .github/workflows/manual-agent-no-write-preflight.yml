@@ -16,7 +16,6 @@ jobs:
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/main' &&
       vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
-      vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true' &&
       vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -64,6 +63,7 @@ jobs:
         shell: bash
         env:
           PINNED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -84,6 +84,8 @@ jobs:
                   output.write("run_planner=false\n")
               print("Planner-only request is disabled; no private checkout, queue selection, or model stage will run.")
               raise SystemExit(0)
+          if os.environ.get("FIXTURE_ACCEPTED") != "true":
+              raise SystemExit("Planner inference is blocked until the offline automation fixture is formally accepted.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("run_planner=true\n")
           print("Explicit one-shot Planner-only request verified.")
