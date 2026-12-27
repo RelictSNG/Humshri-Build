@@ -1,7 +1,7 @@
 {
   "request_id": "public-queue-dry-run-20261227-4",
   "source_ref": "main",
-  "source_sha": "3dba6fedbdc1b9a9cca4a8a9577870a58cb46717",
+  "source_sha": "c2adcfb61c6f7fe301f4c368a8f30f5d705fe3dd",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "validation_run_id": "52136027785",
   "validation_workflow_sha": "45c9414f294a6f93d840b7406f86013eb88ec248",
