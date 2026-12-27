@@ -1,7 +1,7 @@
 {
-  "request_id": "planner-cloudflare-schema-main-20261227",
+  "request_id": "planner-cloudflare-schema-final-main-20261227",
   "source_ref": "main",
-  "expected_sha": "e5e54f4e0d52c1dc81fc1c3076739c88cd90480d",
+  "expected_sha": "3bcf461c3cf2109a46be5f4c8dcce86a02f57286",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
