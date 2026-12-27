@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-broker-diagnostics-postmerge-validation-20261227",
+  "request_id": "planner-broker-diagnostics-final-main-validation-20261227",
   "source_ref": "main",
-  "expected_sha": "db5734d02e4a9267b0d494bd241f93bf27ec0fb3",
+  "expected_sha": "06d93a8ce0d2d4e7993df6bdd0e3d91a3829eef9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate final merged private main after the Planner broker safe-diagnostics patch and durable merge checkpoint; networkless, secret-free control-plane tests only."
+  "reason": "Final exact-source validation of private main including the completed public synchronization checkpoint; networkless, secret-free control-plane tests only."
 }
