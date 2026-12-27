@@ -64,8 +64,16 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         queue = read_request("public-queue-dry-run-request.json")
         expected_sha = pipeline["source_sha"]
 
-        self.assertEqual(validation["source_ref"], "main")
-        self.assertEqual(validation["expected_sha"], expected_sha)
+        validation_ref = validation.get("source_ref")
+        if validation_ref == "main":
+            self.assertEqual(validation["expected_sha"], expected_sha)
+        else:
+            # Explicit validation/* refs are one-off offline candidates and
+            # must not move production pins or authorize live queue execution.
+            self.assertIsInstance(validation_ref, str)
+            self.assertRegex(validation_ref, r"^validation/[A-Za-z0-9._/-]+$")
+            self.assertRegex(validation["expected_sha"], r"^[0-9a-f]{40}$")
+            self.assertNotEqual(validation["expected_sha"], expected_sha)
         self.assertEqual(planner["source_sha"], expected_sha)
         self.assertEqual(queue["source_sha"], expected_sha)
         self.assertFalse(planner["enabled"], "source-pin sync must not authorize Planner inference")
