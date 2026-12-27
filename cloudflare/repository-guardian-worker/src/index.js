@@ -27,15 +27,19 @@ function constantTimeEqual(left, right) {
   return difference === 0;
 }
 
-async function verifySignature(body, header, secret) {
-  if (!header?.startsWith("sha256=") || !secret) return false;
-  const supplied = hexToBytes(header.slice(7));
-  if (!supplied) return false;
+async function verifyHmac(body, header, secret, algorithm, prefix, expectedHexLength) {
+  if (!header?.startsWith(prefix) || !secret) return false;
+  const value = header.slice(prefix.length);
+  if (value.length !== expectedHexLength || !/^[0-9a-f]+$/i.test(value)) return false;
+  const supplied = new Uint8Array(expectedHexLength / 2);
+  for (let i = 0; i < supplied.length; i += 1) {
+    supplied[i] = Number.parseInt(value.slice(i * 2, i * 2 + 2), 16);
+  }
 
   const key = await crypto.subtle.importKey(
     "raw",
     new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
+    { name: "HMAC", hash: algorithm },
     false,
     ["sign"],
   );
@@ -43,6 +47,13 @@ async function verifySignature(body, header, secret) {
   return constantTimeEqual(digest, supplied);
 }
 
+async function verifySignature(body, header, secret) {
+  return verifyHmac(body, header, secret, "SHA-256", "sha256=", 64);
+}
+
+async function verifyLegacySignature(body, header, secret) {
+  return verifyHmac(body, header, secret, "SHA-1", "sha1=", 40);
+}
 function safeEventPayload(eventName, payload, deliveryId) {
   const repository = payload?.repository?.full_name;
   if (!ALLOWED_REPOSITORIES.has(repository)) return null;
@@ -152,16 +163,17 @@ export default {
     const valid = await verifySignature(body, signatureHeader, webhookSecret);
     if (!valid) {
       // Operational metadata only: never expose the secret or its digest.
+      const legacySignatureMatches = await verifyLegacySignature(
+        body,
+        request.headers.get("x-hub-signature"),
+        webhookSecret,
+      );
       return Response.json(
         {
           error: "Invalid signature",
-          diagnostic: {
-            secretLength: webhookSecret.length,
-            secretHasOuterWhitespace: webhookSecret.trim() !== webhookSecret,
-            signatureHeaderValid: true,
-            bodyBytes: body.byteLength,
-            deliveryId: (request.headers.get("x-github-delivery") || "").slice(0, 100),
-          },
+          diagnostic: legacySignatureMatches
+            ? "sha1_matches_sha256_mismatch"
+            : "sha1_does_not_match_sha256_mismatch",
         },
         { status: 401 },
       );
