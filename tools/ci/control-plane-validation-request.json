@@ -1,6 +1,6 @@
 {
   "request_id": "hum-047-developer-patch-diagnostic-20261227",
-  "source_ref": "fix/developer-patch-validation-diagnostics",
+  "source_ref": "validation/developer-patch-validation-diagnostics",
   "expected_sha": "e60dce4daaad1414702b12e985224e7c73419f2b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
