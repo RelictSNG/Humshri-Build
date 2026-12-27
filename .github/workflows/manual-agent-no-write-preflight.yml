@@ -334,7 +334,7 @@ jobs:
           path = os.path.join(os.environ["RUNNER_TEMP"], "humshri-diagnostic-artifact", "diagnostic.json")
           with open(path, "w", encoding="utf-8") as stream:
               json.dump(report, stream, indent=2, sort_keys=True)
-              stream.write("\\n")
+              stream.write(chr(10))
           PY
 
       - name: Upload sanitized diagnostic artifact
