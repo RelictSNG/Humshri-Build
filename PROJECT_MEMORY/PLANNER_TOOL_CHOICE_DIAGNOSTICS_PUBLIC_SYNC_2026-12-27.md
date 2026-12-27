@@ -129,3 +129,20 @@ No inference run was made by this sync. No lease, Developer, Reviewer, private w
   - User must open the run's `agent` job summary and provide only the line under `Humshri Developer safe diagnostic`. Do not paste raw logs, task text, model output, or credentials.
 - Lease is now owned by run `52140949302`, attempt `3`, phase `PLANNING`, and expires at `2026-12-27T17:33:51Z`. Do not blindly retry attempt 4 before identifying the safe diagnostic.
 - No candidate, Android tests, Reviewer, attestation, Draft PR, APK build, or physical-device test occurred. Guardian workflows remain untouched.
+
+## Developer source-read diagnostics, exact validation and merge — 2026-12-27
+
+- User provided the exact safe diagnostic from run #6 attempt 3: `developer_source_read_failed`.
+- Private source review showed `ReadOnlyToolExecutor.execute()` returned only a generic failure envelope, while `propose_patch_from_snapshot()` collapsed all source-read failures into one diagnostic. The pinned read sequence is commit metadata → recursive Git tree → exact blob.
+- Private PR #167 added finite, stage-specific safe diagnostics for commit/tree/blob transport and response failures, commit/tree identity, recursive tree integrity, missing/ambiguous path, blob identity/encoding, base64 and UTF-8. Only a fixed allowlist reaches the public Actions summary; private error text and response bodies remain withheld. Read-only permissions, endpoint allowlist, path allowlist, pinned SHA and integrity checks were not weakened.
+- Private exact-source validation run #110: https://github.com/RelictSNG/Humshri-Build/actions/runs/52146570078
+  - Validated source `8708fe9190a5ac03e9bbc9e0e14f594db1d56759`.
+  - Baseline `30ac49c57c9575a587b18b5d167bfddacacdcece`.
+  - 562 Python tests passed; private workflow YAML/action pins, exact source/baseline and credential cleanup passed.
+  - Test container had network disabled and no secrets. Metadata-only validation attestation upload succeeded.
+- Private PR #167 merged as `daa2815f523774e8e8475b656598b216b736d997`.
+- Public pipeline request now pins this validated merged private source SHA.
+- Existing issue #47 lease file remains phase `PLANNING`, run `52140949302` attempt 3, expiry `2026-12-27T17:33:51Z` UTC. It is expired relative to pipeline preparation; inspect the lease acquisition result on the next new manual run rather than editing lease state directly.
+- New run #7 must be a fresh manual `workflow_dispatch` because the pipeline is manual-only and the connector cannot dispatch it. It must use the current request pin and fresh validation attestation. Continue monitoring all stages after the user starts it.
+- Guardian workflows/checks were not edited. Push-triggered Guardian runs are platform automation and were not managed or modified.
+- No Developer proposal, candidate, Android tests, Reviewer, attestation, Draft PR, APK build, or physical-device test has completed for HUM-047.
