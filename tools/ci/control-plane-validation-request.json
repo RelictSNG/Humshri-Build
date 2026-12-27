@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-missing-source-path-recovery-merged-main-20261228",
-  "source_ref": "main",
-  "expected_sha": "9feab50592828295ff45f200d25aef78486c8b1e",
+  "request_id": "humshri-planner-source-recovery-budget-candidate-20261228",
+  "source_ref": "validation/planner-reserve-source-recovery-budget-20261228",
+  "expected_sha": "a6a42a34ea0426a70435dfa337fc1d940a3d38bf",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after PR #194 and durable checkpoint. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact candidate validation for Planner recovery read-budget reservation and safe recovery diagnostics. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
