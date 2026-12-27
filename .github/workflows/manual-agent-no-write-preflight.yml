@@ -250,6 +250,42 @@ jobs:
             echo "::error::Planner failed or blocked (safe diagnostic: $diagnostic); private diagnostics withheld."
             exit 1
           fi
+          # Export only finite, non-sensitive planner decision metadata. The model's
+          # summary, paths, issue text and full plan remain private in the ephemeral workspace.
+          python3 - "$PREFLIGHT_STATE_DIR/plan.out" "$GITHUB_OUTPUT" <<'PY'
+          import base64, json, re, sys
+          from pathlib import Path
+          raw = Path(sys.argv[1]).read_text(encoding="utf-8")
+          values = {}
+          for line in raw.splitlines():
+              key, sep, value = line.partition("=")
+              if sep and key in {"decision", "plan_json_b64"}:
+                  values[key] = value
+          if values.get("decision") not in {"READY", "BLOCKED"}:
+              raise SystemExit("Planner decision output is invalid.")
+          try:
+              encoded = base64.b64decode(values["plan_json_b64"], validate=True)
+              plan = json.loads(encoded.decode("utf-8"))
+          except (KeyError, ValueError, UnicodeError):
+              raise SystemExit("Planner diagnostic payload is invalid.") from None
+          allowed = {
+              "empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist",
+              "protected_path_in_scope", "source_path_outside_agent_allowlist",
+              "protected_source_path", "high_risk_requires_infrastructure_gate",
+              "infrastructure_task_requires_dedicated_gate",
+          }
+          reasons = plan.get("block_reasons")
+          if not isinstance(reasons, list) or any(not isinstance(item, str) or item not in allowed for item in reasons):
+              raise SystemExit("Planner block-reason metadata is outside the safe diagnostic allowlist.")
+          if len(set(reasons)) != len(reasons):
+              raise SystemExit("Planner block-reason metadata contains duplicates.")
+          decision = values["decision"]
+          if plan.get("decision") != decision:
+              raise SystemExit("Planner decision does not match its structured plan.")
+          with open(sys.argv[2], "a", encoding="utf-8") as output:
+              output.write("planner_decision=" + decision + "\\n")
+              output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\\n")
+          PY
           decision="$(awk -F= '$1=="decision"{print $2}' "$PREFLIGHT_STATE_DIR/plan.out")"
           if [[ "$decision" != "READY" ]]; then
             echo "Planner did not approve the task. Developer stage withheld."
@@ -270,6 +306,8 @@ jobs:
             echo "- Queue selection: ${{ steps.queue.outcome || 'not run' }}"
             echo "- Planner: ${{ steps.plan.outcome || 'not run' }}"
             echo "- Planner safe diagnostic: $PLAN_SAFE_DIAGNOSTIC"
+            echo "- Planner decision: ${{ steps.plan.outputs.planner_decision || 'not available' }}"
+            echo "- Planner block reasons (safe enum): ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}"
             echo "- Developer: **not run**"
             echo "- Candidate preparation: **not run**"
             echo "- Lease acquired: **false**"
@@ -294,6 +332,8 @@ jobs:
           QUEUE_OUTCOME: ${{ steps.queue.outcome || 'not_run' }}
           PLANNER_OUTCOME: ${{ steps.plan.outcome || 'not_run' }}
           PLANNER_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not_available' }}
+          PLANNER_DECISION: ${{ steps.plan.outputs.planner_decision || 'not_available' }}
+          PLANNER_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not_available' }}
           INTENT_OUTCOME: ${{ steps.intent.outcome || 'not_run' }}
         run: |
           set -euo pipefail
@@ -331,6 +371,8 @@ jobs:
               "planner_outcome": planner,
               "failure_stage": failure_stage,
               "planner_safe_diagnostic": diagnostic,
+              "planner_decision": os.environ.get("PLANNER_DECISION", "not_available"),
+              "planner_block_reasons": os.environ.get("PLANNER_BLOCK_REASONS", "not_available"),
               "developer_ran": False,
               "reviewer_ran": False,
               "lease_acquired": False,
