@@ -1,7 +1,7 @@
 {
   "request_id": "planner-tool-choice-main-validation-20261227",
   "source_ref": "main",
-  "expected_sha": "f33a19349986f2e2a04be7ac94ed7a0825eda178",
+  "expected_sha": "3f6126d68e4cb25b3ba059d67bf8f1b008480708",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
