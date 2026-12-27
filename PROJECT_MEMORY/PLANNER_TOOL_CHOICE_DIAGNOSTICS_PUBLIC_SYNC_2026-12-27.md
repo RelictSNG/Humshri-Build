@@ -1,0 +1,43 @@
+# Planner final-tool enforcement public sync — 2026-12-27
+
+## Merged changes
+
+- Public diagnostic artifact PR #144 merged: https://github.com/RelictSNG/Humshri-Build/pull/144
+- Public merge commit: `7b07af07a37386d06135f456044d8c2665bfcb90`.
+- Adds an always-uploaded sanitized JSON diagnostic artifact to every manual Planner-only preflight run (14-day retention).
+- Artifact excludes task/issue identity and content, model output, tool names/arguments, private stderr, and raw logs.
+- The artifact upload action is pinned to the existing verified `actions/upload-artifact@v4.6.2` commit.
+- Security audit, dependency check, and Android no-secret validation checks succeeded. Gradle dependency submission completed successfully.
+
+## Private source change
+
+- Private PR #163 merged: https://github.com/RelictSNG/Humshri-GPT/pull/163
+- Private main merge commit: `f33a19349986f2e2a04be7ac94ed7a0825eda178`.
+- Final Planner phase now requests `tool_choice=required` and `parallel_tool_calls=false` with only the `submit_plan` schema.
+- The same forced single-tool behavior is applied to structured-plan repair.
+- Post-read protocol errors are now separated into finite safe categories for call-count, call-shape, and unexpected tool-name failures.
+- Offline regression tests were added. They have not yet been executed by the exact-source validation workflow.
+
+## Public source pin synchronization branch
+
+- Branch: `sync/planner-tool-choice-diagnostics`.
+- The following files now pin private source `f33a19349986f2e2a04be7ac94ed7a0825eda178`:
+  - `.github/workflows/manual-agent-no-write-preflight.yml`
+  - `tools/ci/control-plane-validation-request.json`
+  - `tools/ci/planner-only-preflight-request.json` (still disabled)
+  - `tools/ci/public-agent-pipeline-request.json`
+- The queue dry-run request and README validation metadata are deliberately not advanced until the exact-source validation attestation exists.
+- Private application baseline remains `30ac49c57c9575a587b18b5d167bfddacacdcece`.
+- No Planner-only request is armed yet.
+
+## Next validation gates
+
+1. Merge this public sync PR after public PR checks pass.
+2. Run the exact-source control-plane validation for private main SHA above; this must remain network-disabled and secret-free.
+3. Update the public queue dry-run request to reference that exact validation run and artifact, then complete a read-only queue dry-run.
+4. Arm one Planner-only no-write request and wait for user to click Run workflow (the GitHub connector cannot dispatch).
+5. Disarm immediately when the run starts; inspect the safe artifact and continue only with evidence.
+
+## Scope and safety
+
+No inference run was made by this sync. No lease, Developer, Reviewer, private write token, agent-pipeline source write, candidate, attestation, publication, Android build, or physical-device test occurred. The existing standing authorization remains limited to repeated Planner-only no-write inference runs.
