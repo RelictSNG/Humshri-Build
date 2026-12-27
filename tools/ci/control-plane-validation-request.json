@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-source-context-pr180-20261227",
-  "source_ref": "validation/planner-source-context-pr180",
-  "expected_sha": "c194185d18805a3af4b523e609a53060368d52e7",
+  "request_id": "hum-047-planner-source-context-merged-main-20261227",
+  "source_ref": "validation/planner-source-context-merged-main",
+  "expected_sha": "a8c16635c2712510030a00aaf885d2bf44528e81",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source private control-plane validation of PR #180 requiring pinned source context for READY plans."
+  "reason": "Exact-source private main validation after merging Planner READY source-context contract and durable checkpoint."
 }
