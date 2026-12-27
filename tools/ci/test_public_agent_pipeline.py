@@ -52,6 +52,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "tool_arguments_too_large", "malformed_tool_arguments", "invalid_tool_arguments",
             "missing_tool_arguments", "null_tool_arguments",
             "non_object_tool_arguments_array", "non_object_tool_arguments_scalar",
+            "openai_compatible_tool_arguments_string_scalar",
+            "openai_compatible_tool_arguments_number_scalar",
+            "openai_compatible_tool_arguments_boolean_scalar",
             "invalid_native_tool_call_shape", "invalid_native_tool_call_fields", "invalid_response",
             "invalid_usage", "empty_response",
         ):
