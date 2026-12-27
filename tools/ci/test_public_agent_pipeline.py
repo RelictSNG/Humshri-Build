@@ -75,7 +75,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_manual_preflight_requires_explicit_enabled_request_before_private_checkout(self):
         # A request-file push must never dispatch this privileged workflow.
-        self.assertRegex(MANUAL_PREFLIGHT_WORKFLOW, r"(?m)^on:\\n  workflow_dispatch:")
+        self.assertIn("on:\\n  workflow_dispatch:", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertNotRegex(MANUAL_PREFLIGHT_WORKFLOW, r"(?m)^  push:")
         self.assertIn('request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('if not request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
@@ -89,9 +89,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "Verify exact checkouts and credential cleanup",
         ):
             with self.subTest(step=step):
-                block = MANUAL_PREFLIGHT_WORKFLOW.split("- name: " + step, 1)[1].split("\\n      - name:", 1)[0]
+                start = MANUAL_PREFLIGHT_WORKFLOW.index("- name: " + step)
+                end = MANUAL_PREFLIGHT_WORKFLOW.find("\\n      - name:", start + 1)
+                block = MANUAL_PREFLIGHT_WORKFLOW[start:] if end < 0 else MANUAL_PREFLIGHT_WORKFLOW[start:end]
                 self.assertIn("if: steps.intent.outputs.run_planner == 'true'", block)
-        self.assertIn("if: steps.intent.outputs.run_planner == 'true'", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("if: steps.queue.outputs.task_ready == 'true'", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", MANUAL_PREFLIGHT_WORKFLOW)
 
