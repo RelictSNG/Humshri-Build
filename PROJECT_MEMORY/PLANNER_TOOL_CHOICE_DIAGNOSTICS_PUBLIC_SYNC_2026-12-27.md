@@ -12,7 +12,7 @@
 ## Private source change
 
 - Private PR #163 merged: https://github.com/RelictSNG/Humshri-GPT/pull/163
-- Private main merge commit: `f33a19349986f2e2a04be7ac94ed7a0825eda178`.
+- Private main merge commit: `3f6126d68e4cb25b3ba059d67bf8f1b008480708`.
 - Final Planner phase now requests `tool_choice=required` and `parallel_tool_calls=false` with only the `submit_plan` schema.
 - The same forced single-tool behavior is applied to structured-plan repair.
 - Post-read protocol errors are now separated into finite safe categories for call-count, call-shape, and unexpected tool-name failures.
@@ -21,7 +21,7 @@
 ## Public source pin synchronization branch
 
 - Branch: `sync/planner-tool-choice-diagnostics`.
-- The following files now pin private source `f33a19349986f2e2a04be7ac94ed7a0825eda178`:
+- The following files now pin private source `3f6126d68e4cb25b3ba059d67bf8f1b008480708`:
   - `.github/workflows/manual-agent-no-write-preflight.yml`
   - `tools/ci/control-plane-validation-request.json`
   - `tools/ci/planner-only-preflight-request.json` (still disabled)
