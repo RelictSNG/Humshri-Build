@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-12",
-  "source_ref": "main",
-  "expected_sha": "7cecbd4e4415b230a6839e4475adb055bbb6be73",
+  "request_id": "planner-safe-coordinator-diagnostics-20261227-01",
+  "source_ref": "fix/planner-safe-coordinator-diagnostics",
+  "expected_sha": "9101d11ad8e05f7aef6d8d166e970bb55aaf8d4b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after bounded nested Planner tool-arguments recovery; full offline control-plane and project-state suite."
+  "reason": "Pre-merge offline validation of safe Planner coordinator diagnostics, strict redaction tests, and complete private control-plane suite."
 }
