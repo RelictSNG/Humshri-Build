@@ -26,7 +26,7 @@
   - `tools/ci/control-plane-validation-request.json`
   - `tools/ci/planner-only-preflight-request.json` (still disabled)
   - `tools/ci/public-agent-pipeline-request.json`
-- The queue dry-run request and README validation metadata are deliberately not advanced until the exact-source validation attestation exists.
+- All four production request files now share the canonical source SHA. The queue dry-run request still carries the prior validation run/artifact identifiers; those will be replaced only after fresh exact-source validation succeeds. README attestation metadata is also held until then.
 - Private application baseline remains `30ac49c57c9575a587b18b5d167bfddacacdcece`.
 - No Planner-only request is armed yet.
 
