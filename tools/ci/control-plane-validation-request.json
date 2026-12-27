@@ -1,9 +1,9 @@
 {
-  "request_id": "bounded-nested-tool-arguments-20261227-01",
-  "source_ref": "ci/bounded-nested-tool-arguments",
-  "expected_sha": "5f725d866ef05f7872df3ad197aa1f91a0390cd1",
+  "request_id": "canonical-private-main-validation-20261227-12",
+  "source_ref": "main",
+  "expected_sha": "7cecbd4e4415b230a6839e4475adb055bbb6be73",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Pre-merge offline validation of the bounded nested Planner tool-arguments decoder and complete private control-plane test suite."
+  "reason": "Validate exact merged private main after bounded nested Planner tool-arguments recovery; full offline control-plane and project-state suite."
 }
