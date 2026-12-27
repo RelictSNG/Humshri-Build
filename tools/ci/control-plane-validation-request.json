@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-planner-post-read-protocol-pr172-20261227",
-  "source_ref": "ci/planner-post-read-context",
-  "expected_sha": "a65ddbf990818a556d5b1f6f883b0c4eef0ef837",
+  "request_id": "hum-047-planner-post-read-protocol-merged-main-20261227",
+  "source_ref": "main",
+  "expected_sha": "54ac3bad5236cc5e37a7434d87b7f6c694b91f70",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless, secret-free validation of Planner post-read context isolation and durable checkpoint; PR #172."
+  "reason": "Exact-source networkless, secret-free validation of merged Planner post-read protocol fix and durable checkpoint; private PR #172."
 }
