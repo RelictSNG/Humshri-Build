@@ -44,3 +44,10 @@ Latest workflow checks for the synchronization commit:
 - No new inference has been dispatched.
 - A new explicit one-shot user authorization is required before re-arming and launching Planner.
 - Full agent pipeline remains disabled.
+
+## Final checkpoint verification
+- Latest public main after this checkpoint update: `581215b7cc68fc42aca0a7329e04bf55b725c911`.
+- Guardian run #273: success — https://github.com/RelictSNG/Humshri-Build/actions/runs/52131332385
+- zizmor run #560: success — https://github.com/RelictSNG/Humshri-Build/actions/runs/52131332279
+- Scorecard run #272: success — https://github.com/RelictSNG/Humshri-Build/actions/runs/52131332325
+- Gradle dependency submission run #942: success — https://github.com/RelictSNG/Humshri-Build/actions/runs/52131331032
