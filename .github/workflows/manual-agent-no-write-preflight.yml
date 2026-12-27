@@ -197,72 +197,7 @@ jobs:
           echo "plan_ready=true" >> "$GITHUB_OUTPUT"
           echo "Planner completed."
 
-      - name: Generate bounded Developer proposal (no lease, no writes)
-        id: developer
-        if: steps.plan.outputs.plan_ready == 'true'
-        timeout-minutes: 6
-        env:
-          GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-preflight/developer.out
-          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-preflight/developer.summary
-        working-directory: private-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$PREFLIGHT_STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$PREFLIGHT_STATE_DIR/plan.out")"
-          if ! python3 -m tools.agent_runtime.run_developer_agent > "$PREFLIGHT_STATE_DIR/developer.stdout" 2> "$PREFLIGHT_STATE_DIR/developer.stderr"; then
-            echo "::error::Developer proposal failed; private diagnostics withheld."
-            exit 1
-          fi
-          test -s "$PREFLIGHT_STATE_DIR/developer.out"
-          echo "proposal_ready=true" >> "$GITHUB_OUTPUT"
-          echo "Developer produced a bounded, unapplied proposal."
-
-      # Data-only patch validation: candidate source is never executed in this workflow.
-      - name: Validate and apply proposal only inside ephemeral workspace
-        id: candidate
-        if: steps.developer.outputs.proposal_ready == 'true'
-        timeout-minutes: 4
-        env:
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF: ${{ github.ref }}
-          HUMSHRI_CANDIDATE_BUNDLE_DIR: ${{ runner.temp }}/humshri-preflight/candidate-bundle
-          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-preflight/candidate.summary
-        working-directory: private-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          export HUMSHRI_ISSUE_NUMBER="$(cat "$PREFLIGHT_STATE_DIR/issue_number")"
-          export HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$PREFLIGHT_STATE_DIR/queue.out")"
-          export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
-          export HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$PREFLIGHT_STATE_DIR/developer.out")"
-          if ! python3 -m tools.agent_runtime.run_candidate_bundle > "$PREFLIGHT_STATE_DIR/bundle.stdout" 2> "$PREFLIGHT_STATE_DIR/bundle.stderr"; then
-            echo "::error::Candidate bundle validation failed; private diagnostics withheld."
-            exit 1
-          fi
-          if ! PYTHONPATH="$GITHUB_WORKSPACE/private-source" python3 -m tools.agent_runtime.prepare_candidate \
-            --base-dir "$GITHUB_WORKSPACE/application-baseline" \
-            --bundle-dir "$HUMSHRI_CANDIDATE_BUNDLE_DIR" \
-            --output-dir "$PREFLIGHT_STATE_DIR/candidate" \
-            --expected-base-sha "$HUMSHRI_PINNED_COMMIT" \
-            --expected-base-ref ci/humshri-0045-baseline \
-            > "$PREFLIGHT_STATE_DIR/prepare-candidate.stdout" 2> "$PREFLIGHT_STATE_DIR/prepare-candidate.stderr"; then
-            echo "::error::Ephemeral candidate preparation failed; private diagnostics withheld."
-            exit 1
-          fi
-          echo "candidate_ready=true" >> "$GITHUB_OUTPUT"
-          echo "Patch integrity, approved path scope, and application to the pinned baseline passed."
-
-      - name: End preflight before Android tests and Reviewer
+      - name: End no-write preflight immediately after Planner
         if: always()
         env:
           PLAN_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not available' }}
@@ -270,17 +205,17 @@ jobs:
         run: |
           set -euo pipefail
           {
-            echo "## Humshri manual no-write preflight"
+            echo "## Humshri manual Planner-only no-write preflight"
             echo "- Queue selection: ${{ steps.queue.outcome || 'not run' }}"
             echo "- Planner: ${{ steps.plan.outcome || 'not run' }}"
             echo "- Planner safe diagnostic: $PLAN_SAFE_DIAGNOSTIC"
-            echo "- Developer: ${{ steps.developer.outcome || 'not run' }}"
-            echo "- Ephemeral patch validation: ${{ steps.candidate.outcome || 'not run' }}"
+            echo "- Developer: **not run**"
+            echo "- Candidate preparation: **not run**"
             echo "- Lease acquired: **false**"
             echo "- Private write token used: **false**"
             echo "- Repository/source files changed: **false**"
             echo "- Android/Gradle build or tests: **not run**"
-            echo "- Reviewer: **not run** (Reviewer requires verified Android unit-test evidence)"
+            echo "- Reviewer: **not run**"
             echo "- Attestation, Draft PR, and publication: **not run**"
-            echo "- Terminal boundary: **before Android tests and Reviewer**"
+            echo "- Terminal boundary: **immediately after Planner**"
           } >> "$GITHUB_STEP_SUMMARY"
