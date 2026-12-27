@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-private-main-validation-20261227-10",
-  "source_ref": "main",
-  "expected_sha": "e0e8c968fbf84779e4b531228bf40a7748329ab6",
+  "request_id": "validate-private-pr146-20261227",
+  "source_ref": "validation/granular-inference-diagnostics",
+  "expected_sha": "45edd21dd749ff5ccd9d7b007f18dd2bb79ce774",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact current private main after the documentation-only Planner diagnostic checkpoint; full offline control-plane and project-state suite."
+  "reason": "Validate exact private PR #146 head before merge; full offline control-plane and project-state suite."
 }
