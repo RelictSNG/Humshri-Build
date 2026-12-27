@@ -1,9 +1,9 @@
 {
   "request_id": "humshri-planner-unverified-source-pr185-v2-20261227",
   "source_ref": "validation/planner-unverified-source-pr185",
-  "expected_sha": "229f01030169c06769884cda9f01d7622c8b734c",
+  "expected_sha": "f850e0e178fa8a438edaf0e282880f876eda0168",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-SHA offline validation of the updated private PR #185 head after adding pinned Git tree/blob fixtures to Planner tests. No production source pins or live pipeline authorization changes."
+  "reason": "Exact-SHA offline validation of the latest private PR #185 head, including recovery for list-only discovery and partially verified source lists. No production source pins or live pipeline authorization changes."
 }
