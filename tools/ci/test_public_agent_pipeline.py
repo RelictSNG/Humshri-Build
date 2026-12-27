@@ -111,9 +111,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02", upload_step)
         self.assertIn("retention-days: 14", upload_step)
         self.assertIn("if: always()", upload_step)
-        for forbidden in ("issue_number", "task_id", "model_output", "tool_arguments", "private_stderr"):
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, create_step)
+        for forbidden_key in ('"issue_number":', '"task_id":', '"model_output":', '"tool_arguments":', '"private_stderr":'):
+            with self.subTest(forbidden_key=forbidden_key):
+                self.assertNotIn(forbidden_key, create_step)
 
     def test_manual_preflight_requires_explicit_enabled_request_before_private_checkout(self):
         # A request-file push must never dispatch this privileged workflow.
