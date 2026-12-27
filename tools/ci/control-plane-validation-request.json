@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-developer-metadata-diagnostics-merged-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "ef5d2d0b21da4710a8deb2807b498234c5451249",
+  "request_id": "hum-047-developer-diff-format-retry-pr176-20261227",
+  "source_ref": "validation/developer-diff-format-retry",
+  "expected_sha": "82e3931dacb90af2e697b4e892b19c5d8670d45a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of merged PR #175 and durable checkpoint: granular safe Developer patch metadata diagnostics."
+  "reason": "Exact-source validation of PR #176: strict diff-first Developer output and one bounded retry for formatting-only rejection."
 }
