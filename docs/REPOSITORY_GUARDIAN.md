@@ -198,3 +198,12 @@ This probe runs on each non-PR Guardian audit, including the six-hour scheduled 
 - Review the report artifact contents, not only the workflow log and artifact metadata.
 
 The system is deployed and its valid-event path is live, but full operational acceptance remains incomplete until the pending checks above are evidenced. No Android application source, build, APK, release, signing material, or physical-device acceptance record is changed by this operational work.
+
+
+### Acceptance result — invalid-signature probe passed
+
+- After PR #90 merged as `8786d89286f3ced8262c1e9e8ba016666c18ff6a`, push-triggered Guardian run #36 / ID `52045251364` completed successfully.
+- The `Verify deployed Worker rejects invalid signatures` step completed with conclusion `success`; because the step is fail-closed, this confirms the production endpoint returned HTTP 401 and the response JSON contained `error: "Invalid signature"`.
+- The audit then completed successfully and reported only the existing expired point-in-time PROJECT_STATE snapshot warning; there were no drift errors.
+- Run log: https://github.com/RelictSNG/Humshri-Build/actions/runs/52045251364
+- This verifies rejection of an invalid signature. It does not yet verify a validly signed event from a non-allowlisted repository, successful scheduled reconciliation, secret rotation, or artifact-content review.
