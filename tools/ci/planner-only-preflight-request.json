@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-27-standing-06",
+  "request_id": "planner-only-2026-12-28-source-recovery",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "6bb3484b93e809e306ab49d549b1ecf13e0b2f25"
+  "source_sha": "b0ea17a10fc566736957ef4abebce0df3b88de40"
 }
