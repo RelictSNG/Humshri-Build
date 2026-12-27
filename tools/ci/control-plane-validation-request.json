@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-developer-path-syntax-diagnostics-checkpoint-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "9a0a2423a374eb819b51caedc37f0d53246e77c2",
+  "request_id": "hum-047-structured-edits-pr179-exact-source-20261227",
+  "source_ref": "validation/developer-structured-edits-179",
+  "expected_sha": "27636c827fd80d74cff816fbf5c3480effc10bf0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of private main after durable checkpoint for merged PR #178."
+  "reason": "Exact-source private control-plane validation of structured Developer edit protocol PR #179."
 }
