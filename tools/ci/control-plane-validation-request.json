@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-developer-diff-framing-merged-main-20261227",
-  "source_ref": "main",
-  "expected_sha": "df685f887ab41d7a9cccca5a8072f42bb596bf68",
+  "request_id": "hum-047-developer-path-diagnostics-pr177-20261227",
+  "source_ref": "fix/developer-path-diagnostics",
+  "expected_sha": "5e70664f779fc15017f65ccd42ca1be7a2f4ac06",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of merged PR #176 and durable checkpoint: Developer diff-first framing and one bounded format-only retry."
+  "reason": "Exact-source validation of PR #177: split safe Developer path rejection diagnostics; no validator behavior or permissions changed."
 }
