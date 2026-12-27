@@ -1,9 +1,9 @@
 {
-  "request_id": "hum-047-structured-edits-merged-checkpoint-20261227",
-  "source_ref": "validation/developer-structured-edits-main",
-  "expected_sha": "e1850d79c9c185a415dd36197202bdb79649ba2c",
+  "request_id": "hum-047-planner-source-context-pr180-20261227",
+  "source_ref": "validation/planner-source-context-pr180",
+  "expected_sha": "c194185d18805a3af4b523e609a53060368d52e7",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source private main validation after durable HUM-047 structured Developer protocol checkpoint."
+  "reason": "Exact-source private control-plane validation of PR #180 requiring pinned source context for READY plans."
 }
