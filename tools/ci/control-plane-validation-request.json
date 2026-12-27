@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-rest-main-validation-20261227-9fc5",
-  "source_ref": "main",
-  "expected_sha": "9fc5c3329ceb301cae639c14cafb10d2e0229c77",
+  "request_id": "cloudflare-http-error-diagnostics-20261227-9cb4",
+  "source_ref": "validation/cloudflare-http-error-diagnostics-20261227",
+  "expected_sha": "9cb4e13e3cbfe4f6793875aa6b477e576d5ded22",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after the final durable checkpoint; offline tests only, no live inference or Android build."
+  "reason": "Validate bounded Cloudflare HTTP error-code diagnostics offline; no live inference, downstream stage, or Android build."
 }
