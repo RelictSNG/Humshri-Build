@@ -373,7 +373,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", workflow)
         self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", workflow)
         self.assertNotIn("pull_request_target", workflow)
-        self.assertIn("permissions:\\n  contents: read", workflow)
+        self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read$")
 
 
 if __name__ == "__main__":
