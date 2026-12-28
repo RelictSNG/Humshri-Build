@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-multifile-v2-20261228",
-  "source_ref": "validation/planner-multifile-context-v2-20261228",
-  "expected_sha": "b3790e37b5de47852d3373d064801485b304cdbb",
+  "request_id": "humshri-planner-multifile-v3-20261228",
+  "source_ref": "validation/planner-multifile-context-v3-20261228",
+  "expected_sha": "10d2d5f2697e3fdfcc35ed02ac90930778f053a6",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-off offline candidate validation for bounded multi-file Planner context recovery, exact source identity, and downstream acceptance-gate prompt changes. Production and queue pins remain on validated private main d75074."
+  "reason": "One-off offline candidate validation after fixing batch-reader constant, fallback normalization/context cap, strict discovery validation, pinned tree-size fixture, and role-based multi-file ranking. Production and queue pins remain on validated private main d75074."
 }
