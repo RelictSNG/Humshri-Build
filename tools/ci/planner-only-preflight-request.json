@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-disabled-after-budget-run",
-  "enabled": false,
+  "request_id": "planner-only-2026-12-28-list-path-recovery",
+  "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "94f20ed1c02ec4264342c91d286418ae8681804d"
 }
