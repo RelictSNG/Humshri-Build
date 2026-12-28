@@ -400,6 +400,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("planner_source_context_recovery_root_category", workflow)
         self.assertIn("planner_source_context_recovery_root_source", workflow)
         self.assertIn("planner_source_context_recovery_listing_count", workflow)
+        self.assertIn("source_context_recovery_scope_match_count", workflow)
+        self.assertIn("0 <= scope_match_count <= 20", workflow)
+        self.assertIn("planner_source_context_recovery_scope_match_count", workflow)
 
 
 if __name__ == "__main__":
