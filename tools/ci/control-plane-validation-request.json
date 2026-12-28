@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-private-main-3619349-validation-20261228",
-  "source_ref": "main",
-  "expected_sha": "3619349b139e48eead4dafe967e257d28bce59b2",
+  "request_id": "humshri-planner-bounded-source-context-f260916-validation",
+  "source_ref": "validation/planner-bounded-source-context-retrieval-20261228",
+  "expected_sha": "f260916ece789ab5ef0cad054684bbd5cabf9b0d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Refresh exact-source control-plane validation after private main advanced through merged Planner recovery fixes. Candidate-only validation is not an attestation for current main."
+  "reason": "Validate the exact private validation branch SHA for the bounded deterministic Planner source-recovery candidate before merge. Read-only validation only."
 }
