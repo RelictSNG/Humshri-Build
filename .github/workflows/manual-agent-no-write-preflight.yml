@@ -51,7 +51,7 @@ jobs:
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
           expected = {
               "source_ref": "main",
-              "source_sha": "3ebb6b5ba08137f5bb87246b391c2bb42108396e",
+              "source_sha": "cbe1942fe7eccce34c4b584de6750ee07472f4c9",
               "application_baseline_ref": "ci/humshri-0045-baseline",
               "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
           }
@@ -297,11 +297,33 @@ jobs:
           }
           if not isinstance(source_read, str) or source_read not in allowed_source_read:
               raise SystemExit("Planner source-read diagnostic is outside the safe enum allowlist.")
+          recovery = plan.get("source_context_recovery_diagnostic", "not_available")
+          allowed_recovery = {
+              "not_available", "not_needed", "not_started", "no_eligible_candidates",
+              "discovery_pending", "recovered", "selected_file_read_failed",
+              "no_verified_path_selected", "listing_invalid_or_truncated", "listing_failed",
+              "insufficient_read_budget", "not_recoverable_read_failure",
+          }
+          if not isinstance(recovery, str) or recovery not in allowed_recovery:
+              raise SystemExit("Planner recovery diagnostic is outside the safe enum allowlist.")
+          candidate_count = plan.get("source_context_candidate_count", 0)
+          attempted_count = plan.get("source_context_attempted_count", 0)
+          recovery_attempted = plan.get("source_context_recovery_attempted", False)
+          if (isinstance(candidate_count, bool) or not isinstance(candidate_count, int)
+                  or not 0 <= candidate_count <= 20
+                  or isinstance(attempted_count, bool) or not isinstance(attempted_count, int)
+                  or not 0 <= attempted_count <= 20
+                  or not isinstance(recovery_attempted, bool)):
+              raise SystemExit("Planner recovery counters are outside the safe bounded schema.")
           with open(sys.argv[2], "a", encoding="utf-8") as output:
               output.write("planner_decision=" + decision + "\n")
               output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\n")
               output.write("planner_source_context_diagnostic=" + source_context + "\n")
               output.write("planner_source_context_read_diagnostic=" + source_read + "\n")
+              output.write("planner_source_context_recovery_diagnostic=" + recovery + "\n")
+              output.write("planner_source_context_candidate_count=" + str(candidate_count) + "\n")
+              output.write("planner_source_context_attempted_count=" + str(attempted_count) + "\n")
+              output.write("planner_source_context_recovery_attempted=" + str(recovery_attempted).lower() + "\n")
           PY
           decision="$(awk -F= '$1=="decision"{print $2}' "$PREFLIGHT_STATE_DIR/plan.out")"
           if [[ "$decision" != "READY" ]]; then
@@ -319,6 +341,10 @@ jobs:
           PLAN_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}
           PLAN_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not available' }}
           PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not available' }}
+          PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not available' }}
+          PLAN_SOURCE_CONTEXT_CANDIDATE_COUNT: ${{ steps.plan.outputs.planner_source_context_candidate_count || '0' }}
+          PLAN_SOURCE_CONTEXT_ATTEMPTED_COUNT: ${{ steps.plan.outputs.planner_source_context_attempted_count || '0' }}
+          PLAN_SOURCE_CONTEXT_RECOVERY_ATTEMPTED: ${{ steps.plan.outputs.planner_source_context_recovery_attempted || 'false' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -331,6 +357,9 @@ jobs:
             echo "- Planner block reasons (safe enum): $PLAN_BLOCK_REASONS"
             echo "- Planner source-context diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_DIAGNOSTIC"
             echo "- Planner source-read diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC"
+            echo "- Planner recovery diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC"
+            echo "- Planner recovery candidates/attempts: $PLAN_SOURCE_CONTEXT_CANDIDATE_COUNT/$PLAN_SOURCE_CONTEXT_ATTEMPTED_COUNT"
+            echo "- Planner recovery attempted: $PLAN_SOURCE_CONTEXT_RECOVERY_ATTEMPTED"
             echo "- Developer: **not run**"
             echo "- Candidate preparation: **not run**"
             echo "- Lease acquired: **false**"
@@ -359,6 +388,10 @@ jobs:
           PLANNER_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not_available' }}
+          PLANNER_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not_available' }}
+          PLANNER_SOURCE_CONTEXT_CANDIDATE_COUNT: ${{ steps.plan.outputs.planner_source_context_candidate_count || '0' }}
+          PLANNER_SOURCE_CONTEXT_ATTEMPTED_COUNT: ${{ steps.plan.outputs.planner_source_context_attempted_count || '0' }}
+          PLANNER_SOURCE_CONTEXT_RECOVERY_ATTEMPTED: ${{ steps.plan.outputs.planner_source_context_recovery_attempted || 'false' }}
           INTENT_OUTCOME: ${{ steps.intent.outcome || 'not_run' }}
         run: |
           set -euo pipefail
@@ -400,6 +433,10 @@ jobs:
               "planner_block_reasons": os.environ.get("PLANNER_BLOCK_REASONS", "not_available"),
               "planner_source_context_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_DIAGNOSTIC", "not_available"),
               "planner_source_context_read_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_READ_DIAGNOSTIC", "not_available"),
+              "planner_source_context_recovery_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC", "not_available"),
+              "planner_source_context_candidate_count": int(os.environ.get("PLANNER_SOURCE_CONTEXT_CANDIDATE_COUNT", "0")),
+              "planner_source_context_attempted_count": int(os.environ.get("PLANNER_SOURCE_CONTEXT_ATTEMPTED_COUNT", "0")),
+              "planner_source_context_recovery_attempted": os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_ATTEMPTED", "false") == "true",
               "developer_ran": False,
               "reviewer_ran": False,
               "lease_acquired": False,
