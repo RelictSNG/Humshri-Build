@@ -253,6 +253,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('base64.b64decode(values["plan_json_b64"], validate=True)', summary)
         self.assertIn('plan.get("block_reason_code")', summary)
         self.assertIn('plan.get("block_reasons")', summary)
+        self.assertIn("not isinstance(plan, dict)", summary)
+        self.assertIn("not isinstance(decision, str)", summary)
         self.assertNotIn('plan.get("summary")', summary)
         self.assertNotIn('plan.get("scope_paths")', summary)
         self.assertNotIn('plan.get("source_paths")', summary)
