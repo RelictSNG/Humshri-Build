@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-hum047-empty-context-consumed",
-  "enabled": false,
+  "request_id": "planner-only-post-pin-20261228",
+  "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "92eac6af40b09180e6dc3a573b281293192c2a4c"
 }
