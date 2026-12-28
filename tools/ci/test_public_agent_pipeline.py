@@ -258,6 +258,12 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotIn('plan.get("summary")', summary)
         self.assertNotIn('plan.get("scope_paths")', summary)
         self.assertNotIn('plan.get("source_paths")', summary)
+        self.assertIn('plan.get("source_context_diagnostic", "not_available")', summary)
+        self.assertIn('plan.get("source_context_read_diagnostic", "not_available")', summary)
+        self.assertIn('plan.get("source_context_recovery_diagnostic", "not_available")', summary)
+        self.assertIn("allowed_source_context", summary)
+        self.assertIn("allowed_source_read", summary)
+        self.assertIn("allowed_recovery", summary)
 
     def test_private_artifacts_are_never_uploaded(self):
         self.assertNotIn("actions/upload-artifact", WORKFLOW)
