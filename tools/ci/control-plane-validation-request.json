@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-size-aware-discovery-v2-20261228",
-  "source_ref": "validation/planner-size-aware-source-discovery-v2-20261228",
-  "expected_sha": "2132a263a14adb4e10c6bf6af11d0f14aa9740ef",
+  "request_id": "humshri-private-main-3619349-validation-20261228",
+  "source_ref": "main",
+  "expected_sha": "3619349b139e48eead4dafe967e257d28bce59b2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact candidate validation with final durable checkpoint documenting candidate run #189. Code unchanged from 594-test pass; verifies the checkpoint-inclusive exact source SHA."
+  "reason": "Refresh exact-source control-plane validation after private main advanced through merged Planner recovery fixes. Candidate-only validation is not an attestation for current main."
 }
