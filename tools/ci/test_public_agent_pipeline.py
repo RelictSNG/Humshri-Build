@@ -267,6 +267,13 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("counts[0] > 20", summary)
         self.assertIn("counts[1] > 20", summary)
         self.assertIn("counts[2] > 4", summary)
+        self.assertIn("source_context_recovery_attempted", summary)
+        self.assertIn("source_context_recovery_root_category", summary)
+        self.assertIn("source_context_recovery_root_source", summary)
+        self.assertIn("source_context_recovery_listing_count", summary)
+        self.assertIn("source_context_recovery_scope_match_count", summary)
+        self.assertIn("allowed_root_categories", summary)
+        self.assertIn("allowed_root_sources", summary)
 
     def test_private_artifacts_are_never_uploaded(self):
         self.assertNotIn("actions/upload-artifact", WORKFLOW)
