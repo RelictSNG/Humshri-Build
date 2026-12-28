@@ -8,6 +8,8 @@ on:
         required: true
         type: boolean
         default: false
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: read
@@ -21,6 +23,16 @@ jobs:
     if: >-
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/main' &&
+      (
+        github.event_name == 'workflow_dispatch' ||
+        (
+          github.event_name == 'issue_comment' &&
+          github.actor == 'RelictSNG' &&
+          github.event.issue.number == 188 &&
+          github.event.issue.pull_request == null &&
+          github.event.comment.body == '/planner-only-no-write'
+        )
+      ) &&
       vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
       vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'
     runs-on: ubuntu-latest
@@ -70,7 +82,7 @@ jobs:
         env:
           PINNED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}
-          AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only }}
+          AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only == true || (github.event_name == 'issue_comment' && github.actor == 'RelictSNG' && github.event.issue.number == 188 && github.event.issue.pull_request == null && github.event.comment.body == '/planner-only-no-write') }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -91,7 +103,7 @@ jobs:
           if os.environ.get("AUTHORIZE_PLANNER_ONLY") != "true":
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                   output.write("run_planner=false\n")
-              print("Planner-only dispatch approval was not selected; no private checkout, queue selection, or model stage will run.")
+              print("No valid one-run Planner-only authorization was supplied; no private checkout, queue selection, or model stage will run.")
               raise SystemExit(0)
           if os.environ.get("FIXTURE_ACCEPTED") != "true":
               raise SystemExit("Planner inference is blocked until the offline automation fixture is formally accepted.")
