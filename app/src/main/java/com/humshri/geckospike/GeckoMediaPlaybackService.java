@@ -72,6 +72,13 @@ public final class GeckoMediaPlaybackService extends Service {
         }
     }
 
+    /** Clear only the listener owned by the Activity being destroyed. */
+    public static void clearCommandListener(CommandListener listener) {
+        if (commandListener == listener) {
+            commandListener = null;
+        }
+    }
+
     public static void update(Context context, boolean playing, String title, String artist) {
         update(context, playing, title, artist,
                 PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0L, 1f);
