@@ -358,6 +358,23 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotIn("merge_pull_request", WORKFLOW)
         self.assertNotIn("workflow_run:", WORKFLOW)
 
+    def test_planner_only_issue_comment_trigger_is_fixed_and_owner_only(self):
+        workflow = MANUAL_PREFLIGHT_WORKFLOW
+        self.assertIn("issue_comment:", workflow)
+        self.assertIn("types: [created]", workflow)
+        self.assertIn("github.event_name == 'issue_comment'", workflow)
+        self.assertIn("github.actor == 'RelictSNG'", workflow)
+        self.assertIn("github.event.issue.number == 188", workflow)
+        self.assertIn("github.event.issue.pull_request == null", workflow)
+        self.assertIn("github.event.comment.body == '/planner-only-no-write'", workflow)
+        self.assertIn("inputs.authorize_planner_only == true", workflow)
+        self.assertIn('if request["enabled"]:', workflow)
+        self.assertIn('FIXTURE_ACCEPTED', workflow)
+        self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", workflow)
+        self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", workflow)
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertIn("permissions:\\n  contents: read", workflow)
+
 
 if __name__ == "__main__":
     unittest.main()
