@@ -321,6 +321,8 @@ jobs:
           allowed_recovery = {
               "not_available", "not_needed", "not_started", "no_eligible_candidates",
               "discovery_pending", "recovered", "selected_file_read_failed",
+              "discovery_selected_no_paths", "discovery_selected_unlisted_path",
+              "discovery_selected_over_budget",
               "no_verified_path_selected", "listing_invalid_or_truncated", "listing_failed",
               "insufficient_read_budget", "not_recoverable_read_failure",
           }
