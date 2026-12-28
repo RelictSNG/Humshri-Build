@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-main-validation-post-merge-20261229",
-  "source_ref": "main",
-  "expected_sha": "f84a3cbb2af35737747472705c544a47823004e8",
+  "request_id": "infra-planner-transport-pr246-exact-candidate-20261229",
+  "source_ref": "fix/infra-queue-transport-allowlist-20261229",
+  "expected_sha": "1ea978f7c2538e5446e44a64ed8b46c95899c7f1",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-main validation after merging the free-compatible infrastructure queue trigger; no inference."
+  "reason": "Exact-source validation of PR 246 transport allowlist fix before merge; no inference."
 }
