@@ -102,6 +102,11 @@ jobs:
               "github.run_attempt == 1",
               "secrets.CLOUDFLARE_API_TOKEN",
               "No lease, issue write, branch, PR",
+              "plan_json_b64=",
+              "Planner summary:",
+              "Authorized write scope:",
+              "Verified source files:",
+              "base64.b64decode",
           ):
               if required not in infra_workflow:
                   raise SystemExit("infrastructure Planner security contract missing: " + required)
