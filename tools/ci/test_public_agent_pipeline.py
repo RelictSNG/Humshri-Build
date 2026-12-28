@@ -140,13 +140,14 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist",
             "protected_path_in_scope", "source_path_outside_agent_allowlist",
             "protected_source_path", "high_risk_requires_infrastructure_gate",
-            "infrastructure_task_requires_dedicated_gate",
+            "infrastructure_task_requires_dedicated_gate", "model_decision_blocked",
         ):
             with self.subTest(reason=reason):
                 self.assertIn(reason, MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('base64.b64decode(values["plan_json_b64"], validate=True)', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('output.write("planner_decision=" + decision + "\\n")', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('output.write("planner_block_reasons="', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("planner_source_context_recovery_selected_count", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('"planner_decision": os.environ.get("PLANNER_DECISION", "not_available")', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('"planner_block_reasons": os.environ.get("PLANNER_BLOCK_REASONS", "not_available")', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("Planner block reasons (safe enum)", MANUAL_PREFLIGHT_WORKFLOW)

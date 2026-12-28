@@ -56,7 +56,7 @@ jobs:
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
           expected = {
               "source_ref": "main",
-              "source_sha": "dad9ab7575d21c71d4ce9c8ed4ee8ac90617b304",
+              "source_sha": "fba8d501ff233511e98057df48fb917c76185af8",
               "application_baseline_ref": "ci/humshri-0045-baseline",
               "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
           }
@@ -292,7 +292,7 @@ jobs:
               "empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist",
               "protected_path_in_scope", "source_path_outside_agent_allowlist",
               "protected_source_path", "high_risk_requires_infrastructure_gate",
-              "infrastructure_task_requires_dedicated_gate",
+              "infrastructure_task_requires_dedicated_gate", "model_decision_blocked",
           }
           reasons = plan.get("block_reasons")
           if not isinstance(reasons, list) or any(not isinstance(item, str) or item not in allowed for item in reasons):
@@ -330,6 +330,7 @@ jobs:
               raise SystemExit("Planner recovery diagnostic is outside the safe enum allowlist.")
           candidate_count = plan.get("source_context_candidate_count", 0)
           attempted_count = plan.get("source_context_attempted_count", 0)
+          recovery_selected_count = plan.get("source_context_recovery_selected_count", 0)
           recovery_attempted = plan.get("source_context_recovery_attempted", False)
           root_category = plan.get("source_context_recovery_root_category", "not_available")
           allowed_root_categories = {
@@ -343,6 +344,8 @@ jobs:
                   or not 0 <= candidate_count <= 20
                   or isinstance(attempted_count, bool) or not isinstance(attempted_count, int)
                   or not 0 <= attempted_count <= 20
+                  or isinstance(recovery_selected_count, bool) or not isinstance(recovery_selected_count, int)
+                  or not 0 <= recovery_selected_count <= 4
                   or not isinstance(recovery_attempted, bool)
                   or not isinstance(root_category, str) or root_category not in allowed_root_categories
                   or not isinstance(root_source, str) or root_source not in allowed_root_sources
@@ -359,6 +362,7 @@ jobs:
               output.write("planner_source_context_recovery_diagnostic=" + recovery + "\n")
               output.write("planner_source_context_candidate_count=" + str(candidate_count) + "\n")
               output.write("planner_source_context_attempted_count=" + str(attempted_count) + "\n")
+              output.write("planner_source_context_recovery_selected_count=" + str(recovery_selected_count) + "\n")
               output.write("planner_source_context_recovery_attempted=" + str(recovery_attempted).lower() + "\n")
               output.write("planner_source_context_recovery_root_category=" + root_category + "\n")
               output.write("planner_source_context_recovery_root_source=" + root_source + "\n")
@@ -384,6 +388,7 @@ jobs:
           PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not available' }}
           PLAN_SOURCE_CONTEXT_CANDIDATE_COUNT: ${{ steps.plan.outputs.planner_source_context_candidate_count || '0' }}
           PLAN_SOURCE_CONTEXT_ATTEMPTED_COUNT: ${{ steps.plan.outputs.planner_source_context_attempted_count || '0' }}
+          PLAN_SOURCE_CONTEXT_RECOVERY_SELECTED_COUNT: ${{ steps.plan.outputs.planner_source_context_recovery_selected_count || '0' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_ATTEMPTED: ${{ steps.plan.outputs.planner_source_context_recovery_attempted || 'false' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_CATEGORY: ${{ steps.plan.outputs.planner_source_context_recovery_root_category || 'not_available' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE: ${{ steps.plan.outputs.planner_source_context_recovery_root_source || 'not_available' }}
@@ -403,6 +408,7 @@ jobs:
             echo "- Planner source-read diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC"
             echo "- Planner recovery diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC"
             echo "- Planner recovery candidates/attempts: $PLAN_SOURCE_CONTEXT_CANDIDATE_COUNT/$PLAN_SOURCE_CONTEXT_ATTEMPTED_COUNT"
+            echo "- Planner recovery selected verified files: $PLAN_SOURCE_CONTEXT_RECOVERY_SELECTED_COUNT"
             echo "- Planner recovery attempted: $PLAN_SOURCE_CONTEXT_RECOVERY_ATTEMPTED"
             echo "- Planner recovery root category/source: $PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_CATEGORY/$PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE"
             echo "- Planner recovery listing count: $PLAN_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT"
@@ -438,6 +444,7 @@ jobs:
           PLANNER_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_CANDIDATE_COUNT: ${{ steps.plan.outputs.planner_source_context_candidate_count || '0' }}
           PLANNER_SOURCE_CONTEXT_ATTEMPTED_COUNT: ${{ steps.plan.outputs.planner_source_context_attempted_count || '0' }}
+          PLANNER_SOURCE_CONTEXT_RECOVERY_SELECTED_COUNT: ${{ steps.plan.outputs.planner_source_context_recovery_selected_count || '0' }}
           PLANNER_SOURCE_CONTEXT_RECOVERY_ATTEMPTED: ${{ steps.plan.outputs.planner_source_context_recovery_attempted || 'false' }}
           PLANNER_SOURCE_CONTEXT_RECOVERY_ROOT_CATEGORY: ${{ steps.plan.outputs.planner_source_context_recovery_root_category || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE: ${{ steps.plan.outputs.planner_source_context_recovery_root_source || 'not_available' }}
@@ -466,6 +473,9 @@ jobs:
           listing_count = int(os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT", "0"))
           if not 0 <= listing_count <= 50:
               raise SystemExit("Planner recovery listing count is outside the safe range.")
+          recovery_selected_count = int(os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_SELECTED_COUNT", "0"))
+          if not 0 <= recovery_selected_count <= 4:
+              raise SystemExit("Planner recovery selected-file count is outside the safe range.")
           scope_match_count = int(os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_SCOPE_MATCH_COUNT", "0"))
           if not 0 <= scope_match_count <= 20:
               raise SystemExit("Planner recovery scope match count is outside the safe range.")
@@ -499,6 +509,7 @@ jobs:
               "planner_source_context_recovery_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC", "not_available"),
               "planner_source_context_candidate_count": int(os.environ.get("PLANNER_SOURCE_CONTEXT_CANDIDATE_COUNT", "0")),
               "planner_source_context_attempted_count": int(os.environ.get("PLANNER_SOURCE_CONTEXT_ATTEMPTED_COUNT", "0")),
+              "planner_source_context_recovery_selected_count": recovery_selected_count,
               "planner_source_context_recovery_attempted": os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_ATTEMPTED", "false") == "true",
               "planner_source_context_recovery_root_category": root_category,
               "planner_source_context_recovery_root_source": root_source,
