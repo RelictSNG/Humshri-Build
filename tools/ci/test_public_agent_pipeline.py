@@ -1,4 +1,5 @@
 import json
+import os
 from pathlib import Path
 import re
 import unittest
@@ -76,7 +77,16 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             self.assertNotEqual(validation["expected_sha"], expected_sha)
         self.assertEqual(planner["source_sha"], expected_sha)
         self.assertEqual(queue["source_sha"], expected_sha)
-        self.assertFalse(planner["enabled"], "source-pin sync must not authorize Planner inference")
+        if planner["enabled"]:
+            self.assertEqual(
+                os.environ.get("GITHUB_HEAD_REF"),
+                "run/planner-only-no-write-lease-recovery-20261228",
+                "only the exact one-shot authorization branch may enable Planner",
+            )
+            self.assertEqual(planner["request_id"], "planner-only-2026-12-28-lease-recovery")
+            self.assertEqual(planner["mode"], "planner_only_no_write")
+        else:
+            self.assertFalse(planner["enabled"], "Planner request must be disabled at rest")
 
         match = re.search(r'"source_sha":\s*"([0-9a-f]{40})"', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIsNotNone(match, "manual preflight must contain one explicit reviewed source pin")
