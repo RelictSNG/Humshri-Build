@@ -394,6 +394,7 @@ jobs:
           PLAN_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not available' }}
           PLAN_DECISION: ${{ steps.plan.outputs.planner_decision || 'not available' }}
           PLAN_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}
+          PLAN_MODEL_BLOCK_REASON_CODE: ${{ steps.plan.outputs.planner_model_block_reason_code || 'not available' }}
           PLAN_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not available' }}
           PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not available' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not available' }}
