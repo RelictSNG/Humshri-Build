@@ -1,7 +1,7 @@
 {
-  "request_id": "planner-empty-context-candidate-v15-20261228",
+  "request_id": "planner-empty-context-candidate-v16-20261228",
   "source_ref": "validation/planner-empty-context-fallback-v6-20261228",
-  "expected_sha": "5e0d796f02987f5e1eafc9945abfc804d13aad3c",
+  "expected_sha": "2fe9cf81a9166e5485197432aaa2f47b13bd0bfd",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
