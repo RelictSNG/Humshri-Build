@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-browser-task-blocked-consumed",
+  "request_id": "planner-only-infrastructure-contract-not-enabled",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "92eac6af40b09180e6dc3a573b281293192c2a4c"
+  "source_sha": "b9078dc60fe7c46336a759d8ac5a0735bc5f9a9c"
 }
