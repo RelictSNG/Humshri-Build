@@ -1,6 +1,6 @@
 {
   "request_id": "planner-large-source-excerpts-20261228",
-  "source_ref": "ci/planner-large-source-excerpts-20261228",
+  "source_ref": "validation/planner-large-source-excerpts-20261228",
   "expected_sha": "d74f55934ba37d9051de6f703887a7739804eb8c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
