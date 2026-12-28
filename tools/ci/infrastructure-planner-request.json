@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-20261229-03",
-  "enabled": false,
-  "zero_cost_confirmed": false,
+  "request_id": "infra-planner-20261229-04",
+  "enabled": true,
+  "zero_cost_confirmed": true,
   "source_sha": "687661be1a4da0fe7c6edd9d3111af7ad6df62db"
 }
