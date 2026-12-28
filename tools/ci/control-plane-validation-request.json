@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-multifile-v4-20261228",
-  "source_ref": "validation/planner-multifile-context-v4-20261228",
-  "expected_sha": "230d0464054a4099e4084d6850476c47da129773",
+  "request_id": "humshri-planner-multifile-v5-20261228",
+  "source_ref": "validation/planner-multifile-context-v5-20261228",
+  "expected_sha": "8b51c7bb7a15ca23e9852d7d8870a0eaa404f00a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-off offline candidate validation after restoring legacy candidate-attempt metric semantics and separating recovery-selected file count. Production and queue pins remain on validated private main d75074."
+  "reason": "One-off offline candidate validation with fixed-name subtests isolating the single failing assertion from validation #200; removes a duplicate fixture size key. Production and queue pins remain on private main d75074d17427510b0b67f99a796c222f697af75c."
 }
