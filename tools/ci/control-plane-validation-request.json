@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-empty-context-candidate-v16-20261228",
-  "source_ref": "validation/planner-empty-context-fallback-v6-20261228",
-  "expected_sha": "2fe9cf81a9166e5485197432aaa2f47b13bd0bfd",
+  "request_id": "planner-main-92eac6-20261228",
+  "source_ref": "main",
+  "expected_sha": "92eac6af40b09180e6dc3a573b281293192c2a4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact validation of bounded Planner source-context recovery candidate v11; adds safe assertion checkpoints for remaining recovery diagnostics."
+  "reason": "Exact validation of the merged private main containing bounded Planner source-context recovery."
 }
