@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-root-metadata-main-20261228",
-  "source_ref": "main",
-  "expected_sha": "a7c7c36702b688781c6893e0a7bffbf02bca45d8",
+  "request_id": "humshri-planner-scope-path-fallback-candidate-20261228",
+  "source_ref": "validation/planner-scope-path-fallback-20261228",
+  "expected_sha": "fa5350d4a8192aad2df2b1c54d47845a2ba6467d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged-main validation after safe Planner recovery root category/source/listing-count metadata is preserved through the final plan. Full network-disabled suite, task registry, project-state, workflow contracts and actionlint only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact candidate validation for deterministic source recovery from exact intersections of already-validated write-scope paths with the pinned list_paths result; only paths in the pinned listing are read, bounded by the existing remaining read budget. Full network-disabled Python suite and control-plane contracts only."
 }

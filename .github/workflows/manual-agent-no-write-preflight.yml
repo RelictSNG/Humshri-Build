@@ -338,6 +338,7 @@ jobs:
           root_source = plan.get("source_context_recovery_root_source", "not_available")
           allowed_root_sources = {"not_available", "scope", "candidate"}
           listing_count = plan.get("source_context_recovery_listing_count", 0)
+          scope_match_count = plan.get("source_context_recovery_scope_match_count", 0)
           if (isinstance(candidate_count, bool) or not isinstance(candidate_count, int)
                   or not 0 <= candidate_count <= 20
                   or isinstance(attempted_count, bool) or not isinstance(attempted_count, int)
@@ -346,7 +347,9 @@ jobs:
                   or not isinstance(root_category, str) or root_category not in allowed_root_categories
                   or not isinstance(root_source, str) or root_source not in allowed_root_sources
                   or isinstance(listing_count, bool) or not isinstance(listing_count, int)
-                  or not 0 <= listing_count <= 50):
+                  or not 0 <= listing_count <= 50
+                  or isinstance(scope_match_count, bool) or not isinstance(scope_match_count, int)
+                  or not 0 <= scope_match_count <= 20):
               raise SystemExit("Planner recovery metadata is outside the safe bounded schema.")
           with open(sys.argv[2], "a", encoding="utf-8") as output:
               output.write("planner_decision=" + decision + "\n")
@@ -360,6 +363,7 @@ jobs:
               output.write("planner_source_context_recovery_root_category=" + root_category + "\n")
               output.write("planner_source_context_recovery_root_source=" + root_source + "\n")
               output.write("planner_source_context_recovery_listing_count=" + str(listing_count) + "\n")
+              output.write("planner_source_context_recovery_scope_match_count=" + str(scope_match_count) + "\n")
           PY
           decision="$(awk -F= '$1=="decision"{print $2}' "$PREFLIGHT_STATE_DIR/plan.out")"
           if [[ "$decision" != "READY" ]]; then
@@ -384,6 +388,7 @@ jobs:
           PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_CATEGORY: ${{ steps.plan.outputs.planner_source_context_recovery_root_category || 'not_available' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE: ${{ steps.plan.outputs.planner_source_context_recovery_root_source || 'not_available' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT: ${{ steps.plan.outputs.planner_source_context_recovery_listing_count || '0' }}
+          PLAN_SOURCE_CONTEXT_RECOVERY_SCOPE_MATCH_COUNT: ${{ steps.plan.outputs.planner_source_context_recovery_scope_match_count || '0' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -401,6 +406,7 @@ jobs:
             echo "- Planner recovery attempted: $PLAN_SOURCE_CONTEXT_RECOVERY_ATTEMPTED"
             echo "- Planner recovery root category/source: $PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_CATEGORY/$PLAN_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE"
             echo "- Planner recovery listing count: $PLAN_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT"
+            echo "- Planner recovery exact scope-path matches: $PLAN_SOURCE_CONTEXT_RECOVERY_SCOPE_MATCH_COUNT"
             echo "- Developer: **not run**"
             echo "- Candidate preparation: **not run**"
             echo "- Lease acquired: **false**"
@@ -436,6 +442,7 @@ jobs:
           PLANNER_SOURCE_CONTEXT_RECOVERY_ROOT_CATEGORY: ${{ steps.plan.outputs.planner_source_context_recovery_root_category || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE: ${{ steps.plan.outputs.planner_source_context_recovery_root_source || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT: ${{ steps.plan.outputs.planner_source_context_recovery_listing_count || '0' }}
+          PLANNER_SOURCE_CONTEXT_RECOVERY_SCOPE_MATCH_COUNT: ${{ steps.plan.outputs.planner_source_context_recovery_scope_match_count || '0' }}
           INTENT_OUTCOME: ${{ steps.intent.outcome || 'not_run' }}
         run: |
           set -euo pipefail
@@ -459,6 +466,9 @@ jobs:
           listing_count = int(os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT", "0"))
           if not 0 <= listing_count <= 50:
               raise SystemExit("Planner recovery listing count is outside the safe range.")
+          scope_match_count = int(os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_SCOPE_MATCH_COUNT", "0"))
+          if not 0 <= scope_match_count <= 20:
+              raise SystemExit("Planner recovery scope match count is outside the safe range.")
           queue = os.environ.get("QUEUE_OUTCOME", "not_run")
           planner = os.environ.get("PLANNER_OUTCOME", "not_run")
           intent = os.environ.get("INTENT_OUTCOME", "not_run")
@@ -493,6 +503,7 @@ jobs:
               "planner_source_context_recovery_root_category": root_category,
               "planner_source_context_recovery_root_source": root_source,
               "planner_source_context_recovery_listing_count": listing_count,
+              "planner_source_context_recovery_scope_match_count": scope_match_count,
               "developer_ran": False,
               "reviewer_ran": False,
               "lease_acquired": False,
