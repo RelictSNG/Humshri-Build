@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-size-aware-discovery-candidate-20261228",
-  "source_ref": "validation/planner-size-aware-source-discovery-20261228",
-  "expected_sha": "45d0dd619954f4662078999d5859ee05997a7891",
+  "request_id": "humshri-planner-size-aware-discovery-v2-20261228",
+  "source_ref": "validation/planner-size-aware-source-discovery-v2-20261228",
+  "expected_sha": "2132a263a14adb4e10c6bf6af11d0f14aa9740ef",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact candidate validation for size-aware Planner source discovery: path_sizes from the pinned Git tree, exact remaining read-count and conservative byte budgets, deterministic scope-path selection only when listed sizes fit, and rejection of over-byte selections. Full network-disabled suite and control-plane contracts only."
+  "reason": "Exact candidate validation with final durable checkpoint documenting candidate run #189. Code unchanged from 594-test pass; verifies the checkpoint-inclusive exact source SHA."
 }
