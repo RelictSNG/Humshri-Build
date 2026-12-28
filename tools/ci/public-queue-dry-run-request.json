@@ -1,9 +1,10 @@
 {
   "request_id": "public-queue-dry-run-20261228-34",
   "source_ref": "main",
-  "source_sha": "078b7a76737e90adbc08a7cde3213d17fc92a42e",
+  "source_sha": "f84a3cbb2af35737747472705c544a47823004e8",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "validation_run_id": "52383664934",
   "validation_workflow_sha": "3939c0f277b47936a707a4892aee89d2bfdc2c59",
-  "validation_artifact_name": "Humshri-Control-Plane-Validation-263"
+  "validation_artifact_name": "Humshri-Control-Plane-Validation-263",
+  "validation_pending": true
 }

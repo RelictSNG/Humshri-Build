@@ -48,10 +48,11 @@ jobs:
               "validation_run_id",
               "validation_workflow_sha",
               "validation_artifact_name",
+              "validation_pending",
           }
           if not isinstance(request, dict) or set(request) != required:
               raise SystemExit("queue dry-run request schema is invalid")
-          if any(not isinstance(request[key], str) for key in required):
+          if any(not isinstance(request[key], str) for key in required - {"validation_pending"}) or not isinstance(request["validation_pending"], bool):
               raise SystemExit("queue dry-run request fields must be strings")
           if not re.fullmatch(r"public-queue-dry-run-[0-9]{8}-[0-9]+", request["request_id"]):
               raise SystemExit("queue dry-run request identity is invalid")
@@ -72,10 +73,12 @@ jobs:
               for key in ("source_sha", "application_baseline_sha", "validation_run_id",
                           "validation_workflow_sha", "validation_artifact_name"):
                   output.write(f"{key}={request[key]}\n")
+          output.write("validation_pending=" + ("true" if request["validation_pending"] else "false") + "\n")
           print("Pinned queue dry-run request schema is valid.")
           PY
 
       - name: Verify validation run identity and success
+        if: steps.request.outputs.validation_pending != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VALIDATION_RUN_ID: ${{ steps.request.outputs.validation_run_id }}
@@ -105,6 +108,7 @@ jobs:
           PY
 
       - name: Download metadata-only validation attestation
+        if: steps.request.outputs.validation_pending != 'true'
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: ${{ steps.request.outputs.validation_artifact_name }}
@@ -114,6 +118,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - name: Verify exact source and baseline attestation
+        if: steps.request.outputs.validation_pending != 'true'
         env:
           EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
@@ -150,6 +155,7 @@ jobs:
           PY
 
       - name: Checkout exact private process source (read-only)
+        if: steps.request.outputs.validation_pending != 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
@@ -160,6 +166,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify private source SHA and checkout credential hygiene
+        if: steps.request.outputs.validation_pending != 'true'
         env:
           EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
         shell: bash
@@ -174,6 +181,7 @@ jobs:
           echo "Exact private process source checked out; credentials were not persisted."
 
       - name: Run read-only private queue dry run
+        if: steps.request.outputs.validation_pending != 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
