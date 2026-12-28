@@ -144,7 +144,7 @@ class HumshriPipActivity : ComponentActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        (application as HumshriApplication).getGeckoRuntime().configurationChanged(newConfig)
+        GeckoRuntimeProvider.get(applicationContext).configurationChanged(newConfig)
     }
 
     override fun onPause() {
