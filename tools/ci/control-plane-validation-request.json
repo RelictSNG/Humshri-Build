@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-explicit-planner-recovery-postmerge-20261228",
-  "source_ref": "main",
-  "expected_sha": "f281c464fb7cbd70127e479ab78a9d4149f94834",
+  "request_id": "humshri-planner-discovery-scope-canonicalization-20261228",
+  "source_ref": "validation/planner-discovery-scope-canonicalization",
+  "expected_sha": "fc3912da56f3be504c1ab067076f57093f592e62",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of canonical private main after PR #226 restricted expired PLANNING lease recovery to explicitly flagged Planner-only dry-runs. Full Python agent and project-state tests; no live inference, lease mutation, Developer/Reviewer, publication, Android build or device test."
+  "reason": "Exact-source, networkless full Python and project-state validation of PR #227. The change makes source-path discovery retain the coordinator-validated preliminary write scope rather than trusting model-returned scope_paths. No inference, lease, write stage, Android build, or device test."
 }
