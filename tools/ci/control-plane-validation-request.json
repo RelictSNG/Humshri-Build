@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-large-source-selection-v4-20261228",
+  "request_id": "planner-selector-private-main-20261228",
   "source_ref": "main",
-  "expected_sha": "e3f83a5019a63f4a36fae463b9e0c48ae222d8b9",
+  "expected_sha": "261d4338a55ba6afe287758a2c2e8c16daca23b4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate final source selector regression with set-based source membership assertion; order is not a contract, while the exact four verified source files and batch read sequence remain asserted."
+  "reason": "Validate exact private main after merging the excerpt-aware source-selection fix and its 606-test regression suite."
 }
