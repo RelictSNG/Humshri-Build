@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-multifile-v6-20261228",
-  "source_ref": "validation/planner-multifile-context-v6-20261228",
-  "expected_sha": "c6a1ccac3ee94132695bd2cdf7e927b02333e8e1",
+  "request_id": "humshri-planner-postmerge-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "a5dadf2ce87e2075c0dd9e0732d0afb9c5d18f3e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-off offline validation of source-confirmed fix: pass the batch executor diagnostic_code string to the finite diagnostic mapper, enabling the existing missing-path recovery branch. Candidate #201 isolated this exact recovery path failure. Production and queue pins remain on private main d75074d17427510b0b67f99a796c222f697af75c."
+  "reason": "Exact post-merge validation of private main after merging PR #214. The exact pre-merge candidate passed run #202 (594/594 tests); this run verifies the resulting canonical main SHA before any public production source pins are advanced. No live inference, leases, write stages, Android build, or device test."
 }
