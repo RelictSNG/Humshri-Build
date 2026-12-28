@@ -1,6 +1,6 @@
 {
   "request_id": "humshri-planner-size-aware-main-validation-20261228",
-  "source_ref": "main",
+  "source_ref": "validation/planner-size-aware-main-20261228",
   "expected_sha": "5a0c926331914194a39bed2a55f388266095a94a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
