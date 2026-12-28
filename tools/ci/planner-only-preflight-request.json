@@ -2,5 +2,5 @@
   "request_id": "planner-only-2026-12-28-source-discovery-reset",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "94f20ed1c02ec4264342c91d286418ae8681804d"
+  "source_sha": "fd10be0b2e7c66f28c8a829570a6017470d53986"
 }
