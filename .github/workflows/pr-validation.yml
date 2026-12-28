@@ -110,7 +110,8 @@ jobs:
           ):
               if required not in infra_workflow:
                   raise SystemExit("infrastructure Planner security contract missing: " + required)
-          queue_workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")\n          if "pull_request" in queue_workflow or "pull_request_target" in queue_workflow or "schedule:" in queue_workflow:
+          queue_workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
+          if "pull_request" in queue_workflow or "pull_request_target" in queue_workflow or "schedule:" in queue_workflow:
               raise SystemExit("public queue dry-run must not run on PRs or schedule")
           for required in (
               "workflow_dispatch:",
