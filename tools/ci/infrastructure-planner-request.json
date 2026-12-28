@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-free-tier-owner-approved-20261229",
-  "enabled": false,
-  "zero_cost_confirmed": false,
+  "request_id": "infra-planner-owner-approved-one-shot-20261229",
+  "enabled": true,
+  "zero_cost_confirmed": true,
   "source_sha": "c2097eacf68ec63af85dfad9d9499b6f9bfd25c4"
 }
