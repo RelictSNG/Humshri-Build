@@ -119,7 +119,8 @@ The public audit workflow already has the six-hour schedule and runs after publi
 
 The Guardian distinguishes live refs from recorded snapshots:
 
-- Pipeline and validation request SHAs are the exact execution pins. They must match live private main, and the two requests must agree with each other.
+- Pipeline and validation request SHAs are the exact approved execution pins and must agree with each other and the README synchronization target. They are not required to equal the moving private `main` ref: validation attests an immutable source commit.
+- The approved source commit must be an ancestor of live private `main`. Any commits after that pin are compared through GitHub's commit-comparison API. Only the three explicitly reviewed metadata-only continuity files (`PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md`, `PROJECT_MEMORY/NEXT_SESSION.md`, and `PROJECT_MEMORY/PLANNER_POST_READ_STRUCTURED_REPAIR_2026-12-28.md`) are currently allowlisted; any other post-pin file change is an execution-source drift error and requires fresh exact-source validation and pin synchronization.
 - The README synchronization target describes that approved execution pin and is compared with the request pins. The private agent-status Markdown is historical narrative; it is deliberately not treated as a machine-readable live ref because changing that file changes the private main SHA it would be expected to contain.
 - The application baseline is a separate ref. Its request pins and README pin must match the live baseline branch head; it is not the private repository main.
 - PROJECT_MEMORY/PROJECT_STATE.json declares freshness.type=point-in-time. Its recorded branch heads and open-PR count are historical observations, not live invariants. The Guardian checks that its timestamp is valid and reports snapshots older than 24 hours as warnings. It does not fail the audit merely because live refs or PR counts changed after the snapshot.
@@ -257,3 +258,10 @@ The audit still reports `PROJECT_STATE_SNAPSHOT_EXPIRED` as a warning because th
 - Post-merge Guardian audit [#604](https://github.com/RelictSNG/Humshri-Build/actions/runs/52187513246) completed with result **clean** and `No drift detected`. Worker invalid-signature smoke also passed.
 - Public PR checks passed: PR validation, workflow security, Dependency Review and Gradle dependency submission. The Android-specific build/test steps were skipped for these documentation/config-only changes; no Android APK was built.
 - Agent pipeline and Planner-only request remain disabled. Scheduled Guardian acceptance is still pending; the successful #604 run was event=push, not schedule. No Android source, APK, release, signing material, secrets, variables, Worker deployment or Cloudflare setting changed.
+
+
+## Guardian checkpoint — 2026-12-28 — approved-source ancestry semantics
+
+The production pipeline intentionally pins the exact validated private source commit `5ba463702ace2dde242ba6f4edd32ef2139e3a7d`, while private `main` advanced to `ab67674db7838ebba03e0dc74a46513bd9253473` through two documentation-only continuity commits. GitHub's commit comparison confirmed that the only post-pin changes were the three allowlisted `PROJECT_MEMORY/*.md` records. Guardian run [#816](https://github.com/RelictSNG/Humshri-Build/actions/runs/52324882720) nevertheless failed because the implementation incorrectly required the approved execution pin to equal live private `main`. This was a false positive in the audit model, not evidence that the execution source was unvalidated.
+
+The repair makes Guardian verify that the pinned source is an ancestor of private `main`, then inspect every post-pin changed path. It accepts only the three explicitly allowlisted documentation continuity files and fails closed for executable or unreviewed changes, missing comparison evidence, malformed pins, or diverged history. Pipeline, validation, and README pins must still agree exactly; the application baseline remains pinned to its live approved branch head. This does not change the production pins, task registry, $0 gate, agent activation variable, secrets, leases, or Android source.
