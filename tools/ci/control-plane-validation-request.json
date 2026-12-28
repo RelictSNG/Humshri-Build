@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-block-reason-main-final-20261228",
+  "request_id": "planner-large-source-selection-v1-20261228",
   "source_ref": "main",
-  "expected_sha": "ef92fb0aa96a0fe2d089ad31c5ccafb0e9f63b01",
+  "expected_sha": "4743b468bfa0ed61cd6d79dd571b7b76ec67a49b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after fixing Planner block_reason_code contract tests and all required fixture/prompt/diagnostic allowlists."
+  "reason": "Validate the exact private Planner source-selection fix: use bounded excerpt cost before rejecting large source candidates; regression test covers 123,810-byte BrowserController.kt under the 12 KiB context cap."
 }
