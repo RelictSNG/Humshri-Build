@@ -1,8 +1,8 @@
 {
   "schema_version": 1,
   "fixture_id": "humshri-automation-e2e-v1",
-  "private_source_ref": "main",
-  "private_source_sha": "fba8d501ff233511e98057df48fb917c76185af8",
+  "private_source_ref": "candidate",
+  "private_source_sha": "4e23fbdce0b9f39660a2097f831887c10becda2a",
   "synthetic_base_ref": "ci/humshri-0045-baseline",
   "synthetic_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "suite": [
@@ -32,5 +32,5 @@
     "tests.agent_runtime.test_task_registry",
     "tests.agent_runtime.test_pipeline_contracts"
   ],
-  "private_base_sha": "dad9ab7575d21c71d4ce9c8ed4ee8ac90617b304"
+  "private_base_sha": "fba8d501ff233511e98057df48fb917c76185af8"
 }
