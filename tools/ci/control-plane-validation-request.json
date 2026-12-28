@@ -1,9 +1,9 @@
 {
-  "request_id": "agent-infra-isolation-b9078dc-20261228",
+  "request_id": "agent-infra-checkpoint-c45c027-20261228",
   "source_ref": "main",
-  "expected_sha": "b9078dc60fe7c46336a759d8ac5a0735bc5f9a9c",
+  "expected_sha": "c45c0271d420baad9c4c6b3b1d3d7927fab5d423",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless validation of isolated infrastructure task contract; application baseline unchanged."
+  "reason": "Exact-source networkless validation of isolated infrastructure contract and durable checkpoint."
 }
