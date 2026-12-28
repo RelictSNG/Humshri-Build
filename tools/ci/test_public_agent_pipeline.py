@@ -158,7 +158,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         push_noop = MANUAL_PREFLIGHT_WORKFLOW.split('if event_name == "push":', 1)[1].split('if request["enabled"]:', 1)[0]
         self.assertIn('if not request["enabled"]:', push_noop)
         self.assertIn("run_planner=false", push_noop)
-        self.assertNotIn("FIXTURE_ACCEPTED", push_noop)
+        self.assertLess(push_noop.index('if not request["enabled"]:'), push_noop.index('if os.environ.get("FIXTURE_ACCEPTED") != "true":'))
         self.assertIn('FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", MANUAL_PREFLIGHT_WORKFLOW)
         lines = MANUAL_PREFLIGHT_WORKFLOW.splitlines()
