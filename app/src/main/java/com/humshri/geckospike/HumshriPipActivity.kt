@@ -142,6 +142,11 @@ class HumshriPipActivity : ComponentActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        (application as HumshriApplication).getGeckoRuntime().configurationChanged(newConfig)
+    }
+
     override fun onPause() {
         PipDiagnostics.record(this, "PIP_ACTIVITY_ON_PAUSE inPip=$isInPictureInPictureMode finishing=$isFinishing changingConfig=$isChangingConfigurations")
         super.onPause()
