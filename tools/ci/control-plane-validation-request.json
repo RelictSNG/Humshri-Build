@@ -1,9 +1,9 @@
 {
-  "request_id": "pipeline-trigger-validation-20261229-02",
+  "request_id": "queue-push-fix-validation-20261229",
   "source_ref": "main",
-  "expected_sha": "3a76844d4d86a059c278da9198c5b4e97484834e",
+  "expected_sha": "89048702939a009abf7c5a9d090033a1a817dec0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate newly merged guarded push trigger and exact pinned private source before one-shot agent pipeline activation."
+  "reason": "Validate the guarded public push event support in the private issue queue selector before retrying the full agent pipeline."
 }
