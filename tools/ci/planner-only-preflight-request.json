@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-scope-match-reset",
+  "request_id": "planner-only-2026-12-28-size-aware-main-disabled",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "3619349b139e48eead4dafe967e257d28bce59b2"
+  "source_sha": "5a0c926331914194a39bed2a55f388266095a94a"
 }
