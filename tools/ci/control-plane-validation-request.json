@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-post-envelope-fix-main-20261229",
-  "source_ref": "main",
-  "expected_sha": "4e824e97e44899c9e102c088ec528218e5a394e0",
+  "request_id": "infra-planner-safe-diagnostic-candidate-20261229",
+  "source_ref": "fix/infra-planner-safe-shape-diagnostic",
+  "expected_sha": "4f7236c863b581cd5c39d11e665b8b226ed67d1a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-main validation after preserving validated infrastructure task envelope fields through Planner normalization; no inference."
+  "reason": "Validate safe allowlisted infrastructure Planner shape diagnostics in legacy runner mode; no inference."
 }
