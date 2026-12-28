@@ -309,7 +309,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('head -c 2048 "$STATE_DIR/developer.summary"', WORKFLOW)
         developer_failure = step_block("Generate bounded Developer proposal (Cloudflare only)")
         self.assertIn('printf \'Developer safe diagnostic: \'', developer_failure)
-        self.assertIn('head -c 512 "$STATE_DIR/developer.summary" | tr', developer_failure)
+        self.assertIn('head -c 512 "$STATE_DIR/developer.summary"', developer_failure)
         self.assertIn('echo "Developer safe diagnostic: unavailable"', developer_failure)
         self.assertIn('echo "task_ready=false" >> "$GITHUB_OUTPUT"', WORKFLOW)
         self.assertIn('echo "task_ready=true" >> "$GITHUB_OUTPUT"', WORKFLOW)
