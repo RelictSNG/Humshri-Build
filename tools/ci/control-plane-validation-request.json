@@ -1,7 +1,7 @@
 {
-  "request_id": "infra-planner-final-main-diagnostics-20261229",
-  "source_ref": "main",
-  "expected_sha": "dd86adbb52bb7f1cc713cce59134edfaf681351c",
+  "request_id": "infra-planner-task-envelope-candidate-20261229",
+  "source_ref": "validation/infra-planner-task-envelope-20261229",
+  "expected_sha": "2a60a9f4c51b1c27993e6cd017048541add5d26d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
