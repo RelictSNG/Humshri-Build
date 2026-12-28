@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-listing-prefix-normalization-20261228",
-  "source_ref": "main",
-  "expected_sha": "781d4dcfda622d9ec8b7d877c3565ea730d0505f",
+  "request_id": "humshri-planner-list-path-budget-candidate-20261228",
+  "source_ref": "validation/planner-list-path-budget-20261228",
+  "expected_sha": "b2f65d42e76d442d67c8196515cc18e6eadf4c56",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after fixing Planner source-recovery list_paths prefix normalization. Confirms broker-canonical trailing-slash prefix handling and regression coverage. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact candidate validation for Planner list_paths recovery: path-list metadata must not consume the 20-file content-read budget, and coordinator prefix comparison must match broker canonical trailing slash. Full network-disabled Python suite only; no Planner inference, lease, private writes, or Android build."
 }
