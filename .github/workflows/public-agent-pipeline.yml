@@ -854,7 +854,18 @@ jobs:
           counts = [plan.get("source_context_candidate_count", 0), plan.get("source_context_attempted_count", 0), plan.get("source_context_recovery_selected_count", 0)]
           if (any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in counts) or counts[0] > 20 or counts[1] > 20 or counts[2] > 4):
               raise SystemExit("Planner safe diagnostics unavailable: invalid source-context counts.")
-          print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none") + "; source_context=" + source_context + "; source_read=" + source_read + "; recovery=" + recovery + "; candidates/attempted/selected=" + "/".join(str(x) for x in counts))
+          recovery_attempted = plan.get("source_context_recovery_attempted", False)
+          root_category = plan.get("source_context_recovery_root_category", "not_available")
+          root_source = plan.get("source_context_recovery_root_source", "not_available")
+          listing_count = plan.get("source_context_recovery_listing_count", 0)
+          scope_match_count = plan.get("source_context_recovery_scope_match_count", 0)
+          allowed_root_categories = {"not_available", "docs", "project_memory", "source_snapshot", "app_main", "app_test"}
+          allowed_root_sources = {"not_available", "scope", "candidate", "task_default"}
+          if (not isinstance(recovery_attempted, bool) or not isinstance(root_category, str) or root_category not in allowed_root_categories or not isinstance(root_source, str) or root_source not in allowed_root_sources):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid recovery metadata.")
+          if any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in (listing_count, scope_match_count)) or listing_count > 50 or scope_match_count > 20:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid recovery counts.")
+          print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none") + "; source_context=" + source_context + "; source_read=" + source_read + "; recovery=" + recovery + "; candidates/attempted/selected=" + "/".join(str(x) for x in counts) + "; recovery_attempted=" + str(recovery_attempted).lower() + "; root=" + root_category + "/" + root_source + "; listing/scope_matches=" + str(listing_count) + "/" + str(scope_match_count))
           PY
           fi
           echo "No private candidate, issue text, plan, test evidence or raw logs were uploaded as Actions artifacts."
