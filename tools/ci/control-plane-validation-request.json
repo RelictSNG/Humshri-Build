@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-discovery-root-scope-candidate-20261228",
-  "source_ref": "validation/planner-discovery-root-from-scope-20261228",
-  "expected_sha": "fee8151cd46564dd4f1b6168cb74bb5f82073f06",
+  "request_id": "humshri-planner-discovery-root-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "eb838df43c31dd323e995c31b581f399f11cef70",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact candidate validation for Planner recovery-root selection: prefer the validated write-scope root over the stale model-proposed source-path root. Full network-disabled Python suite, task registry, project-state, workflow contracts and actionlint only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact merged-main validation after source recovery prefers the approved root containing the preliminary plan's validated write scope, with a bounded fallback to the original candidate root. Full network-disabled Python suite, task registry, project-state, workflow contracts and actionlint only; no Planner inference, lease, private writes, or Android build."
 }
