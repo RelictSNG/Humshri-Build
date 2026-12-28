@@ -2,5 +2,5 @@
   "request_id": "planner-only-2026-12-28-source-recovery",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "4c4105e02cc0ff635532d7c50d4c38365211c915"
+  "source_sha": "52410bc8279174fda65e9479c55804e1577ead9f"
 }
