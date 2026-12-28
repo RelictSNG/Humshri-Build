@@ -1,7 +1,7 @@
 {
-  "request_id": "infra-planner-shape-diagnostics-candidate-20261229",
-  "source_ref": "validation/infra-planner-shape-diag-20261229",
-  "expected_sha": "73cccd76df8b9083119274142a7cef2170cc24f0",
+  "request_id": "infra-planner-shape-diagnostics-candidate-v2-20261229",
+  "source_ref": "validation/infra-planner-shape-diag-v2-20261229",
+  "expected_sha": "cc6cb961cc3e018ee62c398296b6c7bc909c0ac2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
