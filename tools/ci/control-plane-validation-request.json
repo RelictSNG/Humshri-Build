@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-excerpt-identity-candidate-20261228",
-  "source_ref": "validation/planner-excerpt-identity-20261228",
-  "expected_sha": "7cfcad697b32b53ffd7e1ade7a7316037954e70a",
+  "request_id": "humshri-planner-excerpt-identity-v2-20261228",
+  "source_ref": "validation/planner-excerpt-identity-v2-20261228",
+  "expected_sha": "d308bccd83c0164722f91beba1e0f79ab8859073",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the exact Planner bounded-excerpt identity fix after run #97 exposed a coordinator mismatch between excerpt content length and original pinned blob size. Preserve the existing application baseline and all read-only controls."
+  "reason": "Validate corrected coordinator excerpt identity handling. Full-file excerpt metadata uses excerpted=false with an empty line_ranges array; preserve strict original blob byte-size checks for complete files while accepting that explicit empty metadata. Excerpted large files retain strict line-range validation."
 }
