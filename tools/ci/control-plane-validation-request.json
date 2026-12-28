@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-size-aware-retry-20261228",
-  "source_ref": "validation/planner-size-aware-source-selection-20261228",
-  "expected_sha": "0dc87432ad045a4db91b646c8abb9588be708219",
+  "request_id": "humshri-planner-size-aware-source-selection-v2-validation",
+  "source_ref": "validation/planner-size-aware-source-selection-v2-20261228",
+  "expected_sha": "54756b5de05f4640cfd77b6cb6b52b958a1414c3",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private candidate branch after Planner source discovery gained pinned blob sizes and deterministic bounded path ranking; no Planner inference, lease, Developer, Reviewer, or writes."
+  "reason": "Revalidate the size-aware deterministic source-selection candidate after correcting the list_paths-without-get_file regression assertion. Read-only control-plane validation only."
 }
