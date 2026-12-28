@@ -41,7 +41,7 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
             )
         )
         settingsStore = BrowserSettingsStore(applicationContext)
-        runtime = (application as HumshriApplication).getGeckoRuntime()
+        runtime = GeckoRuntimeProvider.get(applicationContext)
         runtime.configurationChanged(resources.configuration)
         GeckoMediaPlaybackService.setCommandListener(this)
         setContent { }
