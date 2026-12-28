@@ -1,5 +1,5 @@
 {
-  "request_id": "planner-only-post-pin-20261228",
+  "request_id": "planner-only-stable-issue-retry-20261228",
   "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "92eac6af40b09180e6dc3a573b281293192c2a4c"
