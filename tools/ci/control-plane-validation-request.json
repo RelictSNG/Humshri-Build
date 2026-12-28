@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-private-main-3619349-validation-20261228",
-  "source_ref": "main",
-  "expected_sha": "3619349b139e48eead4dafe967e257d28bce59b2",
+  "request_id": "humshri-planner-size-aware-candidate-validation-20261228",
+  "source_ref": "validation/planner-size-aware-source-selection-20261228",
+  "expected_sha": "506afe40a18997dc21c5f3e70dac963584e1d5e4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Refresh exact-source control-plane validation after private main advanced through merged Planner recovery fixes. Candidate-only validation is not an attestation for current main."
+  "reason": "Validate exact private candidate branch after Planner source discovery gained pinned blob sizes and deterministic bounded path ranking; no Planner inference, lease, Developer, Reviewer, or writes."
 }
