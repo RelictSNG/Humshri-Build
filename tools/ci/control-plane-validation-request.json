@@ -1,6 +1,6 @@
 {
   "request_id": "planner-empty-context-candidate-v6-20261228",
-  "source_ref": "fix/planner-empty-context-fallback-v6-diagnostic-20261228",
+  "source_ref": "validation/planner-empty-context-fallback-v6-20261228",
   "expected_sha": "0b2b6b3dd640e65dc6bd6361b0309198c8ec0a13",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
