@@ -2,6 +2,7 @@ package com.humshri.geckospike
 
 import android.app.ActivityManager
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -39,8 +40,9 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
                 Color.rgb(27, 21, 27)
             )
         )
-        settingsStore = BrowserSettingsStore(this)
-        runtime = GeckoRuntime.create(applicationContext)
+        settingsStore = BrowserSettingsStore(applicationContext)
+        runtime = (application as HumshriApplication).getGeckoRuntime()
+        runtime.configurationChanged(resources.configuration)
         GeckoMediaPlaybackService.setCommandListener(this)
         setContent { }
         prepareGeckoRuntime()
@@ -105,7 +107,9 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
     private fun startBrowser(extension: WebExtension?) {
         runOnUiThread {
             if (isFinishing || isDestroyed || ::browser.isInitialized) return@runOnUiThread
-            browser = BrowserController(this, runtime, settingsStore, extension)
+            val retainedBrowser = lastCustomNonConfigurationInstance as? BrowserController
+            browser = retainedBrowser ?: BrowserController(applicationContext, runtime, settingsStore, extension)
+            browser.attachActivity(this)
             setContent {
                 HumshriApp(browser, settingsStore)
             }
@@ -194,9 +198,21 @@ class HumshriBrowserActivity : ComponentActivity(), GeckoMediaPlaybackService.Co
         if (::browser.isInitialized) browser.onAndroidPictureInPictureModeChanged(isInPictureInPictureMode)
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        runtime.configurationChanged(newConfig)
+    }
+
+    override fun onRetainCustomNonConfigurationInstance(): Any? {
+        return if (::browser.isInitialized) browser else super.onRetainCustomNonConfigurationInstance()
+    }
+
     override fun onDestroy() {
-        GeckoMediaPlaybackService.setCommandListener(null)
-        if (::browser.isInitialized && isFinishing) browser.dispose()
+        GeckoMediaPlaybackService.clearCommandListener(this)
+        if (::browser.isInitialized) {
+            browser.detachActivity(this)
+            if (isFinishing) browser.dispose()
+        }
         super.onDestroy()
     }
 }
