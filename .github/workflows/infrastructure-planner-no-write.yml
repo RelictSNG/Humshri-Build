@@ -1,0 +1,147 @@
+name: Humshri isolated infrastructure Planner (one-shot, no writes)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/infrastructure-planner-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-infrastructure-planner
+  cancel-in-progress: false
+
+jobs:
+  planner:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1 &&
+      vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
+      vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
+      HUMSHRI_ZERO_COST_CONFIRMED: "true"
+
+    steps:
+      - name: Checkout trusted public trigger configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Validate one-shot request and exact private source pin
+        id: intent
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/infrastructure-planner-request.json").read_text(encoding="utf-8"))
+          pin = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("Infrastructure Planner request shape is invalid.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"infra-planner-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Infrastructure Planner request ID is invalid.")
+          if not isinstance(request["enabled"], bool):
+              raise SystemExit("Infrastructure Planner enabled flag must be boolean.")
+          if request["source_sha"] != pin.get("source_sha") or pin.get("source_ref") != "main":
+              raise SystemExit("Infrastructure Planner request does not match the reviewed private main pin.")
+          if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Infrastructure Planner private source SHA is malformed.")
+          run = request["enabled"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + request["source_sha"] + "\n")
+              output.write("run_planner=" + ("true" if run else "false") + "\n")
+          print("Infrastructure Planner request validated; enabled=" + str(run).lower())
+          PY
+
+      - name: Initialize private ephemeral workspace
+        if: steps.intent.outputs.run_planner == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/humshri-infra-planner"
+          chmod 700 "$RUNNER_TEMP/humshri-infra-planner"
+          echo "INFRA_STATE_DIR=$RUNNER_TEMP/humshri-infra-planner" >> "$GITHUB_ENV"
+
+      - name: Checkout exact private infrastructure source (read-only)
+        if: steps.intent.outputs.run_planner == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.intent.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact private source and credential cleanup
+        if: steps.intent.outputs.run_planner == 'true'
+        shell: bash
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.intent.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials persisted unexpectedly."
+            exit 1
+          fi
+          echo "Exact infrastructure source revision verified."
+
+      - name: Set up Python 3.12
+        if: steps.intent.outputs.run_planner == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: ""
+
+      - name: Run isolated infrastructure Planner (one task, no writes)
+        if: steps.intent.outputs.run_planner == 'true'
+        timeout-minutes: 5
+        working-directory: private-source
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_INFRASTRUCTURE_PLANNER_ENABLED: "true"
+          HUMSHRI_ZERO_COST_CONFIRMED: "true"
+          HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-infra-planner/plan.out
+          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-infra-planner/plan.summary
+        run: |
+          set -euo pipefail
+          python3 -m tools.agent_runtime.run_infrastructure_planner
+
+      - name: Publish bounded execution status
+        if: always()
+        shell: bash
+        env:
+          RUN_PLANNER: ${{ steps.intent.outputs.run_planner }}
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          {
+            echo "## Humshri isolated infrastructure Planner"
+            if [[ "$RUN_PLANNER" == "true" ]]; then
+              echo "- Planner execution status: **$JOB_STATUS**."
+              if [[ -f "$RUNNER_TEMP/humshri-infra-planner/plan.summary" ]]; then
+                cat "$RUNNER_TEMP/humshri-infra-planner/plan.summary"
+              fi
+            else
+              echo "- One-shot request is disabled; no private checkout, queue selection, or inference ran."
+            fi
+            echo "- Domain: infrastructure only."
+            echo "- No lease, issue write, branch, PR, Developer, Reviewer, Attestor, Publisher, Android build, or application queue fallback."
+            echo "- One eligible infrastructure task maximum; no automatic retry or paid model fallback."
+          } >> "$GITHUB_STEP_SUMMARY"
