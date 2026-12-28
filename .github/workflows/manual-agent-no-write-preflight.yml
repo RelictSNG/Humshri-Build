@@ -249,7 +249,7 @@ jobs:
           from pathlib import Path
           private_stderr = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
           match = re.search(
-              r"issue planning stopped \((?:InferenceError|CoordinatorError); (http_[1-5][0-9]{2}(?:_cf_[0-9]{4,6})?|http_error|transport_failure|request_invalid|response_too_large|malformed_json|unsuccessful_envelope|invalid_result|invalid_choices|invalid_message|invalid_tool_call_list|invalid_function_shape|invalid_function_name|tool_arguments_too_large|malformed_tool_arguments|invalid_tool_arguments|missing_tool_arguments|null_tool_arguments|non_object_tool_arguments_array|non_object_tool_arguments_scalar|openai_compatible_tool_arguments_string_scalar|openai_compatible_tool_arguments_number_scalar|openai_compatible_tool_arguments_boolean_scalar|invalid_native_tool_call_shape|invalid_native_tool_call_fields|invalid_response|invalid_usage|empty_response|inference_failure|coordinator_validation_failed|issue_intake_rejected|model_plan_invalid|model_tool_protocol_(?:tool_call_shape_invalid|tool_call_id_invalid|tool_call_serialization_invalid|plan_submission_shape_invalid|plan_submission_invalid|plan_submission_serialization_invalid|mixed_submission_invalid|repair_tool_call_invalid|post_read_tool_call_invalid|post_read_tool_call_count_invalid|post_read_tool_call_shape_invalid|post_read_tool_name_invalid)|model_tool_budget_exceeded|forbidden_read_proposal|forbidden_read_proposal_broker_(?:proposal_invalid|proposal_too_large|envelope_invalid|call_id_invalid|tool_not_allowed|arguments_invalid|path_invalid|path_protected|path_outside_allowlist|scalar_invalid|budget_exceeded|validation_failed)|repository_read_blocked|model_plan_empty|model_plan_too_large|model_plan_json_invalid(?:_(?:initial|repair|post_read)_(?:non_json|fenced|unclosed|malformed_object|invalid_unicode|nested))?|model_plan_schema_invalid|model_plan_issue_number_invalid|model_plan_classification_invalid|model_plan_summary_invalid|model_plan_list_invalid|model_plan_scope_paths_invalid|model_plan_source_paths_invalid|model_plan_risk_tier_invalid|model_plan_decision_invalid|model_plan_path_invalid|plan_secret_scan_blocked|canonical_task_changed|issue_changed_during_planning)\)",
+              r"issue planning stopped \((?:InferenceError|CoordinatorError); (http_[1-5][0-9]{2}(?:_cf_[0-9]{4,6})?|http_error|transport_failure|request_invalid|response_too_large|malformed_json|unsuccessful_envelope|invalid_result|invalid_choices|invalid_message|invalid_tool_call_list|invalid_function_shape|invalid_function_name|tool_arguments_too_large|malformed_tool_arguments|invalid_tool_arguments|missing_tool_arguments|null_tool_arguments|non_object_tool_arguments_array|non_object_tool_arguments_scalar|openai_compatible_tool_arguments_string_scalar|openai_compatible_tool_arguments_number_scalar|openai_compatible_tool_arguments_boolean_scalar|invalid_native_tool_call_shape|invalid_native_tool_call_fields|invalid_response|invalid_usage|empty_response|inference_failure|coordinator_validation_failed|issue_intake_rejected|model_plan_invalid|model_tool_protocol_(?:tool_call_shape_invalid|tool_call_id_invalid|tool_call_serialization_invalid|plan_submission_shape_invalid|plan_submission_invalid|plan_submission_serialization_invalid|mixed_submission_invalid|repair_tool_call_invalid|post_read_tool_call_invalid|post_read_tool_call_count_invalid|post_read_tool_call_shape_invalid|post_read_tool_name_invalid)|model_tool_budget_exceeded|forbidden_read_proposal|forbidden_read_proposal_broker_(?:proposal_invalid|proposal_too_large|envelope_invalid|call_id_invalid|tool_not_allowed|arguments_invalid|path_invalid|path_protected|path_outside_allowlist|scalar_invalid|budget_exceeded|validation_failed)|repository_read_blocked|model_plan_empty|model_plan_too_large|model_plan_json_invalid(?:_(?:initial|repair|post_read)_(?:non_json|fenced|unclosed|malformed_object|invalid_unicode|nested))?|model_plan_schema_invalid|model_plan_issue_number_invalid|model_plan_classification_invalid|model_plan_summary_invalid|model_plan_list_invalid|model_plan_scope_paths_invalid|model_plan_source_paths_invalid|model_plan_risk_tier_invalid|model_plan_decision_invalid|model_plan_block_reason_code_invalid|model_plan_path_invalid|plan_secret_scan_blocked|canonical_task_changed|issue_changed_during_planning)\)",
               private_stderr,
           )
           if match:
@@ -302,6 +302,16 @@ jobs:
           decision = values["decision"]
           if plan.get("decision") != decision:
               raise SystemExit("Planner decision does not match its structured plan.")
+          block_reason_code = plan.get("block_reason_code")
+          allowed_model_block_reasons = {
+              "none", "insufficient_verified_context", "requirements_ambiguous",
+              "requirements_conflict", "unsafe_scope", "missing_dependency",
+              "external_dependency", "other",
+          }
+          if not isinstance(block_reason_code, str) or block_reason_code not in allowed_model_block_reasons:
+              raise SystemExit("Planner model block-reason code is outside the safe enum allowlist.")
+          if decision == "READY" and block_reason_code != "none":
+              raise SystemExit("Planner READY decision carries a block-reason code.")
           source_context = plan.get("source_context_diagnostic", "not_available")
           allowed_source_context = {
               "not_available", "verified_sources_match", "verified_sources_canonicalized",
@@ -357,6 +367,7 @@ jobs:
           with open(sys.argv[2], "a", encoding="utf-8") as output:
               output.write("planner_decision=" + decision + "\n")
               output.write("planner_block_reasons=" + (",".join(reasons) if reasons else "none") + "\n")
+              output.write("planner_model_block_reason_code=" + (block_reason_code if block_reason_code != "none" else "not_applicable") + "\n")
               output.write("planner_source_context_diagnostic=" + source_context + "\n")
               output.write("planner_source_context_read_diagnostic=" + source_read + "\n")
               output.write("planner_source_context_recovery_diagnostic=" + recovery + "\n")
@@ -383,6 +394,7 @@ jobs:
           PLAN_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not available' }}
           PLAN_DECISION: ${{ steps.plan.outputs.planner_decision || 'not available' }}
           PLAN_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not available' }}
+          PLAN_MODEL_BLOCK_REASON_CODE: ${{ steps.plan.outputs.planner_model_block_reason_code || 'not available' }}
           PLAN_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not available' }}
           PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not available' }}
           PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not available' }}
@@ -404,6 +416,7 @@ jobs:
             echo "- Planner safe diagnostic: $PLAN_SAFE_DIAGNOSTIC"
             echo "- Planner decision: $PLAN_DECISION"
             echo "- Planner block reasons (safe enum): $PLAN_BLOCK_REASONS"
+            echo "- Planner model block reason (safe enum): $PLAN_MODEL_BLOCK_REASON_CODE"
             echo "- Planner source-context diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_DIAGNOSTIC"
             echo "- Planner source-read diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_READ_DIAGNOSTIC"
             echo "- Planner recovery diagnostic (safe enum): $PLAN_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC"
@@ -439,6 +452,7 @@ jobs:
           PLANNER_SAFE_DIAGNOSTIC: ${{ steps.plan.outputs.diagnostic || 'not_available' }}
           PLANNER_DECISION: ${{ steps.plan.outputs.planner_decision || 'not_available' }}
           PLANNER_BLOCK_REASONS: ${{ steps.plan.outputs.planner_block_reasons || 'not_available' }}
+          PLANNER_MODEL_BLOCK_REASON_CODE: ${{ steps.plan.outputs.planner_model_block_reason_code || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_diagnostic || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_READ_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_read_diagnostic || 'not_available' }}
           PLANNER_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC: ${{ steps.plan.outputs.planner_source_context_recovery_diagnostic || 'not_available' }}
@@ -460,7 +474,7 @@ jobs:
           diagnostic = os.environ.get("PLANNER_SAFE_DIAGNOSTIC", "not_available")
           allowed = re.compile(
               r"(?:not_available|planner_coordinator_blocked|planner_input_validation|planner_secret_scan_blocked|planner_internal_error|unavailable|"
-              r"http_[1-5][0-9]{2}(?:_cf_[0-9]{4,6})?|http_error|transport_failure|request_invalid|response_too_large|malformed_json|unsuccessful_envelope|invalid_result|invalid_choices|invalid_message|invalid_tool_call_list|invalid_function_shape|invalid_function_name|tool_arguments_too_large|malformed_tool_arguments|invalid_tool_arguments|missing_tool_arguments|null_tool_arguments|non_object_tool_arguments_array|openai_compatible_tool_arguments_string_scalar|openai_compatible_tool_arguments_number_scalar|openai_compatible_tool_arguments_boolean_scalar|non_object_tool_arguments_scalar|invalid_native_tool_call_shape|invalid_native_tool_call_fields|invalid_response|invalid_usage|empty_response|inference_failure|coordinator_validation_failed|issue_intake_rejected|model_plan_invalid|model_tool_protocol_(?:tool_call_shape_invalid|tool_call_id_invalid|tool_call_serialization_invalid|plan_submission_shape_invalid|plan_submission_invalid|plan_submission_serialization_invalid|mixed_submission_invalid|repair_tool_call_invalid|post_read_tool_call_invalid|post_read_tool_call_count_invalid|post_read_tool_call_shape_invalid|post_read_tool_name_invalid)|model_tool_budget_exceeded|forbidden_read_proposal|forbidden_read_proposal_broker_(?:proposal_invalid|proposal_too_large|envelope_invalid|call_id_invalid|tool_not_allowed|arguments_invalid|path_invalid|path_protected|path_outside_allowlist|scalar_invalid|budget_exceeded|validation_failed)|repository_read_blocked|plan_secret_scan_blocked|canonical_task_changed|model_plan_empty|model_plan_too_large|model_plan_json_invalid(?:_(?:initial|repair|post_read)_(?:non_json|fenced|unclosed|malformed_object|invalid_unicode|nested))?|model_plan_schema_invalid|model_plan_issue_number_invalid|model_plan_classification_invalid|model_plan_summary_invalid|model_plan_list_invalid|model_plan_scope_paths_invalid|model_plan_source_paths_invalid|model_plan_risk_tier_invalid|model_plan_decision_invalid|model_plan_path_invalid|issue_changed_during_planning)"
+              r"http_[1-5][0-9]{2}(?:_cf_[0-9]{4,6})?|http_error|transport_failure|request_invalid|response_too_large|malformed_json|unsuccessful_envelope|invalid_result|invalid_choices|invalid_message|invalid_tool_call_list|invalid_function_shape|invalid_function_name|tool_arguments_too_large|malformed_tool_arguments|invalid_tool_arguments|missing_tool_arguments|null_tool_arguments|non_object_tool_arguments_array|openai_compatible_tool_arguments_string_scalar|openai_compatible_tool_arguments_number_scalar|openai_compatible_tool_arguments_boolean_scalar|non_object_tool_arguments_scalar|invalid_native_tool_call_shape|invalid_native_tool_call_fields|invalid_response|invalid_usage|empty_response|inference_failure|coordinator_validation_failed|issue_intake_rejected|model_plan_invalid|model_tool_protocol_(?:tool_call_shape_invalid|tool_call_id_invalid|tool_call_serialization_invalid|plan_submission_shape_invalid|plan_submission_invalid|plan_submission_serialization_invalid|mixed_submission_invalid|repair_tool_call_invalid|post_read_tool_call_invalid|post_read_tool_call_count_invalid|post_read_tool_call_shape_invalid|post_read_tool_name_invalid)|model_tool_budget_exceeded|forbidden_read_proposal|forbidden_read_proposal_broker_(?:proposal_invalid|proposal_too_large|envelope_invalid|call_id_invalid|tool_not_allowed|arguments_invalid|path_invalid|path_protected|path_outside_allowlist|scalar_invalid|budget_exceeded|validation_failed)|repository_read_blocked|plan_secret_scan_blocked|canonical_task_changed|model_plan_empty|model_plan_too_large|model_plan_json_invalid(?:_(?:initial|repair|post_read)_(?:non_json|fenced|unclosed|malformed_object|invalid_unicode|nested))?|model_plan_schema_invalid|model_plan_issue_number_invalid|model_plan_classification_invalid|model_plan_summary_invalid|model_plan_list_invalid|model_plan_scope_paths_invalid|model_plan_source_paths_invalid|model_plan_risk_tier_invalid|model_plan_decision_invalid|model_plan_block_reason_code_invalid|model_plan_path_invalid|issue_changed_during_planning)"
           )
           if not allowed.fullmatch(diagnostic):
               diagnostic = "unavailable"
@@ -504,6 +518,7 @@ jobs:
               "planner_safe_diagnostic": diagnostic,
               "planner_decision": os.environ.get("PLANNER_DECISION", "not_available"),
               "planner_block_reasons": os.environ.get("PLANNER_BLOCK_REASONS", "not_available"),
+              "planner_model_block_reason_code": os.environ.get("PLANNER_MODEL_BLOCK_REASON_CODE", "not_available"),
               "planner_source_context_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_DIAGNOSTIC", "not_available"),
               "planner_source_context_read_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_READ_DIAGNOSTIC", "not_available"),
               "planner_source_context_recovery_diagnostic": os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_DIAGNOSTIC", "not_available"),
