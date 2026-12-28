@@ -2,5 +2,5 @@
   "request_id": "planner-only-2026-12-28-self-trigger-noop",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "acb023469bb90a7e4a1f375e30c07a4fcc57a5b8"
+  "source_sha": "bf8ffa0d1aca4321a48ad85602d32afa11ee94e6"
 }
