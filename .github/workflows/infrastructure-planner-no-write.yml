@@ -177,6 +177,21 @@ jobs:
           print("**Authorized write scope:** " + ", ".join(plan["scope_paths"]))
           print("**Verified source files:** " + ", ".join(plan["source_paths"]))
           print("**Task:** #" + str(plan["issue_number"]) + " · **Source:** " + plan["source_sha"])
+          safe_result = {
+              "domain": plan["domain"],
+              "issue_number": plan["issue_number"],
+              "source_sha": plan["source_sha"],
+              "decision": plan["decision"],
+              "scope_paths": plan["scope_paths"],
+              "source_paths": plan["source_paths"],
+              "task_fingerprint": plan["task_fingerprint"],
+              "summary": " ".join(plan["summary"].split()),
+              "block_reason_code": plan["block_reason_code"],
+          }
+          Path(sys.argv[1]).with_name("plan-result.json").write_text(
+              json.dumps(safe_result, ensure_ascii=False, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
           PY
               fi
             else
@@ -186,3 +201,12 @@ jobs:
             echo "- No lease, issue write, branch, PR, Developer, Reviewer, Attestor, Publisher, Android build, or application queue fallback."
             echo "- One eligible infrastructure task maximum; no automatic retry or paid model fallback."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload sanitized Planner result
+        if: always() && steps.intent.outputs.run_planner == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: humshri-infrastructure-planner-result
+          path: ${{ runner.temp }}/humshri-infra-planner/plan-result.json
+          if-no-files-found: ignore
+          retention-days: 3
