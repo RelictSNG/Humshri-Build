@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-free-trigger-pr244-20261229",
-  "source_ref": "validation/infra-planner-free-trigger-v1-20261229",
-  "expected_sha": "1c3f2bddf4a7d6fda889eac6b4004d23bfcf89a2",
+  "request_id": "infra-planner-free-trigger-pr244-v2-20261229",
+  "source_ref": "validation/infra-planner-free-trigger-v2-20261229",
+  "expected_sha": "bcc58d019530431e98197b9ad8296a42bd46bd1e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation for the infrastructure-only queue marker change. No inference or downstream agent stages."
+  "reason": "Exact-source validation of free-compatible infrastructure queue markers and matching planner fixture; no inference or downstream stages."
 }
