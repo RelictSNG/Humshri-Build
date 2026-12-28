@@ -1,9 +1,9 @@
 {
   "request_id": "humshri-planner-post-read-repair-postmerge-20261228",
-  "source_ref": "validation/planner-post-read-structured-repair-20261228",
+  "source_ref": "main",
   "expected_sha": "5ba463702ace2dde242ba6f4edd32ef2139e3a7d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Post-merge exact-source validation of private PR #220, pinned through the explicitly supported validation/* ref to merged private main SHA 5ba463702ace2dde242ba6f4edd32ef2139e3a7d. This is a one-off offline candidate validation and intentionally does not move the production pipeline, Planner or queue source pins. Full Python agent and project-state suite only; no network, inference, lease, write token, candidate publication or Android build."
+  "reason": "Exact-source validation of canonical private main after PR #220 merged the bounded Planner post-read structured repair. Full Python agent and project-state tests; no live inference, lease, write stage, Android build or device test."
 }
