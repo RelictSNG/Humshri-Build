@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-runtime-candidate-validation-20261228",
-  "source_ref": "validation/infra-planner-runtime-20261228",
-  "expected_sha": "637f3d6d41c18fd97c839cab773b8b4909861dd8",
+  "request_id": "infra-planner-runtime-v2-validation-20261228",
+  "source_ref": "validation/infra-planner-runtime-v2-20261228",
+  "expected_sha": "d436e8c9fb4966a90c0e9be6d3c488aed7f8622b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless validation of infrastructure-specific broker/executor policy, task source-read manifests, isolated Planner and regression tests."
+  "reason": "Revalidate isolated infrastructure Planner after correcting the complete task fixture; includes credential scanning before inference."
 }
