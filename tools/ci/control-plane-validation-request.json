@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-private-main-3d921a2-20261228",
-  "source_ref": "main",
-  "expected_sha": "3d921a2929a107f99fcf7211e5c70e94ab83f48c",
+  "request_id": "planner-block-reason-candidate-20261228",
+  "source_ref": "fix/planner-block-reason-code-20261228",
+  "expected_sha": "0323779c1ebdfce9bf710d88f62bfda0b16ebcca",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact canonical private main after the bounded excerpt coordinator fix and its documentation checkpoint; require exact main SHA rather than the pre-merge candidate."
+  "reason": "Validate the bounded Planner block_reason_code contract and offline regression tests on the exact private PR #230 candidate before merge."
 }
