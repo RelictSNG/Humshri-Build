@@ -56,7 +56,7 @@ jobs:
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
           expected = {
               "source_ref": "main",
-              "source_sha": "acb023469bb90a7e4a1f375e30c07a4fcc57a5b8",
+              "source_sha": "bf8ffa0d1aca4321a48ad85602d32afa11ee94e6",
               "application_baseline_ref": "ci/humshri-0045-baseline",
               "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
           }
@@ -189,6 +189,7 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           HUMSHRI_TRIGGER_ISSUE_NUMBER: ""
           HUMSHRI_DRY_RUN: "true"
+          HUMSHRI_PLANNER_ONLY_DRY_RUN: ${{ steps.intent.outputs.run_planner == 'true' }}
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.baseline_sha }}
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-preflight/queue.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-preflight/queue.summary
