@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-discovery-scope-merged-main-20261228",
-  "source_ref": "main",
-  "expected_sha": "504fb8593158abe2c5d1b566ffd39650d9d21519",
+  "request_id": "planner-large-source-excerpts-20261228",
+  "source_ref": "ci/planner-large-source-excerpts-20261228",
+  "expected_sha": "d74f55934ba37d9051de6f703887a7739804eb8c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source, networkless full Python and project-state validation of merged private main after PR #227. The coordinator now retains the already validated preliminary write scope during source-path discovery; model output can select only read paths. No inference, lease, write stage, Android build, or device test."
+  "reason": "Exact-source networkless Python and project-state validation of the bounded Planner large-file excerpt fix. Confirms 12 KiB returned context, exact pinned blob identity, and read-only/no-write contracts. No Planner inference or Android build is requested by this suite."
 }
