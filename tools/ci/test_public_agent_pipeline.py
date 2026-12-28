@@ -388,5 +388,19 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read$")
 
 
+    def test_planner_recovery_root_metadata_is_finite_and_bounded(self):
+        workflow = MANUAL_PREFLIGHT_WORKFLOW
+        self.assertIn("allowed_root_categories", workflow)
+        self.assertIn('"app_main"', workflow)
+        self.assertIn('"app_test"', workflow)
+        self.assertIn('"project_memory"', workflow)
+        self.assertIn("allowed_root_sources", workflow)
+        self.assertIn('{"not_available", "scope", "candidate"}', workflow)
+        self.assertIn("0 <= listing_count <= 50", workflow)
+        self.assertIn("planner_source_context_recovery_root_category", workflow)
+        self.assertIn("planner_source_context_recovery_root_source", workflow)
+        self.assertIn("planner_source_context_recovery_listing_count", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
