@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-post-accepted-plan-checkpoint-20261229",
+  "request_id": "planner-ready-validation-20261229",
   "source_ref": "main",
-  "expected_sha": "913991e1922696f8e7d7b8bd3d016730ced11bbf",
+  "expected_sha": "3a76844d4d86a059c278da9198c5b4e97484834e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-main validation after recording accepted no-write Planner result; no inference."
+  "reason": "Fresh exact-main validation before starting the browser agent pipeline after the isolated infrastructure Planner returned READY."
 }
