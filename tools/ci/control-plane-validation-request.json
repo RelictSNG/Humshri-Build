@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-safe-diagnostic-candidate-20261229",
-  "source_ref": "fix/infra-planner-safe-shape-diagnostic",
+  "request_id": "infra-planner-safe-diagnostic-candidate-v2-20261229",
+  "source_ref": "validation/infra-planner-safe-diagnostic-20261229",
   "expected_sha": "4f7236c863b581cd5c39d11e665b8b226ed67d1a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
