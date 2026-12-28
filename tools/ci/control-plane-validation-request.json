@@ -1,7 +1,7 @@
 {
   "request_id": "humshri-planner-listing-prefix-normalization-20261228",
   "source_ref": "main",
-  "expected_sha": "bf8ffa0d1aca4321a48ad85602d32afa11ee94e6",
+  "expected_sha": "781d4dcfda622d9ec8b7d877c3565ea730d0505f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
