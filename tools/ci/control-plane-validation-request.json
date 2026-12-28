@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-runtime-v2-validation-20261228",
-  "source_ref": "validation/infra-planner-runtime-v2-20261228",
-  "expected_sha": "d436e8c9fb4966a90c0e9be6d3c488aed7f8622b",
+  "request_id": "infra-planner-runtime-v3-validation-20261228",
+  "source_ref": "feature/infra-planner-runtime-20261228",
+  "expected_sha": "8781c25a9a81f2d4cf931c647a8cb79ae2161e60",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate isolated infrastructure Planner after correcting the complete task fixture; includes credential scanning before inference."
+  "reason": "Exact-source revalidation of infrastructure Planner after fixing the task-envelope/domain integration mismatch from validation run 52381827537. No inference or agent stages are enabled."
 }
