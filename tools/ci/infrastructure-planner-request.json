@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-owner-approved-one-shot-v2-20261229",
-  "enabled": true,
-  "zero_cost_confirmed": true,
+  "request_id": "infra-planner-owner-approved-one-shot-v2-consumed-20261229",
+  "enabled": false,
+  "zero_cost_confirmed": false,
   "source_sha": "dd86adbb52bb7f1cc713cce59134edfaf681351c"
 }
