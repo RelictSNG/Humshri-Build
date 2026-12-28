@@ -238,6 +238,25 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("Confirm private automation diff skips Android smoke", FIXTURE_WORKFLOW)
         self.assertIn("fetch-depth: 0", FIXTURE_WORKFLOW)
 
+    def test_pipeline_summary_exports_only_allowlisted_planner_diagnostics(self):
+        summary = step_block("Public-safe pipeline summary")
+        for code in (
+            "insufficient_verified_context", "requirements_ambiguous", "requirements_conflict",
+            "unsafe_scope", "missing_dependency", "external_dependency", "empty_write_scope",
+            "empty_source_context", "scope_outside_agent_allowlist", "protected_path_in_scope",
+            "source_path_outside_agent_allowlist", "protected_source_path",
+            "high_risk_requires_infrastructure_gate", "infrastructure_task_requires_dedicated_gate",
+            "model_decision_blocked",
+        ):
+            with self.subTest(code=code):
+                self.assertIn(code, summary)
+        self.assertIn('base64.b64decode(values["plan_json_b64"], validate=True)', summary)
+        self.assertIn('plan.get("block_reason_code")', summary)
+        self.assertIn('plan.get("block_reasons")', summary)
+        self.assertNotIn('plan.get("summary")', summary)
+        self.assertNotIn('plan.get("scope_paths")', summary)
+        self.assertNotIn('plan.get("source_paths")', summary)
+
     def test_private_artifacts_are_never_uploaded(self):
         self.assertNotIn("actions/upload-artifact", WORKFLOW)
         self.assertNotIn("candidate_artifact", WORKFLOW)
