@@ -3,7 +3,8 @@
   "source_ref": "main",
   "source_sha": "acb023469bb90a7e4a1f375e30c07a4fcc57a5b8",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
-  "validation_run_id": "52192199339",
-  "validation_workflow_sha": "bb649737dcf284a7f035235b4e814c47851eb835",
-  "validation_artifact_name": "Humshri-Control-Plane-Validation-170"
+  "validation_run_id": "52194013252",
+  "validation_workflow_sha": "865200464eb623cd8c9bbeb749c14276c025427a",
+  "validation_artifact_name": "Humshri-Control-Plane-Validation-173",
+  "reason": "Read-only queue dry run pinned to the exact successful full Python control-plane validation for private main acb023469bb90a7e4a1f375e30c07a4fcc57a5b8. No Planner inference, lease, Developer/Reviewer, private writes, or Android build."
 }
