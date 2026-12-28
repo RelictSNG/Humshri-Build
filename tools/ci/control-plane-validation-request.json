@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-empty-context-candidate-v8-20261228",
+  "request_id": "planner-empty-context-candidate-v9-20261228",
   "source_ref": "validation/planner-empty-context-fallback-v6-20261228",
-  "expected_sha": "5ceced1230a5f0f3f2f43177230816cef3484808",
+  "expected_sha": "280e19cb8bd6d57eae6e21f74e03b0a9eb0b46fb",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact validation of bounded Planner source-context recovery candidate v8; fixes empty candidate-list IndexError in bounded source-context recovery."
+  "reason": "Exact validation of bounded Planner source-context recovery candidate v9; adds safe assertion checkpoints to identify the remaining bounded-recovery regression."
 }
