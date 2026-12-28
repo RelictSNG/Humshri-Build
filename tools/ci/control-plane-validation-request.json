@@ -1,7 +1,7 @@
 {
   "request_id": "humshri-planner-postmerge-main-20261228",
   "source_ref": "main",
-  "expected_sha": "a5dadf2ce87e2075c0dd9e0732d0afb9c5d18f3e",
+  "expected_sha": "dad9ab7575d21c71d4ce9c8ed4ee8ac90617b304",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
