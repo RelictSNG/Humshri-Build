@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-recovery-root-safe-diagnostics-v2-20261228",
-  "source_ref": "validation/planner-recovery-root-safe-diagnostics-v2-20261228",
-  "expected_sha": "69daf1d2408780d8ee108a6aecd96e013ad6f09d",
+  "request_id": "humshri-planner-root-metadata-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "a7c7c36702b688781c6893e0a7bffbf02bca45d8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact candidate validation after preserving finite Planner recovery root metadata through both blocked and final post-read plan paths. Full network-disabled suite, task registry, project-state, workflow contracts and actionlint only."
+  "reason": "Exact merged-main validation after safe Planner recovery root category/source/listing-count metadata is preserved through the final plan. Full network-disabled suite, task registry, project-state, workflow contracts and actionlint only; no Planner inference, lease, private writes, or Android build."
 }
