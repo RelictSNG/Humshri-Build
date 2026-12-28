@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-empty-context-candidate-v3-20261228",
-  "source_ref": "validation/planner-empty-context-fallback-v3-20261228",
-  "expected_sha": "f63be90e5f6e8a7b6b64a6814d5c7b2eb984b744",
+  "request_id": "planner-empty-context-candidate-v4-20261228",
+  "source_ref": "validation/planner-empty-context-fallback-v4-20261228",
+  "expected_sha": "08c6677bdd7f0161dd61dec3adcbfc3250423278",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Planner empty-path fallback with controller-prioritized context selection; the 12 KiB batch budget remains unchanged and exact file identity checks remain enforced."
+  "reason": "Validate task-default source snapshot recovery with candidate-set budgeting that exactly mirrors the batch reader's aggregate excerpt behavior."
 }
