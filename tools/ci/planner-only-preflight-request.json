@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-root-selection-reset",
-  "enabled": false,
+  "request_id": "planner-only-2026-12-28-root-scope",
+  "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "eb838df43c31dd323e995c31b581f399f11cef70"
 }
