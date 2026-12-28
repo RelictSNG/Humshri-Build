@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-large-source-excerpts-v2-20261228",
-  "source_ref": "validation/planner-large-source-excerpts-20261228",
-  "expected_sha": "f2dc3bb7d7b00daf3b48908b1562d635bccaf027",
+  "request_id": "humshri-planner-discovery-scope-merged-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "504fb8593158abe2c5d1b566ffd39650d9d21519",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless Python and project-state validation of bounded Planner source excerpts, including preservation of full small-file context and targeted excerpts for monolithic files. No Planner inference or Android build is requested by this suite."
+  "reason": "Restore the canonical production validation pin after the one-off Planner large-source excerpt candidate completed exact validation. Production pipeline pins remain on the previously accepted main source SHA until all source pins and attestations are synchronized."
 }
