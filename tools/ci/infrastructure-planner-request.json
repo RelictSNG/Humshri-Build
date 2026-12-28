@@ -1,5 +1,5 @@
 {
-  "request_id": "infra-planner-2026-12-29-issue245",
-  "enabled": true,
-  "source_sha": "f84a3cbb2af35737747472705c544a47823004e8"
+  "request_id": "infra-planner-issue245-transport-fix",
+  "enabled": false,
+  "source_sha": "47894ab927cf394993c8401d311b991fcc2e85fe"
 }
