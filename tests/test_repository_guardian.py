@@ -86,6 +86,7 @@ class RepositoryGuardianTests(unittest.TestCase):
         snapshot["pipeline_request"]["source_sha"] = "not-a-sha"
         codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
         self.assertIn("PIPELINE_SOURCE_PIN_INVALID", codes)
+
     def test_point_in_time_snapshot_refs_and_pr_count_are_not_live_drift(self):
         snapshot = clean_snapshot()
         snapshot["project_state"]["repository"]["mainHead"] = "f" * 40
