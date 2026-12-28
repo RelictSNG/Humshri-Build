@@ -1,5 +1,5 @@
 {
-  "request_id": "infra-planner-disabled-bootstrap-20261229",
-  "enabled": false,
+  "request_id": "infra-planner-2026-12-29-issue245",
+  "enabled": true,
   "source_sha": "f84a3cbb2af35737747472705c544a47823004e8"
 }
