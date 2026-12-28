@@ -107,6 +107,31 @@ def extract_sync_shas(readme: str) -> tuple[str | None, str | None]:
     return (match.group(1), match.group(2)) if match else (None, None)
 
 
+def _private_source_delta(source_sha: str, private_main: str, token: str) -> tuple[str, list[str]]:
+    if not isinstance(source_sha, str) or not SHA40.fullmatch(source_sha):
+        raise AuditError("approved private source pin is malformed")
+    comparison, _ = _api_json(
+        PRIVATE_REPOSITORY,
+        f"compare/{urllib.parse.quote(source_sha, safe='')}...{urllib.parse.quote(private_main, safe='')}",
+        token,
+    )
+    relation = comparison.get("status") if isinstance(comparison, dict) else None
+    files = comparison.get("files") if isinstance(comparison, dict) else None
+    if relation not in {"identical", "ahead", "behind", "diverged"}:
+        raise AuditError("private source comparison returned an unknown relation")
+    if not isinstance(files, list):
+        raise AuditError("private source comparison omitted its changed-file inventory")
+    if len(files) >= 300:
+        raise AuditError("private source comparison reached GitHub's 300-file response limit")
+    paths = []
+    for item in files:
+        path = item.get("filename") if isinstance(item, dict) else None
+        if not isinstance(path, str) or not path:
+            raise AuditError("private source comparison contains a malformed changed-file entry")
+        paths.append(path)
+    return relation, sorted(set(paths))
+
+
 def evaluate_snapshot(
     *,
     private_main: str,
@@ -117,6 +142,8 @@ def evaluate_snapshot(
     project_state: dict[str, Any],
     public_readme: str,
     private_open_prs: int,
+    private_source_relation: str | None = None,
+    private_source_changed_paths: list[str] | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
@@ -124,12 +151,28 @@ def evaluate_snapshot(
         if not isinstance(value, str) or not SHA40.fullmatch(value):
             raise AuditError(f"live {label} SHA is malformed")
 
-    for code, label, value in (
-        ("PIPELINE_SOURCE_PIN_DRIFT", "agent pipeline", pipeline_request.get("source_sha")),
-        ("VALIDATION_SOURCE_PIN_DRIFT", "control-plane validation", validation_request.get("expected_sha")),
-    ):
-        if value != private_main:
-            findings.append(_finding(code, f"{label} pin does not match live private main {private_main}"))
+    source_sha = pipeline_request.get("source_sha")
+    if not isinstance(source_sha, str) or not SHA40.fullmatch(source_sha):
+        findings.append(_finding("PIPELINE_SOURCE_PIN_INVALID", "agent pipeline source pin is not a valid commit SHA"))
+    if private_source_relation not in {"identical", "ahead"}:
+        findings.append(_finding("APPROVED_SOURCE_NOT_ANCESTOR", "approved execution source is not an ancestor of live private main"))
+    else:
+        allowed_post_validation_files = {
+            "PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md",
+            "PROJECT_MEMORY/NEXT_SESSION.md",
+            "PROJECT_MEMORY/PLANNER_POST_READ_STRUCTURED_REPAIR_2026-12-28.md",
+        }
+        changed_paths = private_source_changed_paths or []
+        unexpected = sorted(set(changed_paths) - allowed_post_validation_files)
+        if unexpected:
+            findings.append(_finding(
+                "PRIVATE_SOURCE_EXECUTION_DRIFT",
+                "private main contains changes after the approved source pin outside the documentation-only continuity allowlist: "
+                + ", ".join(unexpected),
+            ))
+
+    if pipeline_request.get("source_sha") != validation_request.get("expected_sha"):
+        findings.append(_finding("SOURCE_VALIDATION_PIN_MISMATCH", "agent pipeline and control-plane validation use different private source SHAs"))
 
     for code, label, value in (
         ("PIPELINE_BASELINE_PIN_DRIFT", "agent pipeline", pipeline_request.get("application_baseline_sha")),
@@ -187,6 +230,9 @@ def run_audit() -> dict[str, Any]:
     public_readme = _read_file(PUBLIC_REPOSITORY, "README.md", "main", public_token)
     private_open_prs = _open_pr_count(PRIVATE_REPOSITORY, private_token)
 
+    source_relation, source_changed_paths = _private_source_delta(
+        pipeline_request.get("source_sha"), private_main, private_token
+    )
     findings = evaluate_snapshot(
         private_main=private_main,
         public_main=public_main,
@@ -196,13 +242,15 @@ def run_audit() -> dict[str, Any]:
         project_state=project_state,
         public_readme=public_readme,
         private_open_prs=private_open_prs,
+        private_source_relation=source_relation,
+        private_source_changed_paths=source_changed_paths,
     )
     return {
         "schema_version": 1,
         "kind": "humshri_repository_guardian_report",
         "observed_at": datetime.now(timezone.utc).isoformat(),
         "repositories": {
-            "private": {"name": PRIVATE_REPOSITORY, "main": private_main, "application_baseline": baseline_head, "open_prs": private_open_prs},
+            "private": {"name": PRIVATE_REPOSITORY, "main": private_main, "approved_source": pipeline_request.get("source_sha"), "source_relation": source_relation, "post_pin_changed_paths": source_changed_paths, "application_baseline": baseline_head, "open_prs": private_open_prs},
             "public": {"name": PUBLIC_REPOSITORY, "main": public_main},
         },
         "findings": findings,
