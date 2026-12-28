@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-discovery-scope-canonicalization-v2-20261228",
-  "source_ref": "validation/planner-discovery-scope-canonicalization-v2",
-  "expected_sha": "cd0b0dd1406079d25f0f86e2a64a5a4013695099",
+  "request_id": "humshri-planner-discovery-scope-merged-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "504fb8593158abe2c5d1b566ffd39650d9d21519",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Second exact-source, networkless validation of PR #227 after isolating the regression test. Validates coordinator-owned scope canonicalization during source-path discovery and malformed model scope handling. No inference, lease, write stage, Android build, or device test."
+  "reason": "Exact-source, networkless full Python and project-state validation of merged private main after PR #227. The coordinator now retains the already validated preliminary write scope during source-path discovery; model output can select only read paths. No inference, lease, write stage, Android build, or device test."
 }
