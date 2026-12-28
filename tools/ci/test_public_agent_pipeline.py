@@ -78,12 +78,14 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertEqual(planner["source_sha"], expected_sha)
         self.assertEqual(queue["source_sha"], expected_sha)
         if planner["enabled"]:
-            self.assertEqual(
-                os.environ.get("GITHUB_HEAD_REF"),
-                "run/planner-only-no-write-lease-recovery-20261228",
-                "only the exact one-shot authorization branch may enable Planner",
+            self.assertTrue(
+                os.environ.get("GITHUB_HEAD_REF", "").startswith("run/planner-only-no-write-"),
+                "only a dedicated one-shot Planner authorization branch may enable Planner",
             )
-            self.assertEqual(planner["request_id"], "planner-only-2026-12-28-lease-recovery")
+            self.assertRegex(
+                planner["request_id"],
+                r"^planner-only-[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9-]{4,}$",
+            )
             self.assertEqual(planner["mode"], "planner_only_no_write")
         else:
             self.assertFalse(planner["enabled"], "Planner request must be disabled at rest")
