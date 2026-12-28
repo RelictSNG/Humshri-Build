@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-source-recovery-budget-merged-main-20261228",
+  "request_id": "humshri-planner-source-recovery-budget-final-main-20261228",
   "source_ref": "main",
-  "expected_sha": "3ebb6b5ba08137f5bb87246b391c2bb42108396e",
+  "expected_sha": "cbe1942fe7eccce34c4b584de6750ee07472f4c9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact merged private main validation after Planner recovery read-budget reservation. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
+  "reason": "Exact merged private main validation including read-budget reservation, bounded recovery diagnostics, and two regression tests for missing model paths and the exact two-read reserve. Networkless full Python suite only; no Planner inference, lease, private writes, or Android build."
 }
