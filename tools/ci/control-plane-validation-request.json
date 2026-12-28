@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-final-main-validation-20261229",
+  "request_id": "infra-planner-post-accepted-plan-checkpoint-20261229",
   "source_ref": "main",
-  "expected_sha": "687661be1a4da0fe7c6edd9d3111af7ad6df62db",
+  "expected_sha": "913991e1922696f8e7d7b8bd3d016730ced11bbf",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-main validation after safe Planner shape diagnostic observability fix; no inference."
+  "reason": "Exact-main validation after recording accepted no-write Planner result; no inference."
 }
