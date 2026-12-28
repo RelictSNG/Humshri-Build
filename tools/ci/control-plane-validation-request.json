@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-excerpt-identity-v4-20261228",
-  "source_ref": "validation/planner-excerpt-identity-v4-20261228",
-  "expected_sha": "308d0d70617ddd31becae0f3e98a0a7e925261c1",
+  "request_id": "humshri-planner-excerpt-identity-v5-20261228",
+  "source_ref": "validation/planner-excerpt-identity-v5-20261228",
+  "expected_sha": "826d94598a4dbbb284453c2cbce67e4f8a22d822",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the coordinator's strict excerpt metadata acceptance and regression fixture. The batch reader fixture now returns an integrity-checked excerpt envelope regardless of whether task-derived terms select the excerpt-specific method, avoiding a brittle test dependency on term extraction."
+  "reason": "Validate bounded excerpt coordinator contract directly via _read_source_context, with explicit excerpt terms, exact original blob metadata, and line-range validation. This isolates the regression from unrelated plan model/test fixture behavior."
 }
