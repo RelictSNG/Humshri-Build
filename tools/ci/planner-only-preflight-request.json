@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-self-trigger-noop",
-  "enabled": false,
+  "request_id": "planner-only-2026-12-28-lease-recovery",
+  "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "bf8ffa0d1aca4321a48ad85602d32afa11ee94e6"
 }
