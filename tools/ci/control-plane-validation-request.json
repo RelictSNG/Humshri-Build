@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-regression-postmerge-20261228-v2",
+  "request_id": "humshri-planner-checkpoint-postmerge-20261228",
   "source_ref": "main",
-  "expected_sha": "b944316cc45a0d5bc80004ca89440f153dd9b2c8",
+  "expected_sha": "9fe2794cd0fa9d004c1edd2b51ea58154e2ecaff",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact post-merge validation of private main after PR #221 added an offline integration regression for model-originated BLOCKED after successful pinned source recovery. Candidate SHA 19713406bf59008fdcff295cf6fd1f743e5446f9 passed offline fixture #54 (595/595 tests). Validate the exact resulting main SHA before refreshing dependent queue attestation. No live inference, leases, write stages, Android build, or device test."
+  "reason": "Exact post-merge validation of private main after PR #222 added the durable Planner BLOCKED recovery regression checkpoint. No application source or production behavior changed in PR #222. The immediately preceding exact main passed 595/595 tests in validation #207; validate the new exact main SHA and refresh dependent public attestations. No live inference, lease operations, write stages, Android build, or device test."
 }
