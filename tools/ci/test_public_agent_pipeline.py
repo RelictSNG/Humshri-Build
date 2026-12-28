@@ -48,6 +48,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         # it must not rewrite the live pipeline's trusted source pin.
         self.assertRegex(fixture["private_source_sha"], r"^[0-9a-f]{40}$")
         self.assertEqual(queue["source_sha"], expected_sha)
+        self.assertIsInstance(queue.get("validation_pending"), bool)
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
         self.assertEqual(queue["application_baseline_sha"], baseline_sha)
