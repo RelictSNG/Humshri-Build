@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-post-read-repair-postmerge-20261228",
+  "request_id": "humshri-explicit-planner-recovery-postmerge-20261228",
   "source_ref": "main",
-  "expected_sha": "5ba463702ace2dde242ba6f4edd32ef2139e3a7d",
+  "expected_sha": "f281c464fb7cbd70127e479ab78a9d4149f94834",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of canonical private main after PR #220 merged the bounded Planner post-read structured repair. Full Python agent and project-state tests; no live inference, lease, write stage, Android build or device test."
+  "reason": "Exact-source validation of canonical private main after PR #226 restricted expired PLANNING lease recovery to explicitly flagged Planner-only dry-runs. Full Python agent and project-state tests; no live inference, lease mutation, Developer/Reviewer, publication, Android build or device test."
 }
