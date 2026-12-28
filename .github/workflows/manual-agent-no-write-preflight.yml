@@ -96,26 +96,26 @@ jobs:
           if event_name == "push":
               if not request["enabled"]:
                   with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                      output.write("run_planner=false\\n")
+                      output.write("run_planner=false\n")
                   print("One-shot Planner request is disabled; no queue or model stage will run.")
                   raise SystemExit(0)
               if os.environ.get("FIXTURE_ACCEPTED") != "true":
                   raise SystemExit("Planner inference is blocked until the offline automation fixture is formally accepted.")
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write("run_planner=true\\n")
+                  output.write("run_planner=true\n")
               print("Explicit one-shot Planner-only push request verified.")
               raise SystemExit(0)
           if request["enabled"]:
               raise SystemExit("Planner request file must remain disabled for workflow_dispatch.")
           if os.environ.get("AUTHORIZE_PLANNER_ONLY") != "true":
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write("run_planner=false\\n")
+                  output.write("run_planner=false\n")
               print("No valid one-run Planner-only authorization was supplied; no private checkout, queue selection, or model stage will run.")
               raise SystemExit(0)
           if os.environ.get("FIXTURE_ACCEPTED") != "true":
               raise SystemExit("Planner inference is blocked until the offline automation fixture is formally accepted.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("run_planner=true\\n")
+              output.write("run_planner=true\n")
           print("Explicit one-shot Planner-only request verified.")
           PY
 
