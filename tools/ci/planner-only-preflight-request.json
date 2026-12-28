@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-humshri047",
-  "enabled": true,
+  "request_id": "planner-only-2026-12-28-reset-humshri047",
+  "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "d75074d17427510b0b67f99a796c222f697af75c"
 }
