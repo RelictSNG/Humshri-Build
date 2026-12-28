@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-discovery-scope-merged-main-20261228",
-  "source_ref": "main",
-  "expected_sha": "c51551160b05154d2821e60aa1482f84389914ee",
+  "request_id": "humshri-planner-excerpt-identity-candidate-20261228",
+  "source_ref": "validation/planner-excerpt-identity-20261228",
+  "expected_sha": "7cfcad697b32b53ffd7e1ade7a7316037954e70a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Restore the canonical production validation pin after the one-off Planner large-source excerpt candidate completed exact validation. Production pipeline pins remain on the previously accepted main source SHA until all source pins and attestations are synchronized."
+  "reason": "Validate the exact Planner bounded-excerpt identity fix after run #97 exposed a coordinator mismatch between excerpt content length and original pinned blob size. Preserve the existing application baseline and all read-only controls."
 }
