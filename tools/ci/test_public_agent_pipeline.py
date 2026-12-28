@@ -305,7 +305,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_sensitive_outputs_stay_under_runner_temp(self):
         self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
         self.assertIn('chmod 700 "$RUNNER_TEMP/humshri-private-state"', WORKFLOW)
-        self.assertEqual(WORKFLOW.count("GITHUB_STEP_SUMMARY"), 1)
+        self.assertEqual(WORKFLOW.count("GITHUB_STEP_SUMMARY"), 3)
         self.assertIn('head -c 2048 "$STATE_DIR/developer.summary"', WORKFLOW)
         developer_failure = step_block("Generate bounded Developer proposal (Cloudflare only)")
         self.assertIn('printf \'Developer safe diagnostic: \'', developer_failure)
