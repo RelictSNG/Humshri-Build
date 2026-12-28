@@ -306,6 +306,13 @@ jobs:
           export HUMSHRI_EXPECTED_REGISTRY_SHA
           if ! python3 -m tools.agent_runtime.run_issue_planner > "$STATE_DIR/planner.stdout" 2> "$STATE_DIR/planner.stderr"; then
             echo "::error::Planner stage failed; private diagnostics withheld."
+            if [[ -s "$GITHUB_STEP_SUMMARY" ]]; then
+              printf 'Planner safe diagnostic: '
+              tail -c 512 "$GITHUB_STEP_SUMMARY"
+              echo
+            else
+              echo "Planner safe diagnostic: unavailable"
+            fi
             exit 1
           fi
           decision="$(awk -F= '$1=="decision"{print $2}' "$STATE_DIR/plan.out")"
