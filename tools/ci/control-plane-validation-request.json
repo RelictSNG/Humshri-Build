@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-block-reason-candidate-20261228",
-  "source_ref": "fix/planner-block-reason-code-20261228",
-  "expected_sha": "0323779c1ebdfce9bf710d88f62bfda0b16ebcca",
+  "request_id": "planner-block-reason-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "ce3abf93dfbb1ffef6703834d4420a11d65d82b8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the bounded Planner block_reason_code contract and offline regression tests on the exact private PR #230 candidate before merge."
+  "reason": "Validate exact private main after merging bounded Planner block_reason_code validation and offline tests."
 }
