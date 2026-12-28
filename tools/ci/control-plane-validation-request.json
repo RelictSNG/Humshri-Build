@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-empty-context-candidate-v4-20261228",
-  "source_ref": "validation/planner-empty-context-fallback-v4-20261228",
-  "expected_sha": "08c6677bdd7f0161dd61dec3adcbfc3250423278",
+  "request_id": "planner-empty-context-candidate-v5-20261228",
+  "source_ref": "validation/planner-empty-context-fallback-v5-20261228",
+  "expected_sha": "436a89fba6b0a7ebcc9134eb5bfd97ef321d7e0d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate task-default source snapshot recovery with candidate-set budgeting that exactly mirrors the batch reader's aggregate excerpt behavior."
+  "reason": "Validate Planner recovery when preliminary plan omits both source and write-scope paths; safe recovery is limited to empty-scope/source-only blocks and fixed app snapshot root."
 }
