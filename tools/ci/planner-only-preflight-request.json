@@ -1,5 +1,5 @@
 {
-  "request_id": "planner-only-2026-12-28-size-aware-main-disabled",
+  "request_id": "planner-only-2026-12-28-size-aware-main-disabled-final",
   "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "5a0c926331914194a39bed2a55f388266095a94a"
