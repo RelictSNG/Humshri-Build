@@ -1,7 +1,7 @@
 {
   "request_id": "humshri-planner-discovery-scope-merged-main-20261228",
   "source_ref": "main",
-  "expected_sha": "504fb8593158abe2c5d1b566ffd39650d9d21519",
+  "expected_sha": "c51551160b05154d2821e60aa1482f84389914ee",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
