@@ -1,5 +1,5 @@
 {
-  "request_id": "planner-only-2026-12-28-source-recovery",
+  "request_id": "planner-only-2026-12-28-self-trigger-noop",
   "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "acb023469bb90a7e4a1f375e30c07a4fcc57a5b8"
