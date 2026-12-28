@@ -347,7 +347,7 @@ jobs:
               "not_available", "docs", "project_memory", "source_snapshot", "app_main", "app_test"
           }
           root_source = plan.get("source_context_recovery_root_source", "not_available")
-          allowed_root_sources = {"not_available", "scope", "candidate"}
+          allowed_root_sources = {"not_available", "scope", "candidate", "task_default"}
           listing_count = plan.get("source_context_recovery_listing_count", 0)
           scope_match_count = plan.get("source_context_recovery_scope_match_count", 0)
           if (isinstance(candidate_count, bool) or not isinstance(candidate_count, int)
@@ -482,7 +482,7 @@ jobs:
           if root_category not in {"not_available", "docs", "project_memory", "source_snapshot", "app_main", "app_test"}:
               raise SystemExit("Planner recovery root category is outside the safe enum.")
           root_source = os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_ROOT_SOURCE", "not_available")
-          if root_source not in {"not_available", "scope", "candidate"}:
+          if root_source not in {"not_available", "scope", "candidate", "task_default"}:
               raise SystemExit("Planner recovery root source is outside the safe enum.")
           listing_count = int(os.environ.get("PLANNER_SOURCE_CONTEXT_RECOVERY_LISTING_COUNT", "0"))
           if not 0 <= listing_count <= 50:
