@@ -1,6 +1,6 @@
 {
   "request_id": "planner-only-2026-12-28-humshri047-diagnostic",
-  "enabled": true,
+  "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "fba8d501ff233511e98057df48fb917c76185af8"
 }
