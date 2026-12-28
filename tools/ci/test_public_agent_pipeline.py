@@ -396,7 +396,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('"app_test"', workflow)
         self.assertIn('"project_memory"', workflow)
         self.assertIn("allowed_root_sources", workflow)
-        self.assertIn('{"not_available", "scope", "candidate"}', workflow)
+        self.assertIn('{"not_available", "scope", "candidate", "task_default"}', workflow)
         self.assertIn("0 <= listing_count <= 50", workflow)
         self.assertIn("planner_source_context_recovery_root_category", workflow)
         self.assertIn("planner_source_context_recovery_root_source", workflow)
