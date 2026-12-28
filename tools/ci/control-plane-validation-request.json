@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-block-reason-main-20261228",
+  "request_id": "planner-block-reason-main-pin-sync-v2-20261228",
   "source_ref": "main",
   "expected_sha": "ce3abf93dfbb1ffef6703834d4420a11d65d82b8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after merging bounded Planner block_reason_code validation and offline tests."
+  "reason": "Re-run exact private-main validation after all production source pins were synchronized to ce3abf93dfbb1ffef6703834d4420a11d65d82b8; the previous request ran before pin synchronization and failed its cross-pin contract."
 }
