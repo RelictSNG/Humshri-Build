@@ -1,9 +1,9 @@
 {
   "request_id": "planner-large-source-excerpts-20261228",
   "source_ref": "validation/planner-large-source-excerpts-20261228",
-  "expected_sha": "d74f55934ba37d9051de6f703887a7739804eb8c",
+  "expected_sha": "f2dc3bb7d7b00daf3b48908b1562d635bccaf027",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless Python and project-state validation of the bounded Planner large-file excerpt fix. Confirms 12 KiB returned context, exact pinned blob identity, and read-only/no-write contracts. No Planner inference or Android build is requested by this suite."
+  "reason": "Exact-source networkless Python and project-state validation of bounded Planner source excerpts, including preservation of full small-file context and targeted excerpts for monolithic files. No Planner inference or Android build is requested by this suite."
 }
