@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-large-source-selection-v2-20261228",
+  "request_id": "planner-large-source-selection-v3-20261228",
   "source_ref": "main",
-  "expected_sha": "9ab25367660c8c618aa46c82aa78b29bcd37aae6",
+  "expected_sha": "717e5a5a222667eb6a6cd53b35bad4416cb2f065",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate corrected isolated regression fixture for excerpt-aware Planner source selection; prior run exposed unrelated test fixture newline corruption, now rebuilt from exact main fixture."
+  "reason": "Validate excerpt-aware Planner source selection with updated integration contract expecting BrowserController.kt and complementary files to be included within the bounded context."
 }
