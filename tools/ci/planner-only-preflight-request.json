@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-hum047-excerpt-selector-20261228",
-  "enabled": true,
+  "request_id": "planner-only-hum047-empty-context-consumed",
+  "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "261d4338a55ba6afe287758a2c2e8c16daca23b4"
 }
