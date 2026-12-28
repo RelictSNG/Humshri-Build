@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-ready-validation-20261229",
+  "request_id": "pipeline-trigger-validation-20261229-02",
   "source_ref": "main",
   "expected_sha": "3a76844d4d86a059c278da9198c5b4e97484834e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Fresh exact-main validation before starting the browser agent pipeline after the isolated infrastructure Planner returned READY."
+  "reason": "Validate newly merged guarded push trigger and exact pinned private source before one-shot agent pipeline activation."
 }
