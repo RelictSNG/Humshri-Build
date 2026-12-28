@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-runtime-v4-validation-20261228",
-  "source_ref": "validation/infra-planner-runtime-v3-20261228",
-  "expected_sha": "8781c25a9a81f2d4cf931c647a8cb79ae2161e60",
+  "request_id": "infrastructure-planner-main-validation-20261228",
+  "source_ref": "main",
+  "expected_sha": "078b7a76737e90adbc08a7cde3213d17fc92a42e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source revalidation. The previous PR validation rejected a feature/* source_ref by contract; use the required validation/* private ref at the same immutable candidate SHA. No inference or agent stages are enabled."
+  "reason": "Validate the merged isolated infrastructure Planner on trusted private main. No inference or downstream agent stages are enabled."
 }
