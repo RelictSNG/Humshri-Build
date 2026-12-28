@@ -1,9 +1,9 @@
 {
-  "request_id": "infrastructure-planner-main-validation-20261228",
-  "source_ref": "main",
-  "expected_sha": "078b7a76737e90adbc08a7cde3213d17fc92a42e",
+  "request_id": "infra-planner-free-trigger-pr244-20261229",
+  "source_ref": "validation/infra-planner-free-trigger-v1-20261229",
+  "expected_sha": "1c3f2bddf4a7d6fda889eac6b4004d23bfcf89a2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the merged isolated infrastructure Planner on trusted private main. No inference or downstream agent stages are enabled."
+  "reason": "Exact-source validation for the infrastructure-only queue marker change. No inference or downstream agent stages."
 }
