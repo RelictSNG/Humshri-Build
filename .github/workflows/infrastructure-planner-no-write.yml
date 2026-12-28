@@ -209,7 +209,7 @@ jobs:
               "source_sha": request["source_sha"],
               "diagnostic_code": diagnostic,
           }
-          result_path.write_text(json.dumps(result, sort_keys=True) + "\\n", encoding="utf-8")
+          result_path.write_text(json.dumps(result, sort_keys=True) + "\n", encoding="utf-8")
           PY
               fi
             else
