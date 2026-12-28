@@ -833,7 +833,7 @@ jobs:
               plan = json.loads(base64.b64decode(values["plan_json_b64"], validate=True).decode("utf-8"))
           except (KeyError, ValueError, UnicodeError):
               raise SystemExit("Planner safe diagnostics unavailable: malformed private result.")
-          if decision not in {"READY", "BLOCKED"} or plan.get("decision") != decision:
+          if not isinstance(decision, str) or decision not in {"READY", "BLOCKED"} or not isinstance(plan, dict) or plan.get("decision") != decision:
               raise SystemExit("Planner safe diagnostics unavailable: invalid decision.")
           model_codes = {"none", "insufficient_verified_context", "requirements_ambiguous", "requirements_conflict", "unsafe_scope", "missing_dependency", "external_dependency", "other"}
           policy_codes = {"empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist", "protected_path_in_scope", "source_path_outside_agent_allowlist", "protected_source_path", "high_risk_requires_infrastructure_gate", "infrastructure_task_requires_dedicated_gate", "model_decision_blocked"}
