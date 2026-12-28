@@ -1,9 +1,9 @@
 {
   "request_id": "humshri-planner-postmerge-main-20261228",
   "source_ref": "main",
-  "expected_sha": "dad9ab7575d21c71d4ce9c8ed4ee8ac90617b304",
+  "expected_sha": "fba8d501ff233511e98057df48fb917c76185af8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact post-merge validation of private main after merging PR #214. The exact pre-merge candidate passed run #202 (594/594 tests); this run verifies the resulting canonical main SHA before any public production source pins are advanced. No live inference, leases, write stages, Android build, or device test."
+  "reason": "Exact post-merge validation of private main after PR #219 added the finite model-originated BLOCKED diagnostic and regression coverage. Candidate SHA bdfc327f96667dd3d7690148d5c548f2ac8d3ce0 passed offline fixture #51 (594/594). Validate resulting canonical main SHA before advancing dependent public attestations. No live inference, leases, write stages, Android build, or device test."
 }
