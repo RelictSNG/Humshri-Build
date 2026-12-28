@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.posthog.PostHog
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -31,14 +32,31 @@ import org.mozilla.geckoview.PictureInPictureController
 import org.mozilla.geckoview.WebExtension
 import org.json.JSONObject
 import java.util.UUID
+import java.lang.ref.WeakReference
 import java.net.URI
 
 class BrowserController(
-    private val context: Context,
+    context: Context,
     private val runtime: GeckoRuntime,
     val settings: BrowserSettingsStore,
     private val pipDiagnosticsExtension: WebExtension? = null
 ) {
+    // Long-lived controller state must not retain a destroyed Activity across configuration changes.
+    private val context: Context = context.applicationContext
+    private var hostActivity = WeakReference<Activity>(null)
+
+    fun attachActivity(activity: Activity) {
+        hostActivity = WeakReference(activity)
+        activityHasWindowFocus = activity.hasWindowFocus()
+    }
+
+    fun detachActivity(activity: Activity) {
+        if (hostActivity.get() === activity) hostActivity.clear()
+    }
+
+    private fun currentActivity(): Activity? =
+        hostActivity.get()?.takeUnless { it.isFinishing || it.isDestroyed }
+
     val tabs = mutableStateListOf<BrowserTab>()
     val library = BrowserLibraryStore(context)
     val downloads = BrowserDownloadStore(context)
@@ -95,7 +113,7 @@ class BrowserController(
     private var nativePipExitUseComposeRebind = false
     private var nativePipExitCompositorReady = false
     private var nativePipExitVideoFrameSeen = false
-    private var activityHasWindowFocus = (context as? Activity)?.hasWindowFocus() ?: false
+    private var activityHasWindowFocus = currentActivity()?.hasWindowFocus() ?: false
     private val nativePipRecoveryHandler = Handler(Looper.getMainLooper())
     private var nativePipRecoveryPending = false
     private var nativePipRecoveryRequestStarted = false
@@ -185,6 +203,12 @@ class BrowserController(
             if (youtubeUrlMigrated) tab.serializedSessionState = null
         }
         persist()
+        if (!privateMode && restoredId == null) {
+            PostHog.capture("humshri_tab_created")
+            if (targetUrl != BrowserSettingsStore.HOME_URL) {
+                PostHog.capture("humshri_navigation_started")
+            }
+        }
     }
 
     private fun attachPipLifecycleDiagnostics(tab: BrowserTab) {
@@ -364,7 +388,7 @@ class BrowserController(
             val videoElementChanged = previousVideoId != null && previousVideoId != videoId
             val nativePipActiveForTab = nativePipTabId == tab.id &&
                 nativePipSourceSession === tab.session &&
-                (context as? Activity)?.isInPictureInPictureMode == true
+                currentActivity()?.isInPictureInPictureMode == true
             val sourceChanged = YouTubeVideoEventPolicy.shouldScheduleRecoveryForVideoSourceChange(
                 previousSource = previousVideoSource,
                 currentSource = currentVideoSource,
@@ -506,6 +530,7 @@ class BrowserController(
             override fun onCrash(session: GeckoSession) {
                 if (session !== tab.session) return
                 Log.e("HumshriGecko", "Gecko content process crashed for tab ${tab.id}; recreating session")
+                if (!tab.isIncognito) PostHog.capture("humshri_gecko_content_process_crashed")
                 recoverCrashedSession(tab, session)
             }
         })
@@ -856,13 +881,13 @@ class BrowserController(
                     val nativeHomeHandoff = PictureInPicturePolicy.shouldAcceptNativeGeckoCallback(
                         nativeTabMatches = nativePipTabId == tab.id,
                         requestPending = pipRequestPending,
-                        activityInPictureInPicture = (context as? Activity)?.isInPictureInPictureMode == true
+                        activityInPictureInPicture = currentActivity()?.isInPictureInPictureMode == true
                     )
                     val nativePipRecovery = nativePipRecoveryPending &&
                         nativePipRecoveryRequestStarted &&
                         nativePipRecoveryTabId == tab.id &&
                         nativePipSourceSession === session &&
-                        (context as? Activity)?.isInPictureInPictureMode == true
+                        currentActivity()?.isInPictureInPictureMode == true
                     val rejectReason = when {
                         session !== tab.session -> "stale_session"
                         tab.id != activeTabId -> "inactive_tab"
@@ -886,7 +911,7 @@ class BrowserController(
                     PipDiagnostics.record(context, "GECKO_EXIT_CALLBACK tab=${tab.id} currentSession=${session === tab.session}")
                     if (session === tab.session) {
                         if (nativePipSourceSession === session) {
-                            val activity = context as? Activity
+                            val activity = currentActivity()
                             val recoveryScheduled = scheduleNativePipRecovery(tab, session)
                             if (!recoveryScheduled) {
                                 finishNativePipClone(notifyGecko = false, captureExitFrame = true)
@@ -966,7 +991,7 @@ class BrowserController(
     }
 
     private fun scheduleNativePipRecovery(tab: BrowserTab, source: GeckoSession): Boolean {
-        val activity = context as? Activity ?: return false
+        val activity = currentActivity() ?: return false
         if (!activity.isInPictureInPictureMode ||
             nativePipSourceSession !== source ||
             nativePipCloneSession == null ||
@@ -1014,7 +1039,7 @@ class BrowserController(
             ) return@post
 
             val source = nativePipSourceSession
-            val activity = context as? Activity
+            val activity = currentActivity()
             if (source == null || !source.isOpen || activity?.isInPictureInPictureMode != true) {
                 clearNativePipRecovery("source_or_activity_unavailable")
                 return@post
@@ -1056,7 +1081,7 @@ class BrowserController(
     }
 
     private fun completeNativePipCloneReplacement(tabId: String) {
-        val activity = context as? Activity
+        val activity = currentActivity()
         val source = nativePipSourceSession
         val previousClone = nativePipCloneSession
         val previousView = nativePipCloneView ?: attachedGeckoView
@@ -1174,7 +1199,7 @@ class BrowserController(
 
     private fun notifyNativeClonePipMode() {
         val clone = nativePipCloneSession ?: return
-        val activity = context as? Activity
+        val activity = currentActivity()
         if (activity?.isInPictureInPictureMode != true || nativeClonePipModeNotified) return
         runCatching { clone.compositorController.onPipModeChanged(true) }
             .onSuccess {
@@ -1372,7 +1397,7 @@ class BrowserController(
     }
 
     private fun isActivityForeground(): Boolean {
-        val activity = context as? Activity ?: return activityHasWindowFocus
+        val activity = currentActivity() ?: return activityHasWindowFocus
         return !activity.isFinishing &&
             !activity.isDestroyed &&
             !activity.isInPictureInPictureMode &&
@@ -1496,7 +1521,7 @@ class BrowserController(
             return
         }
         if (!force && !isActivityForeground()) return
-        if (!force && nativePipExitUseComposeRebind && (context as? Activity)?.isInPictureInPictureMode == true) {
+        if (!force && nativePipExitUseComposeRebind && currentActivity()?.isInPictureInPictureMode == true) {
             PipDiagnostics.record(context, "NATIVE_PIP_EXIT_WAITING_FOR_ANDROID_PIP_MODE_EXIT reason=$reason")
             return
         }
@@ -1821,7 +1846,7 @@ class BrowserController(
         placementToken: String,
         videoDetails: PictureInPictureController.VideoDetails
     ) {
-        val activity = context as? Activity
+        val activity = currentActivity()
         val earlyReason = when {
             Build.VERSION.SDK_INT < Build.VERSION_CODES.O -> "sdk_below_26"
             activity == null -> "context_not_activity"
@@ -1978,7 +2003,7 @@ class BrowserController(
 
     fun requestPictureInPictureForUserLeave(): Boolean {
         val tab = tabs.firstOrNull { it.id == activeTabId }
-        val activity = context as? Activity
+        val activity = currentActivity()
         val now = SystemClock.elapsedRealtime()
         val recentFullscreenExit = tab != null &&
             lastFullscreenTabId == tab.id &&
@@ -2175,6 +2200,9 @@ class BrowserController(
     fun toggleCurrentBookmark(): Boolean {
         val tab = activeTab
         val bookmarked = library.toggleBookmark(tab.url, tab.title, tab.isIncognito)
+        if (!tab.isIncognito) {
+            PostHog.capture("humshri_bookmark_toggled", properties = mapOf("bookmarked" to bookmarked))
+        }
         return bookmarked
     }
 
@@ -2207,6 +2235,7 @@ class BrowserController(
     ) {
         if (uri.isBlank()) return
         val targetUri = if (preserveInitialUrl) uri else BrowserNavigationPolicy.normalizeYoutubeUrl(uri)
+        if (!tab.isIncognito) PostHog.capture("humshri_navigation_started")
         tab.isHome = false
         tab.url = targetUri
         tab.title = targetUri
@@ -2268,6 +2297,7 @@ class BrowserController(
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return
         val tab = tabs[index]
+        if (!tab.isIncognito) PostHog.capture("humshri_tab_closed")
         if (HumshriPipSessionHolder.sourceTabId == id) {
             HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
         }
@@ -2462,7 +2492,7 @@ class BrowserController(
     }
 
     fun onActivityResumed() {
-        activityHasWindowFocus = (context as? Activity)?.hasWindowFocus() ?: true
+        activityHasWindowFocus = currentActivity()?.hasWindowFocus() ?: true
         if (nativePipExitRestorePending && nativePipExitAcked) {
             completeDeferredNativePipExit("activity_resumed")
         }
