@@ -61,6 +61,7 @@ jobs:
           bash -n tools/run_android_emulator_smoke.sh
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           python3 -m json.tool tools/ci/public-agent-pipeline-request.json > /dev/null
+          python3 -m json.tool tools/ci/infrastructure-planner-request.json > /dev/null
           python3 - <<'PY'
           from pathlib import Path
           import json
@@ -68,6 +69,13 @@ jobs:
           script_lines = [line.strip() for line in lines if line.strip().startswith("script:")]
           if script_lines != ["script: bash tools/run_android_emulator_smoke.sh"]:
               raise SystemExit("android-emulator-runner script must be one wrapper command; it splits input on newlines")
+          infra_request = json.loads(Path("tools/ci/infrastructure-planner-request.json").read_text(encoding="utf-8"))
+          if set(infra_request) != {"request_id", "enabled", "zero_cost_confirmed", "source_sha"}:
+              raise SystemExit("infrastructure Planner request shape is invalid")
+          if infra_request["enabled"] is not False or infra_request["zero_cost_confirmed"] is not False:
+              raise SystemExit("infrastructure Planner must remain disabled in pull requests")
+          if not isinstance(infra_request["source_sha"], str) or len(infra_request["source_sha"]) != 40:
+              raise SystemExit("infrastructure Planner source pin is invalid")
           request = json.loads(Path("tools/ci/smoke-request.json").read_text(encoding="utf-8"))
           for key in ("build_run_id", "expected_apk_sha256"):
               if f'default: "{request[key]}"' not in "\n".join(lines):
@@ -86,8 +94,8 @@ jobs:
               raise SystemExit("private control-plane test step must receive the validated suite output")
           if 'line.strip().startswith("PROJECT_STATE_VALID=1")' not in control_plane:
               raise SystemExit("validation attestation must recognize PROJECT_STATE_VALID output with metadata")
-          queue_workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
-          if "pull_request" in queue_workflow or "pull_request_target" in queue_workflow or "schedule:" in queue_workflow:
+          infra_workflow = Path(".github/workflows/infrastructure-planner-no-write.yml").read_text(encoding="utf-8")
+          for required in (\n              "zero_cost_confirmed",\n              "request[\\"zero_cost_confirmed\\"] is not True",\n              "HUMSHRI_ZERO_COST_CONFIRMED: \\"true\\"",\n              "github.run_attempt == 1",\n              "secrets.CLOUDFLARE_API_TOKEN",\n              "No lease, issue write, branch, PR",\n          ):\n              if required not in infra_workflow:\n                  raise SystemExit("infrastructure Planner security contract missing: " + required)\n          queue_workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")\n          if "pull_request" in queue_workflow or "pull_request_target" in queue_workflow or "schedule:" in queue_workflow:
               raise SystemExit("public queue dry-run must not run on PRs or schedule")
           for required in (
               "workflow_dispatch:",
@@ -121,7 +129,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
