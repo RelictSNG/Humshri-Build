@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-scope-match",
-  "enabled": true,
+  "request_id": "planner-only-2026-12-28-scope-match-consumed",
+  "enabled": false,
   "mode": "planner_only_no_write",
   "source_sha": "3619349b139e48eead4dafe967e257d28bce59b2"
 }
