@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-excerpt-identity-v5-20261228",
-  "source_ref": "validation/planner-excerpt-identity-v5-20261228",
-  "expected_sha": "826d94598a4dbbb284453c2cbce67e4f8a22d822",
+  "request_id": "humshri-private-main-3d921a2-20261228",
+  "source_ref": "main",
+  "expected_sha": "3d921a2929a107f99fcf7211e5c70e94ab83f48c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate bounded excerpt coordinator contract directly via _read_source_context, with explicit excerpt terms, exact original blob metadata, and line-range validation. This isolates the regression from unrelated plan model/test fixture behavior."
+  "reason": "Validate exact canonical private main after the bounded excerpt coordinator fix and its documentation checkpoint; require exact main SHA rather than the pre-merge candidate."
 }
