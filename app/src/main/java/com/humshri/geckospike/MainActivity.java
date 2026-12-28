@@ -52,7 +52,8 @@ public final class MainActivity extends Activity
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
-        runtime = GeckoRuntime.create(getApplicationContext());
+        runtime = ((HumshriApplication) getApplication()).getGeckoRuntime();
+        runtime.configurationChanged(getResources().getConfiguration());
         GeckoSessionSettings sessionSettings = new GeckoSessionSettings.Builder()
                 .suspendMediaWhenInactive(false)
                 .build();
@@ -351,6 +352,12 @@ public final class MainActivity extends Activity
     }
 
     @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        runtime.configurationChanged(newConfig);
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         if (mainSession != null) mainSession.setFocused(true);
@@ -364,7 +371,7 @@ public final class MainActivity extends Activity
 
     @Override
     protected void onDestroy() {
-        GeckoMediaPlaybackService.setCommandListener(null);
+        GeckoMediaPlaybackService.clearCommandListener(this);
         if (pipSession != null) {
             try { pipSession.close(); } catch (Throwable ignored) { }
             pipSession = null;
