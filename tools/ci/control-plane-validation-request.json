@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-task-envelope-candidate-20261229",
-  "source_ref": "validation/infra-planner-task-envelope-20261229",
-  "expected_sha": "2a60a9f4c51b1c27993e6cd017048541add5d26d",
+  "request_id": "infra-planner-post-envelope-fix-main-20261229",
+  "source_ref": "main",
+  "expected_sha": "4e824e97e44899c9e102c088ec528218e5a394e0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-main validation after safe Cloudflare Planner output-shape diagnostics; no inference."
+  "reason": "Exact-main validation after preserving validated infrastructure task envelope fields through Planner normalization; no inference."
 }
