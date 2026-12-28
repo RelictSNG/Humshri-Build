@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-large-source-selection-v1-20261228",
+  "request_id": "planner-large-source-selection-v2-20261228",
   "source_ref": "main",
-  "expected_sha": "4743b468bfa0ed61cd6d79dd571b7b76ec67a49b",
+  "expected_sha": "9ab25367660c8c618aa46c82aa78b29bcd37aae6",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the exact private Planner source-selection fix: use bounded excerpt cost before rejecting large source candidates; regression test covers 123,810-byte BrowserController.kt under the 12 KiB context cap."
+  "reason": "Revalidate corrected isolated regression fixture for excerpt-aware Planner source selection; prior run exposed unrelated test fixture newline corruption, now rebuilt from exact main fixture."
 }
