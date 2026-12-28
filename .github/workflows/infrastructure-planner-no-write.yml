@@ -194,6 +194,24 @@ jobs:
           )
           PY
               fi
+              if [[ ! -f "$RUNNER_TEMP/humshri-infra-planner/plan-result.json" && "$JOB_STATUS" != "success" ]]; then
+                python3 - "$RUNNER_TEMP/humshri-infra-planner/plan.summary" "$RUNNER_TEMP/humshri-infra-planner/plan-result.json" tools/ci/infrastructure-planner-request.json <<'PY'
+          import json, re, sys
+          from pathlib import Path
+
+          summary_path, result_path, request_path = map(Path, sys.argv[1:])
+          summary = summary_path.read_text(encoding="utf-8") if summary_path.is_file() else ""
+          request = json.loads(request_path.read_text(encoding="utf-8"))
+          match = re.search(r"infra_plan_shape_(?:not_object|(?:missing|extra)_[a-z0-9_]{1,32})", summary)
+          diagnostic = match.group(0) if match else "planner_execution_failed"
+          result = {
+              "status": "blocked",
+              "source_sha": request["source_sha"],
+              "diagnostic_code": diagnostic,
+          }
+          result_path.write_text(json.dumps(result, sort_keys=True) + "\\n", encoding="utf-8")
+          PY
+              fi
             else
               echo "- One-shot request is disabled; no private checkout, queue selection, or inference ran."
             fi
