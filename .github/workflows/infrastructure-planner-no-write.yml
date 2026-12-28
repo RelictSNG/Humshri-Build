@@ -52,7 +52,9 @@ jobs:
               raise SystemExit("Infrastructure Planner request ID is invalid.")
           if not isinstance(request["enabled"], bool):
               raise SystemExit("Infrastructure Planner enabled flag must be boolean.")
-          if request["zero_cost_confirmed"] is not True:
+          if not isinstance(request["zero_cost_confirmed"], bool):
+              raise SystemExit("Infrastructure Planner zero-cost approval must be boolean.")
+          if request["enabled"] and request["zero_cost_confirmed"] is not True:
               raise SystemExit("Explicit zero-cost approval is missing; inference is disabled.")
           if request["source_sha"] != pin.get("source_sha") or pin.get("source_ref") != "main":
               raise SystemExit("Infrastructure Planner request does not match the reviewed private main pin.")
