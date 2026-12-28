@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-excerpt-identity-v2-20261228",
-  "source_ref": "validation/planner-excerpt-identity-v2-20261228",
-  "expected_sha": "d308bccd83c0164722f91beba1e0f79ab8859073",
+  "request_id": "humshri-planner-excerpt-identity-v3-20261228",
+  "source_ref": "validation/planner-excerpt-identity-v3-20261228",
+  "expected_sha": "bc2140bdbfbc94f638ffe6af61124fae85464a2b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected coordinator excerpt identity handling. Full-file excerpt metadata uses excerpted=false with an empty line_ranges array; preserve strict original blob byte-size checks for complete files while accepting that explicit empty metadata. Excerpted large files retain strict line-range validation."
+  "reason": "Validate the exact corrected bounded excerpt coordinator and regression test after the previous candidate's new test lacked the executor's execute interface. Preserve exact blob identity checks, full-file byte checks, and bounded line-range checks."
 }
