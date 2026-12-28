@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-checkpoint-postmerge-20261228",
-  "source_ref": "main",
-  "expected_sha": "9fe2794cd0fa9d004c1edd2b51ea58154e2ecaff",
+  "request_id": "humshri-planner-post-read-repair-20261228",
+  "source_ref": "validation/planner-post-read-structured-repair-20261228",
+  "expected_sha": "adc0218166d996e92537af618c0c3486c12de37c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact post-merge validation of private main after PR #222 added the durable Planner BLOCKED recovery regression checkpoint. No application source or production behavior changed in PR #222. The immediately preceding exact main passed 595/595 tests in validation #207; validate the new exact main SHA and refresh dependent public attestations. No live inference, lease operations, write stages, Android build, or device test."
+  "reason": "Exact-source validation of private PR #220. The private source ref uses the public validator's explicitly permitted validation/* namespace; exact SHA remains adc0218166d996e92537af618c0c3486c12de37c. Full Python agent and project-state tests run offline, with no network, inference, lease, write token, candidate publication or Android build."
 }
