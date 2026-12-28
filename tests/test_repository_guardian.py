@@ -15,7 +15,7 @@ NOW = datetime(2026, 12, 27, 0, 0, tzinfo=timezone.utc)
 
 def clean_snapshot():
     return {
-        "private_main": PRIVATE,
+        "private_main": "d" * 40,
         "public_main": PUBLIC,
         "baseline_head": BASELINE,
         "pipeline_request": {"source_sha": PRIVATE, "application_baseline_sha": BASELINE},
@@ -32,6 +32,12 @@ def clean_snapshot():
             f"private main at `{PRIVATE}`; application baseline remains `{BASELINE}`."
         ),
         "private_open_prs": 3,
+        "private_source_relation": "ahead",
+        "private_source_changed_paths": [
+            "PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md",
+            "PROJECT_MEMORY/NEXT_SESSION.md",
+            "PROJECT_MEMORY/PLANNER_POST_READ_STRUCTURED_REPAIR_2026-12-28.md",
+        ],
     }
 
 
@@ -53,13 +59,33 @@ class RepositoryGuardianTests(unittest.TestCase):
         snapshot["public_readme"] = "No synchronization target here."
         codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
         for code in (
-            "PIPELINE_SOURCE_PIN_DRIFT",
             "VALIDATION_BASELINE_PIN_DRIFT",
             "SOURCE_VALIDATION_PIN_MISMATCH",
             "PUBLIC_README_SYNC_PIN_MISSING",
         ):
             self.assertIn(code, codes)
 
+    def test_documentation_only_commits_after_approved_source_are_accepted(self):
+        snapshot = clean_snapshot()
+        self.assertEqual(evaluate_snapshot(**snapshot, now=NOW), [])
+
+    def test_executable_change_after_approved_source_is_drift(self):
+        snapshot = clean_snapshot()
+        snapshot["private_source_changed_paths"] = ["tools/agent_runtime/run_issue_planner.py", "PROJECT_MEMORY/NEXT_SESSION.md"]
+        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+        self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
+
+    def test_approved_source_must_be_ancestor_of_live_main(self):
+        snapshot = clean_snapshot()
+        snapshot["private_source_relation"] = "diverged"
+        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+        self.assertIn("APPROVED_SOURCE_NOT_ANCESTOR", codes)
+
+    def test_malformed_approved_source_pin_fails_closed(self):
+        snapshot = clean_snapshot()
+        snapshot["pipeline_request"]["source_sha"] = "not-a-sha"
+        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+        self.assertIn("PIPELINE_SOURCE_PIN_INVALID", codes)
     def test_point_in_time_snapshot_refs_and_pr_count_are_not_live_drift(self):
         snapshot = clean_snapshot()
         snapshot["project_state"]["repository"]["mainHead"] = "f" * 40
