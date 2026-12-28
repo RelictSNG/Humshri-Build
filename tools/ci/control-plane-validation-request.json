@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-transport-pr246-exact-candidate-v2-20261229",
-  "source_ref": "ci/validate-infra-transport-pr246",
+  "request_id": "infra-planner-transport-pr246-exact-candidate-v3-20261229",
+  "source_ref": "validation/infra-planner-transport-pr246",
   "expected_sha": "1ea978f7c2538e5446e44a64ed8b46c95899c7f1",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source validation of PR 246 candidate through allowed ci/ ref; no inference."
+  "reason": "Exact-source validation of PR 246 candidate through validation/ ref; no inference."
 }
