@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-root-metadata-reset",
-  "enabled": false,
+  "request_id": "planner-only-2026-12-28-root-metadata",
+  "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "a7c7c36702b688781c6893e0a7bffbf02bca45d8"
 }
