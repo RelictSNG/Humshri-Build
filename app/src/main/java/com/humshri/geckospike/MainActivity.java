@@ -52,7 +52,7 @@ public final class MainActivity extends Activity
     protected void onCreate(Bundle state) {
         super.onCreate(state);
 
-        runtime = ((HumshriApplication) getApplication()).getGeckoRuntime();
+        runtime = GeckoRuntimeProvider.get(getApplicationContext());
         runtime.configurationChanged(getResources().getConfiguration());
         GeckoSessionSettings sessionSettings = new GeckoSessionSettings.Builder()
                 .suspendMediaWhenInactive(false)
