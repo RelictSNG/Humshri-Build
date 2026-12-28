@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-selector-private-main-20261228",
+  "request_id": "planner-empty-context-default-root-20261228",
   "source_ref": "main",
-  "expected_sha": "261d4338a55ba6afe287758a2c2e8c16daca23b4",
+  "expected_sha": "1f9eabe7bcc350c761a5fab2f76dfcb76ae6a5de",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after merging the excerpt-aware source-selection fix and its 606-test regression suite."
+  "reason": "Validate the exact private candidate that adds a bounded source_snapshot fallback when an app-related Planner task has no scope_paths or source_paths; includes an integration regression test."
 }
