@@ -20,7 +20,6 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.event_name == 'push' &&
       github.run_attempt == 1 &&
-      vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
       vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -47,17 +46,19 @@ jobs:
           from pathlib import Path
           request = json.loads(Path("tools/ci/infrastructure-planner-request.json").read_text(encoding="utf-8"))
           pin = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
-          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "zero_cost_confirmed", "source_sha"}:
               raise SystemExit("Infrastructure Planner request shape is invalid.")
           if not isinstance(request["request_id"], str) or not re.fullmatch(r"infra-planner-[a-z0-9-]{8,64}", request["request_id"]):
               raise SystemExit("Infrastructure Planner request ID is invalid.")
           if not isinstance(request["enabled"], bool):
               raise SystemExit("Infrastructure Planner enabled flag must be boolean.")
+          if request["zero_cost_confirmed"] is not True:
+              raise SystemExit("Explicit zero-cost approval is missing; inference is disabled.")
           if request["source_sha"] != pin.get("source_sha") or pin.get("source_ref") != "main":
               raise SystemExit("Infrastructure Planner request does not match the reviewed private main pin.")
           if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Infrastructure Planner private source SHA is malformed.")
-          run = request["enabled"]
+          run = request["enabled"] and request["zero_cost_confirmed"]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + request["source_sha"] + "\n")
               output.write("run_planner=" + ("true" if run else "false") + "\n")
