@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.posthog.PostHog
 import org.mozilla.geckoview.AllowOrDeny
 import org.mozilla.geckoview.GeckoResult
 import org.mozilla.geckoview.GeckoRuntime
@@ -203,12 +202,6 @@ class BrowserController(
             if (youtubeUrlMigrated) tab.serializedSessionState = null
         }
         persist()
-        if (!privateMode && restoredId == null) {
-            PostHog.capture("humshri_tab_created")
-            if (targetUrl != BrowserSettingsStore.HOME_URL) {
-                PostHog.capture("humshri_navigation_started")
-            }
-        }
     }
 
     private fun attachPipLifecycleDiagnostics(tab: BrowserTab) {
@@ -530,7 +523,6 @@ class BrowserController(
             override fun onCrash(session: GeckoSession) {
                 if (session !== tab.session) return
                 Log.e("HumshriGecko", "Gecko content process crashed for tab ${tab.id}; recreating session")
-                if (!tab.isIncognito) PostHog.capture("humshri_gecko_content_process_crashed")
                 recoverCrashedSession(tab, session)
             }
         })
@@ -2200,9 +2192,6 @@ class BrowserController(
     fun toggleCurrentBookmark(): Boolean {
         val tab = activeTab
         val bookmarked = library.toggleBookmark(tab.url, tab.title, tab.isIncognito)
-        if (!tab.isIncognito) {
-            PostHog.capture("humshri_bookmark_toggled", properties = mapOf("bookmarked" to bookmarked))
-        }
         return bookmarked
     }
 
@@ -2235,7 +2224,6 @@ class BrowserController(
     ) {
         if (uri.isBlank()) return
         val targetUri = if (preserveInitialUrl) uri else BrowserNavigationPolicy.normalizeYoutubeUrl(uri)
-        if (!tab.isIncognito) PostHog.capture("humshri_navigation_started")
         tab.isHome = false
         tab.url = targetUri
         tab.title = targetUri
@@ -2297,7 +2285,6 @@ class BrowserController(
         val index = tabs.indexOfFirst { it.id == id }
         if (index < 0) return
         val tab = tabs[index]
-        if (!tab.isIncognito) PostHog.capture("humshri_tab_closed")
         if (HumshriPipSessionHolder.sourceTabId == id) {
             HumshriPipSessionHolder.sourceSession?.let(HumshriPipSessionHolder::closeFromBrowser)
         }
