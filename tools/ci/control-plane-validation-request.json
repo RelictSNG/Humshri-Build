@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-queue-reader-validation-20261228",
-  "source_ref": "validation/infra-queue-reader-20261228",
-  "expected_sha": "f1e892bd48c4287e64be16cf83c5c65e3632166c",
+  "request_id": "infra-queue-reader-main-validation-20261228",
+  "source_ref": "main",
+  "expected_sha": "c7ddd86235b08e646088f8a38f369524a58cbffe",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source networkless validation of isolated infrastructure queue intake, transport allowlist, tests and checkpoint."
+  "reason": "Exact-main networkless validation of the merged isolated infrastructure queue reader and agent runtime contracts."
 }
