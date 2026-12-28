@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-humshri047-recovery",
+  "request_id": "planner-only-2026-12-28-humshri047-recovery-v2",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "f281c464fb7cbd70127e479ab78a9d4149f94834"
+  "source_sha": "504fb8593158abe2c5d1b566ffd39650d9d21519"
 }
