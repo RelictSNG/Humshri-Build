@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-2026-12-28-root-scope-reset",
+  "request_id": "planner-only-2026-12-28-root-metadata-reset",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "eb838df43c31dd323e995c31b581f399f11cef70"
+  "source_sha": "a7c7c36702b688781c6893e0a7bffbf02bca45d8"
 }
