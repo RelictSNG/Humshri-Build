@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-main-92eac6c-20261228",
+  "request_id": "agent-infra-isolation-b9078dc-20261228",
   "source_ref": "main",
-  "expected_sha": "92eac6af40b09180e6dc3a573b281293192c2a4c",
+  "expected_sha": "b9078dc60fe7c46336a759d8ac5a0735bc5f9a9c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact validation of the merged private main containing bounded Planner source-context recovery."
+  "reason": "Exact-source networkless validation of isolated infrastructure task contract; application baseline unchanged."
 }
