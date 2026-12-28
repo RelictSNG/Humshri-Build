@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-transport-merged-main-20261229",
+  "request_id": "infra-planner-transport-final-main-20261229",
   "source_ref": "main",
-  "expected_sha": "47894ab927cf394993c8401d311b991fcc2e85fe",
+  "expected_sha": "c2097eacf68ec63af85dfad9d9499b6f9bfd25c4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Post-merge exact-main validation of isolated infrastructure queue transport fix; no inference."
+  "reason": "Final exact-main validation after the merged transport fix and durable project checkpoint; no inference."
 }
