@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-scope-path-fallback-v3-20261228",
-  "source_ref": "validation/planner-scope-path-fallback-v3-20261228",
-  "expected_sha": "fc08a2e2527d85caa2ffc0d895ab8b06265cf26e",
+  "request_id": "humshri-planner-scope-path-main-20261228",
+  "source_ref": "main",
+  "expected_sha": "3619349b139e48eead4dafe967e257d28bce59b2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact candidate validation after correcting the model-discovery test fixture to supply all three responses (initial plan, discovery, final plan). The deterministic exact scope-path fallback and bounded scope-match metadata are unchanged."
+  "reason": "Exact merged-main validation after deterministic fallback reads exact matches between validated write-scope paths and the pinned list_paths result, within the existing remaining file-read budget. Full network-disabled suite and control-plane contracts only; no Planner inference, lease, private writes, or Android build."
 }
