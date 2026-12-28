@@ -849,10 +849,10 @@ jobs:
           allowed_source_context = {"not_available", "verified_sources_match", "verified_sources_canonicalized", "no_verified_source_context", "no_eligible_candidates", "candidate_reads_unverified"}
           allowed_source_read = {"not_available", "path_missing_or_ambiguous", "repository_tree_invalid", "file_blob_invalid", "github_read_failed", "executor_rejected", "context_budget_exceeded", "read_rejected", "mixed_read_failures"}
           allowed_recovery = {"not_available", "not_needed", "not_started", "no_eligible_candidates", "discovery_pending", "recovered", "selected_file_read_failed", "discovery_selected_no_paths", "discovery_selected_unlisted_path", "discovery_selected_over_budget", "discovery_selected_over_byte_budget", "no_verified_path_selected", "listing_invalid_or_truncated", "listing_failed", "insufficient_read_budget", "not_recoverable_read_failure"}
-          if source_context not in allowed_source_context or source_read not in allowed_source_read or recovery not in allowed_recovery:
+          if (not isinstance(source_context, str) or source_context not in allowed_source_context or not isinstance(source_read, str) or source_read not in allowed_source_read or not isinstance(recovery, str) or recovery not in allowed_recovery):
               raise SystemExit("Planner safe diagnostics unavailable: invalid source-context code.")
           counts = [plan.get("source_context_candidate_count", 0), plan.get("source_context_attempted_count", 0), plan.get("source_context_recovery_selected_count", 0)]
-          if any(isinstance(x, bool) or not isinstance(x, int) or x < 0 or x > 50 for x in counts):
+          if (any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in counts) or counts[0] > 20 or counts[1] > 20 or counts[2] > 4):
               raise SystemExit("Planner safe diagnostics unavailable: invalid source-context counts.")
           print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none") + "; source_context=" + source_context + "; source_read=" + source_read + "; recovery=" + recovery + "; candidates/attempted/selected=" + "/".join(str(x) for x in counts))
           PY
