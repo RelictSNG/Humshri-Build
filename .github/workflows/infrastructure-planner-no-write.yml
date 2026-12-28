@@ -141,6 +141,44 @@ jobs:
               if [[ -f "$RUNNER_TEMP/humshri-infra-planner/plan.summary" ]]; then
                 cat "$RUNNER_TEMP/humshri-infra-planner/plan.summary"
               fi
+              if [[ -f "$RUNNER_TEMP/humshri-infra-planner/plan.out" ]]; then
+                python3 - "$RUNNER_TEMP/humshri-infra-planner/plan.out" <<'PY'
+          import base64, json, re, sys
+          from pathlib import Path
+
+          lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+          encoded = [line[len("plan_json_b64="):] for line in lines if line.startswith("plan_json_b64=")]
+          if len(encoded) != 1 or len(encoded[0]) > 24 * 1024:
+              raise SystemExit("Planner output envelope is missing or ambiguous.")
+          try:
+              raw = base64.b64decode(encoded[0], validate=True)
+              if len(raw) > 16 * 1024:
+                  raise ValueError("oversized plan")
+              plan = json.loads(raw.decode("utf-8"))
+          except (ValueError, UnicodeError, json.JSONDecodeError):
+              raise SystemExit("Planner output envelope is invalid.") from None
+          required = {"domain", "issue_number", "source_sha", "decision", "scope_paths", "source_paths", "task_fingerprint", "summary", "block_reason_code"}
+          if not isinstance(plan, dict) or set(plan) != required or plan["domain"] != "infrastructure":
+              raise SystemExit("Planner output shape is invalid.")
+          if plan["decision"] not in {"READY", "BLOCKED"} or not re.fullmatch(r"[0-9a-f]{40}", plan["source_sha"]):
+              raise SystemExit("Planner output identity is invalid.")
+          if not isinstance(plan["summary"], str) or not 1 <= len(plan["summary"]) <= 1200:
+              raise SystemExit("Planner summary is invalid.")
+          for key in ("scope_paths", "source_paths"):
+              if not isinstance(plan[key], list) or not plan[key] or len(plan[key]) > 20:
+                  raise SystemExit("Planner path list is invalid.")
+              if any(not isinstance(path, str) or not path.startswith(("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_runtime/", "tests/agent_protocol/", "tools/ci/", "PROJECT_MEMORY/")) for path in plan[key]):
+                  raise SystemExit("Planner path escaped the infrastructure allowlist.")
+          summary = " ".join(plan["summary"].split())
+          for old, new in (("&", "&amp;"), ("<", "&lt;"), (">", "&gt;"), ("*", "&#42;"), ("_", "&#95;"), ("[", "&#91;"), ("]", "&#93;"), ("(", "&#40;"), (")", "&#41;")):
+              summary = summary.replace(old, new)
+          print("**Planner result:** " + plan["decision"])
+          print("**Planner summary:** " + summary)
+          print("**Authorized write scope:** " + ", ".join(plan["scope_paths"]))
+          print("**Verified source files:** " + ", ".join(plan["source_paths"]))
+          print("**Task:** #" + str(plan["issue_number"]) + " · **Source:** " + plan["source_sha"])
+          PY
+              fi
             else
               echo "- One-shot request is disabled; no private checkout, queue selection, or inference ran."
             fi
