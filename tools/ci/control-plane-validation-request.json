@@ -1,9 +1,9 @@
 {
   "request_id": "humshri-planner-bounded-source-context-2bb43a4-validation",
-  "source_ref": "fix/planner-bounded-source-context-retrieval-20261228",
-  "expected_sha": "2bb43a45b39ce7cd7f8587f88ea70edfa417d486",
+  "source_ref": "validation/planner-bounded-source-context-retrieval-20261228",
+  "expected_sha": "f260916ece789ab5ef0cad054684bbd5cabf9b0d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the bounded deterministic Planner source-recovery candidate against the exact branch SHA before merge. No Developer/Reviewer, lease, write, candidate, attestation, or publication stage is authorized."
+  "reason": "Validate the exact private validation branch SHA for the bounded deterministic Planner source-recovery candidate before merge. Read-only validation only."
 }
