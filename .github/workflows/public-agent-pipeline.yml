@@ -819,4 +819,31 @@ jobs:
               echo "Pipeline stopped before publication (stage=$status); no Draft PR was published." ;;
             *) echo "Pipeline did not complete; private diagnostics were withheld." ;;
           esac
+          if [[ -f "$STATE_DIR/plan.out" ]]; then
+            python3 - "$STATE_DIR/plan.out" <<'PY'
+          import base64, json, sys
+          from pathlib import Path
+          values = {}
+          for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              key, sep, value = line.partition("=")
+              if sep and key in {"decision", "plan_json_b64"}:
+                  values[key] = value
+          try:
+              decision = values["decision"]
+              plan = json.loads(base64.b64decode(values["plan_json_b64"], validate=True).decode("utf-8"))
+          except (KeyError, ValueError, UnicodeError):
+              raise SystemExit("Planner safe diagnostics unavailable: malformed private result.")
+          if decision not in {"READY", "BLOCKED"} or plan.get("decision") != decision:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid decision.")
+          model_codes = {"none", "insufficient_verified_context", "requirements_ambiguous", "requirements_conflict", "unsafe_scope", "missing_dependency", "external_dependency", "other"}
+          policy_codes = {"empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist", "protected_path_in_scope", "source_path_outside_agent_allowlist", "protected_source_path", "high_risk_requires_infrastructure_gate", "infrastructure_task_requires_dedicated_gate", "model_decision_blocked"}
+          code = plan.get("block_reason_code")
+          reasons = plan.get("block_reasons")
+          if not isinstance(code, str) or code not in model_codes:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid model reason.")
+          if not isinstance(reasons, list) or any(not isinstance(x, str) or x not in policy_codes for x in reasons) or len(set(reasons)) != len(reasons):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid policy reasons.")
+          print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none"))
+          PY
+          fi
           echo "No private candidate, issue text, plan, test evidence or raw logs were uploaded as Actions artifacts."
