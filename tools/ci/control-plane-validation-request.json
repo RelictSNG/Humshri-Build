@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-size-aware-main-validation-20261228",
-  "source_ref": "validation/planner-size-aware-main-20261228",
-  "expected_sha": "5a0c926331914194a39bed2a55f388266095a94a",
+  "request_id": "humshri-planner-size-aware-candidate-final-20261228",
+  "source_ref": "validation/planner-size-aware-source-selection-20261228",
+  "expected_sha": "520cf90c37e258ec3a4800a0b96054a9eae123a1",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after size-aware Planner source selection and its durable checkpoint; no Planner inference, lease, Developer, Reviewer, or writes."
+  "reason": "Keep the validation fixture independent from the canonical public pipeline pin; this candidate has the same validated source tree as merged private main."
 }
