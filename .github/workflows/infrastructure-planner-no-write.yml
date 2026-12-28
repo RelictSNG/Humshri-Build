@@ -189,7 +189,7 @@ jobs:
               "block_reason_code": plan["block_reason_code"],
           }
           Path(sys.argv[1]).with_name("plan-result.json").write_text(
-              json.dumps(safe_result, ensure_ascii=False, sort_keys=True) + "\\n",
+              json.dumps(safe_result, ensure_ascii=False, sort_keys=True) + "\n",
               encoding="utf-8",
           )
           PY
