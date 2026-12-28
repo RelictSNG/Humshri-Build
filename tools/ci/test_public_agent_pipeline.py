@@ -147,7 +147,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotRegex(MANUAL_PREFLIGHT_WORKFLOW, r"(?m)^  push:")
         self.assertIn('request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("authorize_planner_only:", MANUAL_PREFLIGHT_WORKFLOW)
-        self.assertIn("AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only }}", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only == true || (github.event_name == 'issue_comment'", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('if request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=false", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=true", MANUAL_PREFLIGHT_WORKFLOW)
