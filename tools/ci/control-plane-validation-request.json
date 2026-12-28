@@ -1,9 +1,9 @@
 {
-  "request_id": "infra-planner-shape-diagnostics-candidate-v2-20261229",
-  "source_ref": "validation/infra-planner-shape-diag-v2-20261229",
-  "expected_sha": "cc6cb961cc3e018ee62c398296b6c7bc909c0ac2",
+  "request_id": "infra-planner-final-main-diagnostics-20261229",
+  "source_ref": "main",
+  "expected_sha": "dd86adbb52bb7f1cc713cce59134edfaf681351c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Final exact-main validation after the merged transport fix and durable project checkpoint; no inference."
+  "reason": "Exact-main validation after safe Cloudflare Planner output-shape diagnostics; no inference."
 }
