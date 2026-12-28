@@ -386,6 +386,11 @@ jobs:
                 head -c 2048 "$STATE_DIR/developer.summary"
                 echo
               } >> "$GITHUB_STEP_SUMMARY"
+              printf 'Developer safe diagnostic: '
+              head -c 512 "$STATE_DIR/developer.summary" | tr '\\n' ' '
+              printf '\\n'
+            else
+              echo "Developer safe diagnostic: unavailable"
             fi
             exit 1
           fi
