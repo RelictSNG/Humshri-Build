@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-empty-context-candidate-20261228",
-  "source_ref": "validation/planner-empty-context-fallback-20261228",
-  "expected_sha": "1f9eabe7bcc350c761a5fab2f76dfcb76ae6a5de",
+  "request_id": "planner-empty-context-candidate-v2-20261228",
+  "source_ref": "validation/planner-empty-context-fallback-v2-20261228",
+  "expected_sha": "00d70d9c80cb9bb11412c8876420a0d6be91ef47",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the exact private validation branch that adds bounded source_snapshot recovery when an app-related task omits both source_paths and scope_paths."
+  "reason": "Validate the exact private candidate with task-default app snapshot recovery and aggregate excerpt-budget-aware selection for the bounded 12 KiB context."
 }
