@@ -142,23 +142,25 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotIn('plan.get("scope_paths")', MANUAL_PREFLIGHT_WORKFLOW)
 
     def test_manual_preflight_requires_explicit_enabled_request_before_private_checkout(self):
-        # A request-file push must never dispatch this privileged workflow.
         self.assertIn("workflow_dispatch:", MANUAL_PREFLIGHT_WORKFLOW)
-        self.assertNotRegex(MANUAL_PREFLIGHT_WORKFLOW, r"(?m)^  push:")
+        self.assertIn("push:", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn("branches: [main]", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('"tools/ci/planner-only-preflight-request.json"', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('request["source_sha"] != os.environ["PINNED_SOURCE_SHA"]', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("authorize_planner_only:", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("AUTHORIZE_PLANNER_ONLY: ${{ inputs.authorize_planner_only }}", MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('GITHUB_EVENT_NAME: ${{ github.event_name }}', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('if event_name == "push":', MANUAL_PREFLIGHT_WORKFLOW)
+        self.assertIn('if not request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn('if request["enabled"]:', MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=false", MANUAL_PREFLIGHT_WORKFLOW)
         self.assertIn("run_planner=true", MANUAL_PREFLIGHT_WORKFLOW)
-        # The disabled no-op preflight must remain runnable before fixture acceptance.
-        job_guard = MANUAL_PREFLIGHT_WORKFLOW.split("jobs:", 1)[1].split("steps:", 1)[0]
-        self.assertNotIn("HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED", job_guard)
+        push_noop = MANUAL_PREFLIGHT_WORKFLOW.split('if event_name == "push":', 1)[1].split('if request["enabled"]:', 1)[0]
+        self.assertIn('if not request["enabled"]:', push_noop)
+        self.assertIn("run_planner=false", push_noop)
+        self.assertLess(push_noop.index('if not request["enabled"]:'), push_noop.index('if os.environ.get("FIXTURE_ACCEPTED") != "true":'))
         self.assertIn('FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}', MANUAL_PREFLIGHT_WORKFLOW)
-        self.assertLess(
-            MANUAL_PREFLIGHT_WORKFLOW.index('if os.environ.get("AUTHORIZE_PLANNER_ONLY") != "true"'),
-            MANUAL_PREFLIGHT_WORKFLOW.index('if os.environ.get("FIXTURE_ACCEPTED") != "true"'),
-        )
+        self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", MANUAL_PREFLIGHT_WORKFLOW)
         lines = MANUAL_PREFLIGHT_WORKFLOW.splitlines()
         for step in (
             "Initialize private ephemeral workspace",
@@ -168,12 +170,11 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "Verify exact checkouts and credential cleanup",
         ):
             with self.subTest(step=step):
-                start = lines.index("      - name: " + step)
-                end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("      - name:")), len(lines))
-                block = chr(10).join(lines[start:end])
+                step_start = lines.index("      - name: " + step)
+                step_end = next((i for i in range(step_start + 1, len(lines)) if lines[i].startswith("      - name:")), len(lines))
+                block = chr(10).join(lines[step_start:step_end])
                 self.assertIn("if: steps.intent.outputs.run_planner == 'true'", block)
         self.assertIn("if: steps.queue.outputs.task_ready == 'true'", MANUAL_PREFLIGHT_WORKFLOW)
-        self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", MANUAL_PREFLIGHT_WORKFLOW)
 
     def test_manual_preflight_is_planner_only_and_never_invokes_developer(self):
         for forbidden in (
@@ -357,6 +358,22 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotIn("gh pr merge", WORKFLOW)
         self.assertNotIn("merge_pull_request", WORKFLOW)
         self.assertNotIn("workflow_run:", WORKFLOW)
+
+    def test_planner_only_push_trigger_is_path_scoped_and_request_gated(self):
+        workflow = MANUAL_PREFLIGHT_WORKFLOW
+        self.assertIn("push:", workflow)
+        self.assertIn("branches: [main]", workflow)
+        self.assertIn('"tools/ci/planner-only-preflight-request.json"', workflow)
+        self.assertIn("github.event_name == 'push'", workflow)
+        self.assertIn('if event_name == "push":', workflow)
+        self.assertIn('if not request["enabled"]:', workflow)
+        self.assertIn('if request["enabled"]:', workflow)
+        self.assertIn('FIXTURE_ACCEPTED', workflow)
+        self.assertIn("vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'", workflow)
+        self.assertIn("vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'", workflow)
+        self.assertNotIn("issue_comment", workflow)
+        self.assertNotIn("pull_request_target", workflow)
+        self.assertRegex(workflow, r"(?m)^permissions:\n  contents: read$")
 
 
 if __name__ == "__main__":
