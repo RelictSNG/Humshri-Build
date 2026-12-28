@@ -843,7 +843,18 @@ jobs:
               raise SystemExit("Planner safe diagnostics unavailable: invalid model reason.")
           if not isinstance(reasons, list) or any(not isinstance(x, str) or x not in policy_codes for x in reasons) or len(set(reasons)) != len(reasons):
               raise SystemExit("Planner safe diagnostics unavailable: invalid policy reasons.")
-          print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none"))
+          source_context = plan.get("source_context_diagnostic", "not_available")
+          source_read = plan.get("source_context_read_diagnostic", "not_available")
+          recovery = plan.get("source_context_recovery_diagnostic", "not_available")
+          allowed_source_context = {"not_available", "verified_sources_match", "verified_sources_canonicalized", "no_verified_source_context", "no_eligible_candidates", "candidate_reads_unverified"}
+          allowed_source_read = {"not_available", "path_missing_or_ambiguous", "repository_tree_invalid", "file_blob_invalid", "github_read_failed", "executor_rejected", "context_budget_exceeded", "read_rejected", "mixed_read_failures"}
+          allowed_recovery = {"not_available", "not_needed", "not_started", "no_eligible_candidates", "discovery_pending", "recovered", "selected_file_read_failed", "discovery_selected_no_paths", "discovery_selected_unlisted_path", "discovery_selected_over_budget", "discovery_selected_over_byte_budget", "no_verified_path_selected", "listing_invalid_or_truncated", "listing_failed", "insufficient_read_budget", "not_recoverable_read_failure"}
+          if source_context not in allowed_source_context or source_read not in allowed_source_read or recovery not in allowed_recovery:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid source-context code.")
+          counts = [plan.get("source_context_candidate_count", 0), plan.get("source_context_attempted_count", 0), plan.get("source_context_recovery_selected_count", 0)]
+          if any(isinstance(x, bool) or not isinstance(x, int) or x < 0 or x > 50 for x in counts):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid source-context counts.")
+          print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none") + "; source_context=" + source_context + "; source_read=" + source_read + "; recovery=" + recovery + "; candidates/attempted/selected=" + "/".join(str(x) for x in counts))
           PY
           fi
           echo "No private candidate, issue text, plan, test evidence or raw logs were uploaded as Actions artifacts."
