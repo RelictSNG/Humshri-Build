@@ -2,5 +2,5 @@
   "request_id": "planner-only-infrastructure-contract-not-enabled",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "f84a3cbb2af35737747472705c544a47823004e8"
+  "source_sha": "47894ab927cf394993c8401d311b991fcc2e85fe"
 }
