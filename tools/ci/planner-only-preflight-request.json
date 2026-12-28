@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-hum047-block-reason-v1-consumed",
-  "enabled": false,
+  "request_id": "planner-only-hum047-block-reason-v2",
+  "enabled": true,
   "mode": "planner_only_no_write",
   "source_sha": "ef92fb0aa96a0fe2d089ad31c5ccafb0e9f63b01"
 }
