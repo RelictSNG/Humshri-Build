@@ -73,7 +73,7 @@ jobs:
               for key in ("source_sha", "application_baseline_sha", "validation_run_id",
                           "validation_workflow_sha", "validation_artifact_name"):
                   output.write(f"{key}={request[key]}\n")
-          output.write("validation_pending=" + ("true" if request["validation_pending"] else "false") + "\\n")
+          output.write("validation_pending=" + ("true" if request["validation_pending"] else "false") + "\n")
           print("Pinned queue dry-run request schema is valid.")
           PY
 
