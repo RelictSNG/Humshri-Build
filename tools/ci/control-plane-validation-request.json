@@ -1,9 +1,9 @@
 {
-  "request_id": "humshri-planner-excerpt-identity-v3-20261228",
-  "source_ref": "validation/planner-excerpt-identity-v3-20261228",
-  "expected_sha": "bc2140bdbfbc94f638ffe6af61124fae85464a2b",
+  "request_id": "humshri-planner-excerpt-identity-v4-20261228",
+  "source_ref": "validation/planner-excerpt-identity-v4-20261228",
+  "expected_sha": "308d0d70617ddd31becae0f3e98a0a7e925261c1",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the exact corrected bounded excerpt coordinator and regression test after the previous candidate's new test lacked the executor's execute interface. Preserve exact blob identity checks, full-file byte checks, and bounded line-range checks."
+  "reason": "Validate the coordinator's strict excerpt metadata acceptance and regression fixture. The batch reader fixture now returns an integrity-checked excerpt envelope regardless of whether task-derived terms select the excerpt-specific method, avoiding a brittle test dependency on term extraction."
 }
