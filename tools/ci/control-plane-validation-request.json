@@ -1,7 +1,7 @@
 {
-  "request_id": "infra-planner-safe-diagnostic-candidate-v2-20261229",
-  "source_ref": "validation/infra-planner-safe-diagnostic-20261229",
-  "expected_sha": "4f7236c863b581cd5c39d11e665b8b226ed67d1a",
+  "request_id": "infra-planner-safe-diagnostic-candidate-v3-20261229",
+  "source_ref": "validation/infra-planner-safe-diagnostic-v2-20261229",
+  "expected_sha": "3ee47643cf8dc1e928ca116f4d3bdabadc2fe900",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
