@@ -1,9 +1,9 @@
 {
-  "request_id": "planner-large-source-selection-v3-20261228",
+  "request_id": "planner-large-source-selection-v4-20261228",
   "source_ref": "main",
-  "expected_sha": "717e5a5a222667eb6a6cd53b35bad4416cb2f065",
+  "expected_sha": "e3f83a5019a63f4a36fae463b9e0c48ae222d8b9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate excerpt-aware Planner source selection with updated integration contract expecting BrowserController.kt and complementary files to be included within the bounded context."
+  "reason": "Validate final source selector regression with set-based source membership assertion; order is not a contract, while the exact four verified source files and batch read sequence remain asserted."
 }
