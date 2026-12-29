@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-after-attestor-20261229-r1",
-  "source_ref": "main",
-  "expected_sha": "c25f7f3637209c742b1645542e806a887a3b592b",
+  "request_id": "validate-lease-v2-publisher-20261229-r2",
+  "source_ref": "validation/lease-v2-publisher",
+  "expected_sha": "b07a95a1d8ecdc5165e98999b1632bafce5eef7e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact canonical private main after merging the Lease v2 Attestor migration."
+  "reason": "Validate Lease v2 Publisher identity binding and Draft PR transition against exact private validation alias."
 }
