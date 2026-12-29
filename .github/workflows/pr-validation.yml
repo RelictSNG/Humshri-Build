@@ -54,12 +54,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py
+          python3 -m py_compile tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py
           node --check cloudflare/repository-guardian-worker/src/index.js
           python3 -m unittest tools.test_android_emulator_smoke tools.ci.test_public_agent_pipeline
           python3 -m unittest discover -s tests -p 'test_repository_guardian.py' -v
           python3 -m unittest discover -s tests -p 'test_project_*.py' -v
           python3 -m unittest discover -s tests -p 'test_execution_authorization.py' -v
+          python3 -m unittest discover -s tests -p 'test_task_approval_descriptor.py' -v
           bash -n tools/run_android_emulator_smoke.sh
           python3 -m json.tool tools/ci/smoke-request.json > /dev/null
           python3 -m json.tool tools/ci/public-agent-pipeline-request.json > /dev/null
