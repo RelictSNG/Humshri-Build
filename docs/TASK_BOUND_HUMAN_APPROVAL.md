@@ -14,7 +14,7 @@
 - source-read and candidate-write scope counts plus SHA-256 digests (raw paths are not emitted);
 - physical-device acceptance requirement.
 
-The descriptor contains no Issue body, source excerpts, prompts, credentials or raw path lists. Canonical JSON hashing makes the artifact bytes verifiable against the digest emitted by the trusted preflight job. Verification also binds the artifact to the exact workflow run, attempt, workflow commit and baseline pin.
+The descriptor contains no Issue body, source excerpts, prompts, credentials or raw path lists. The Issue freshness marker is an exact ISO-8601 timestamp with timezone; it is not normalized or rounded, so any edit during the approval wait invalidates the descriptor. Canonical JSON hashing makes the artifact bytes verifiable against the digest emitted by the trusted preflight job. Verification also binds the artifact to the exact workflow run, attempt, workflow commit and baseline pin.
 
 ## Mandatory workflow ordering
 
