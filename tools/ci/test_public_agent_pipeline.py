@@ -13,6 +13,14 @@ FIXTURE_WORKFLOW = Path(".github/workflows/automation-fixture.yml").read_text(en
 MANUAL_PREFLIGHT_WORKFLOW = Path(".github/workflows/manual-agent-no-write-preflight.yml").read_text(encoding="utf-8")
 
 
+def canonical_baseline_sha():
+    source = Path("tools/ci/agent_request.py").read_text(encoding="utf-8")
+    match = re.search(r'^BASELINE_SHA = "([0-9a-f]{40})"$', source, re.MULTILINE)
+    if match is None:
+        raise AssertionError("canonical baseline pin is missing")
+    return match.group(1)
+
+
 def step_block(title):
     start = WORKFLOW.index("- name: " + title)
     end = WORKFLOW.find("\n      - name:", start + 1)
@@ -25,7 +33,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "source_ref": "main",
             "source_sha": "a" * 40,
             "application_baseline_ref": "ci/humshri-0045-baseline",
-            "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
+            "application_baseline_sha": canonical_baseline_sha(),
         }
         disabled = dict(base, execute=False)
         enabled = dict(base, execute=True)
@@ -56,7 +64,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIs(type(pipeline.get("execute")), bool)
         expected_sha = pipeline["source_sha"]
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
-        baseline_sha = "4791a28af9ef476d3ef1875c982ab3b8f52727ed"
+        baseline_sha = canonical_baseline_sha()
         self.assertEqual(pipeline["source_sha"], expected_sha)
         validation_ref = validation.get("source_ref")
         if validation_ref == pipeline.get("source_ref") == "main":
@@ -91,6 +99,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
         self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
+    def test_queue_workflow_baseline_guard_matches_canonical_pin(self):
+        workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
+        self.assertIn('if request["application_baseline_sha"] != "' + canonical_baseline_sha() + '":', workflow)
     def test_all_preflight_source_pins_match_canonical_pipeline_pin(self):
         def read_request(name):
             return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
