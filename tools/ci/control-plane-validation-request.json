@@ -1,9 +1,9 @@
 {
-  "request_id": "pr288-state-refresh-validation",
-  "source_ref": "validation/state-refresh-pr288-v3",
-  "expected_sha": "695f6ea0c5684b1265af83b093a59495f04e440b",
+  "request_id": "current-main-0b97e53-baseline-4791a28",
+  "source_ref": "main",
+  "expected_sha": "0b97e53c5f8b4edc950ea713751f90e90135829f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact-source offline validation of private PR #288 documentation and project-state refresh; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Restore canonical merged-main exact-source validation after private PR #288; no inference, lease, repository writes, Project mutations or APK build."
 }
