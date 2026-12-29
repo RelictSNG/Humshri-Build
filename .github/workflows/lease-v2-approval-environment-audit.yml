@@ -2,6 +2,10 @@ name: Humshri approval Environment protection audit (read-only)
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/approval-environment-audit-request.json"
 
 permissions:
   contents: read
@@ -13,7 +17,7 @@ concurrency:
 
 jobs:
   audit:
-    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
@@ -26,7 +30,32 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
+      - name: Validate explicit one-shot audit request
+        id: gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          value = json.loads(Path("tools/ci/approval-environment-audit-request.json").read_text(encoding="utf-8"))
+          expected = {"schema_version": 1, "enabled": False, "repository": "RelictSNG/Humshri-Build", "environment": "humshri-agent-approval"}
+          if not isinstance(value, dict) or set(value) != set(expected):
+              raise SystemExit("APPROVAL_ENVIRONMENT_AUDIT_REQUEST_INVALID")
+          if type(value["schema_version"]) is not int or value["schema_version"] != 1 or value["repository"] != expected["repository"] or value["environment"] != expected["environment"] or type(value["enabled"]) is not bool:
+              raise SystemExit("APPROVAL_ENVIRONMENT_AUDIT_REQUEST_MISMATCH")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if value["enabled"] else "false") + "\n")
+          PY
+
       - name: Verify required reviewers and exact main deployment policy
+        if: steps.gate.outputs.enabled == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}
