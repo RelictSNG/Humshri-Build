@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-large-context-validation-20261229-6",
-  "source_ref": "validation/developer-large-context-message-budget",
-  "expected_sha": "9811b2bd31a2268219fc473afccb297ed0a9f934",
+  "request_id": "developer-large-context-main-validation-20261229",
+  "source_ref": "main",
+  "expected_sha": "b88d389e244dfd02063e5432171ba025a35f345e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact final PR #257 branch head after restoring the already-passing end-to-end Developer-to-Cloudflare regression test."
+  "reason": "Validate merged private main PR #257 for Developer context and Cloudflare adapter message-budget alignment."
 }
