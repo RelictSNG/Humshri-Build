@@ -1,9 +1,9 @@
 {
   "request_id": "validate-private-docs-pr291-5293c278",
   "source_ref": "validation/private-docs-pr291-20261229",
-  "expected_sha": "5293c2782bffb82b6a14651cfb06621f01d5bfe9",
+  "expected_sha": "0545d39252c4643355826d38757c81e524db394a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-off trusted validation/* candidate for private docs PR #291. This does not move production or Planner source pins and cannot authorize queue execution."
+  "reason": "One-off trusted validation/* candidate for private docs PR #291 including PROJECT_STATE, NEXT_SESSION, AGENT_AUTONOMY_STATUS and START_HERE. No production pin movement, inference, lease, Project mutation or APK build."
 }
