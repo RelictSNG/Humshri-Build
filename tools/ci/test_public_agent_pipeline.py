@@ -454,6 +454,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertLess(WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"), WORKFLOW.index("Create bounded plan (Cloudflare only)"))
         self.assertIn("vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'", WORKFLOW)
         self.assertIn("if: steps.lease.outputs.lease_acquired == 'true'", planner)
+        self.assertIn('!= "leased_v2"', planner)
+        self.assertIn("lease_v2", planner)
         self.assertNotIn("python3 -m tools.agent_runtime.run_issue_lease ", WORKFLOW)
         self.assertIn('HUMSHRI_TRIGGER_ISSUE_NUMBER: ""', WORKFLOW)
         self.assertNotIn("workflow_dispatch.inputs", WORKFLOW)
