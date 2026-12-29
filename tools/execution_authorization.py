@@ -35,7 +35,8 @@ def _safe_paths(value: Any) -> bool:
         return False
     if any(
         not isinstance(path, str) or not path or len(path) > 240
-        or path.startswith("/") or "\\\\" in path
+        or path.startswith("/") or chr(92) in path or ":" in path
+        or any(ord(char) < 32 or ord(char) == 127 for char in path)
         or any(part in {"", ".", ".."} for part in path.split("/"))
         or "*" in path or "?" in path
         for path in value
@@ -131,10 +132,11 @@ def evaluate_execution_authorization(
 
     # Physical-device testing remains an acceptance gate, not a bypassable grant.
     return {
-        "authorized": True,
+        "grant_valid": True,
         "reason": "explicit_grant_valid",
         "stage": grant["stage"],
         "physical_device_test_required": task["requires_physical_device"],
-        "lease_acquisition_required": True,
-        "grant_consumption_required": True,
+        "lease_acquisition_permitted": True,
+        "execution_authorized": False,
+        "grant_consumption_required_after_lease": True,
     }
