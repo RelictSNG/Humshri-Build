@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-v2-planner-acquisition-20261229",
-  "source_ref": "validation/lease-v2-planner-acquisition-r2",
-  "expected_sha": "ad6fa2e12b4ee28da9fbd14e321b9926d85952a7",
+  "request_id": "current-main-9699bf4-lease-v2-planner",
+  "source_ref": "main",
+  "expected_sha": "9699bf47b391ee7e78c4596f82050bce6b27d9cf",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate new task-bound Lease v2 Planner acquisition entrypoint and offline tests before integration."
+  "reason": "Validate merged private main after adding machine-authorized schema-v2 lease acquisition before Planner."
 }
