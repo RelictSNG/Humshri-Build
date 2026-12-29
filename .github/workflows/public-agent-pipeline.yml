@@ -313,12 +313,6 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
           HUMSHRI_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
-          HUMSHRI_ISSUE_NUMBER: ${{ env.HUMSHRI_ISSUE_NUMBER }}
-          HUMSHRI_TASK_ID: ${{ env.HUMSHRI_TASK_ID }}
-          HUMSHRI_TASK_PRIORITY: ${{ env.HUMSHRI_TASK_PRIORITY }}
-          HUMSHRI_TASK_TARGET_BUILD: ${{ env.HUMSHRI_TASK_TARGET_BUILD }}
-          HUMSHRI_REGISTRY_SHA: ${{ env.HUMSHRI_REGISTRY_SHA }}
-          HUMSHRI_BASELINE_SHA: ${{ env.HUMSHRI_BASELINE_SHA }}
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.summary
         working-directory: private-source
