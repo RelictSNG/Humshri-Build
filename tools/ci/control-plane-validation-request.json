@@ -1,9 +1,9 @@
 {
-  "request_id": "hum047-manifest-validation-20261229-08d10dcb",
+  "request_id": "hum047-manifest-validation-20261229-a498a4dc",
   "source_ref": "feat/hum-047-task-manifest-main",
-  "expected_sha": "08d10dcbdf583b02276ee2187ee6b5d303dbeeee",
+  "expected_sha": "a498a4dc2332f07278a8921e7e365739355b704d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "d6e51d5f1e6062afac3b153ca1880dabd1448998",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate HUM-047 task-manifest runtime changes against the matching baseline registry/manifest commit. Exact source SHA and baseline SHA are pinned; networkless tests only, no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Revalidate HUM-047 task-manifest runtime and corrected test fixtures against the exact manifest-bearing application baseline. Networkless tests only; no inference, lease, repository writes, Project mutations or APK build."
 }
