@@ -38,9 +38,7 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 
 ## Build status and source
 
-**Current test build:** `0.002.0045` (version code 48).
-
-**Current test build:** `0.002.0045` (version code 48).
+**Application source baseline:** `0.002.0045` (version code 48).
 
 - Latest CI-built candidate: **0.002.0046** (version code **49**).
 - Public build run: [#83](https://github.com/RelictSNG/Humshri-Build/actions/runs/51866711959).
@@ -91,13 +89,22 @@ The public automation checks out an exact, pinned private commit SHA using a rea
 
 **Current synchronization target (2026-12-29):** private production source is pinned to `main` at `0b97e53c5f8b4edc950ea713751f90e90135829f`; approved application baseline remains `ci/humshri-0045-baseline` at `4791a28af9ef476d3ef1875c982ab3b8f52727ed`. `PROJECT_STATE.json` was refreshed from live repository and read-only Project evidence; exact-current-main offline validation passed against these pins. The public agent execution request remains explicitly disabled (`execute: false`); this pin synchronization does not authorize agent execution, model inference, lease acquisition or Project mutation.
 
-The owner explicitly confirmed that all three repository variables required by the full agent pipeline are enabled. The Planner-only no-write preflight is a separate diagnostic and remains disabled at rest. Exact-current-main offline fixture acceptance is recorded in `PROJECT_MEMORY/OFFLINE_FIXTURE_ACCEPTANCE_EVIDENCE_2026-12-28.md` (run #60, 606/606 tests, all isolation checks passed). Technical acceptance does not silently change the repository variable; the maintainer-controlled fixture gate remains separate. No secret, billing setting or activation variable is changed by a source-pin update.
+The activation controls are independent and must be checked at run time; historical confirmation of a repository variable is not proof that every current gate is open. At this checkpoint, the production request is `execute: false`, the Planner-only request is `enabled: false`, and the recorded zero-cost confirmation gate remains false. Therefore no current run is authorized to perform model inference, acquire a lease, mutate Projects, or execute the agent pipeline. Exact-current-main offline fixture acceptance is recorded in `PROJECT_MEMORY/OFFLINE_FIXTURE_ACCEPTANCE_EVIDENCE_2026-12-28.md` (run #60, 606/606 tests, all isolation checks passed), but technical fixture acceptance does not itself authorize live inference or change the maintainer-controlled activation variables. No secret, billing setting or activation variable is changed by a source-pin update.
 
 The $0 policy excludes paid runners, paid API overages, paid fallbacks and self-hosted runner infrastructure. Public GitHub-hosted runners are used for eligible workflows; private GitHub Actions is not the active agent execution plane. Workflow success proves only the checks actually run: emulator startup is not physical-device acceptance, and offline fixtures do not prove live model inference or real Draft PR publication.
 
 
 **Agent infrastructure checkpoint (2026-12-28):** private PR #238 added a separate infrastructure task contract (`agent-infra-task` + `ai-ready-infra`) with an exact source-SHA pin, independent retry fingerprint, and strict allowlists for agent runtime/protocol, their tests, `tools/ci/`, and project memory. Android, Gradle, build, release and workflow paths are rejected. Exact-source networkless control-plane validation run [#255](https://github.com/RelictSNG/Humshri-Build/actions/runs/52378367931) passed **614/614 tests**, `PROJECT_STATE_VALID=1`, workflow-contract checks and credential cleanup. This is a foundation only: no model inference, lease, Developer, Reviewer, Publisher or full pipeline activation occurred. The Planner-only request remains disabled.
 
+
+## Automation status (2026-12-29, after queue dry-run #60)
+
+- Private source pin: `RelictSNG/Humshri-GPT@0b97e53c5f8b4edc950ea713751f90e90135829f`; approved application baseline: `4791a28af9ef476d3ef1875c982ab3b8f52727ed`.
+- Exact-current-main validation #332 (run `52528263655`) passed 687 tests with network disabled and no secrets mounted.
+- Read-only queue dry-run #60 (run [#52528960138](https://github.com/RelictSNG/Humshri-Build/actions/runs/52528960138)) completed successfully, verified the exact validation attestation and private source, and found one registry-approved ready task. It performed no lease acquisition, agent-state write, model inference, candidate/review/attestation/publication, or Project mutation.
+- Guardian, Zizmor, Scorecard and Gradle dependency submission triggered by the merge also completed successfully.
+- Production execution remains disabled (`execute: false`); Planner-only request remains disabled (`enabled: false`); recorded `HUMSHRI_ZERO_COST_CONFIRMED` remains false. No current agent or model run is authorized. Do not infer activation from a successful read-only dry-run.
+- No Android build was run. Latest public APK candidate remains 0.002.0046 pending emulator smoke and POCO X4 GT acceptance; this queue/control-plane work does not change its device-test status.
 
 ## Live agent execution checkpoint (2026-12-29)
 
