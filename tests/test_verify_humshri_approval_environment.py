@@ -59,7 +59,8 @@ class ApprovalEnvironmentVerificationTests(unittest.TestCase):
         self.assertTrue(result["prevent_self_review"])
         self.assertEqual(result["allowed_branch"], "main")
         self.assertEqual(len(calls), 2)
-        self.assertNotIn("reviewer", json.dumps(result))
+        self.assertNotIn('"login"', json.dumps(result))
+        self.assertNotIn("123", json.dumps(result))
 
     def test_missing_or_ambiguous_reviewer_rule_fails_closed(self):
         value = environment()
