@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-failed-attempt-retry-20261230-r2",
-  "source_ref": "validation/lease-v2-failed-attempt-retry-r2",
-  "expected_sha": "8db9feb5dbf6c280ef8acc16e10908eace1f2621",
+  "request_id": "validate-lease-v2-failed-attempt-retry-20261230-r3",
+  "source_ref": "validation/lease-v2-failed-attempt-retry-r3",
+  "expected_sha": "4d5a70dabc8046d284c92c3f2b00acafdeee6181",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected failed Lease v2 retry semantics and bounded failure history before enabling downstream automation."
+  "reason": "Validate corrected failed Lease v2 retry tests and bounded failure history before enabling downstream automation."
 }
