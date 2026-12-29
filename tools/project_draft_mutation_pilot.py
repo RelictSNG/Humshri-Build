@@ -103,22 +103,23 @@ def run_pilot(
     except GitHubProjectsError:
         # Recover an ID if add returned an ambiguous error after the server created
         # our uniquely titled draft. Never delete a different title or item ID.
-        if item_id is None:
+        if not deleted:
             try:
                 observed = client.find_draft_projection(project_id, SOURCE_ISSUE)
-                content = observed.get("content") if isinstance(observed, dict) else None
-                if (
-                    isinstance(observed, dict)
-                    and isinstance(content, dict)
-                    and content.get("title") == title
-                ):
-                    item_id = observed.get("id")
-            except GitHubProjectsError:
-                pass
-        if isinstance(item_id, str) and not deleted:
-            try:
-                client.delete_draft_projection(project_id, SOURCE_ISSUE, item_id)
-                deleted = client.find_draft_projection(project_id, SOURCE_ISSUE) is None
+                if observed is None:
+                    deleted = True
+                else:
+                    content = observed.get("content") if isinstance(observed, dict) else None
+                    observed_id = observed.get("id") if isinstance(observed, dict) else None
+                    if (
+                        isinstance(content, dict)
+                        and content.get("title") == title
+                        and isinstance(observed_id, str)
+                        and (item_id is None or observed_id == item_id)
+                    ):
+                        item_id = observed_id
+                        client.delete_draft_projection(project_id, SOURCE_ISSUE, item_id)
+                        deleted = client.find_draft_projection(project_id, SOURCE_ISSUE) is None
             except GitHubProjectsError:
                 deleted = False
         if not deleted:
