@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-publisher-diagnostic-20261229-r3",
-  "source_ref": "validation/lease-v2-publisher-diagnostic",
-  "expected_sha": "b3566a970f07101c981e8e7bb04b5819d0ac9e9a",
+  "request_id": "validate-lease-v2-publisher-diagnostic-20261229-r4",
+  "source_ref": "validation/lease-v2-publisher-diagnostic-r2",
+  "expected_sha": "15db7d7e8252139dfbad681327c601869b5597a2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Expose bounded exception class/message from the two failing Lease v2 Publisher unit-test fixtures; no runtime behavior change."
+  "reason": "Classify bounded Lease v2 Publisher test exceptions as machine-readable safe assertion codes."
 }
