@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-pr-reconciler-main-20261230-r1",
-  "source_ref": "main",
-  "expected_sha": "44dfa79e2967799218bbd46c7fd23162e3c5a629",
+  "request_id": "validate-lease-v2-failed-attempt-retry-20261230-r1",
+  "source_ref": "validation/lease-v2-failed-attempt-retry",
+  "expected_sha": "eb971e45402fb94cfb13c50915ba726a1f23c0ef",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate canonical private main after merging the Lease v2 PR lifecycle reconciler."
+  "reason": "Validate failed Lease v2 retry semantics and bounded failure history before enabling downstream automation."
 }
