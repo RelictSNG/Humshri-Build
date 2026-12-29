@@ -1,9 +1,9 @@
 {
-  "request_id": "current-main-9699bf4-lease-v2-planner",
+  "request_id": "current-main-8e9a9e2-lease-v2-planner",
   "source_ref": "main",
-  "expected_sha": "9699bf47b391ee7e78c4596f82050bce6b27d9cf",
+  "expected_sha": "8e9a9e29e3e444fea53b566c8ae93ff1b82d6182",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged private main after adding machine-authorized schema-v2 lease acquisition before Planner."
+  "reason": "Validate canonical private main after the Lease v2 Planner acquisition entrypoint and machine-authorization documentation update."
 }
