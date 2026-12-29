@@ -10,8 +10,7 @@ MAX_LOG_BYTES = 2 * 1024 * 1024
 
 RULES = (
     ("offline_dependency_missing", (
-        r"no cached version", r"offline mode", r"could not resolve all files",
-        r"could not find [^\n]+ required by",
+        r"no cached version", r"offline mode", r"no cached resource",
     )),
     ("dependency_resolution", (
         r"could not resolve all files", r"could not find [^\\n]+ required by",
