@@ -91,6 +91,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
         self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
+    def test_queue_workflow_baseline_guard_matches_canonical_pin(self):
+        workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
+        self.assertIn('if request["application_baseline_sha"] != "' + BASELINE_SHA + '":', workflow)
     def test_all_preflight_source_pins_match_canonical_pipeline_pin(self):
         def read_request(name):
             return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
