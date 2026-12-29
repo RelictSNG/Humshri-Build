@@ -111,26 +111,7 @@ jobs:
                     }
                   }
                 }
-                organization(login: $login) {
-                  projectsV2(first: 100) {
-                    totalCount
-                    nodes {
-                      id number title url closed
-                      items(first: 1) { totalCount }
-                      fields(first: 100) {
-                        totalCount
-                        nodes {
-                          __typename
-                          ... on ProjectV2FieldCommon { id name dataType }
-                          ... on ProjectV2SingleSelectField { id name options { id name } }
-                          ... on ProjectV2IterationField { id name configuration { startDay } }
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-              """
+              }              """
               result = api_json("https://api.github.com/graphql", "POST", {
                   "query": query, "variables": {"login": request["owner"]}
               })
@@ -140,20 +121,15 @@ jobs:
               viewer = (data.get("viewer") or {}).get("login")
               if viewer != request["owner"]:
                   raise RuntimeError("AUTHENTICATED_VIEWER_MISMATCH")
-              projects = []
-              owners = []
-              for owner_type in ("user", "organization"):
-                  owner_data = data.get(owner_type)
-                  if not isinstance(owner_data, dict):
-                      continue
-                  connection = owner_data.get("projectsV2") or {}
-                  nodes = connection.get("nodes")
+              def add_projects(owner_type, owner_login, connection):
+                  nodes = connection.get("nodes") if isinstance(connection, dict) else None
                   if not isinstance(nodes, list):
                       raise RuntimeError("PROJECTS_V2_SCHEMA_UNAVAILABLE")
                   if (connection.get("totalCount") or 0) > len(nodes):
                       raise RuntimeError("PROJECTS_V2_OWNER_LIST_TRUNCATED")
                   owners.append({
                       "owner_type": owner_type,
+                      "owner_login": owner_login,
                       "total_count": connection.get("totalCount") or 0,
                   })
                   for item in nodes:
@@ -161,6 +137,7 @@ jobs:
                           continue
                       projects.append({
                           "owner_type": owner_type,
+                          "owner_login": owner_login,
                           "id": item.get("id"),
                           "number": item.get("number"),
                           "title": item.get("title"),
@@ -181,6 +158,67 @@ jobs:
                               if isinstance(field, dict)
                           ],
                       })
+
+              projects = []
+              owners = []
+              discovery_warnings = []
+              personal = ((data.get("user") or {}).get("projectsV2") or {})
+              add_projects("user", request["owner"], personal)
+
+              org_query = """
+              query ViewerOrganizations {
+                viewer { organizations(first: 100) {
+                  totalCount
+                  nodes { login name }
+                }}
+              }
+              """
+              org_result = api_json("https://api.github.com/graphql", "POST", {"query": org_query})
+              organizations = []
+              if org_result.get("errors"):
+                  discovery_warnings.append("ORGANIZATION_LISTING_PERMISSION_DENIED")
+              else:
+                  org_connection = ((org_result.get("data") or {}).get("viewer") or {}).get("organizations") or {}
+                  org_nodes = org_connection.get("nodes") or []
+                  if (org_connection.get("totalCount") or 0) > len(org_nodes):
+                      raise RuntimeError("ORGANIZATION_LIST_TRUNCATED")
+                  organizations = org_nodes
+
+              org_query_template = """
+              query OrganizationProjects($login: String!) {
+                organization(login: $login) {
+                  projectsV2(first: 100) {
+                    totalCount
+                    nodes {
+                      id number title url closed
+                      items(first: 1) { totalCount }
+                      fields(first: 100) {
+                        totalCount
+                        nodes {
+                          __typename
+                          ... on ProjectV2FieldCommon { id name dataType }
+                          ... on ProjectV2SingleSelectField { id name options { id name } }
+                          ... on ProjectV2IterationField { id name configuration { startDay } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+              """
+              for org in organizations:
+                  login = org.get("login") if isinstance(org, dict) else None
+                  if not isinstance(login, str) or not re.fullmatch(r"[A-Za-z0-9-]{1,39}", login):
+                      continue
+                  org_result = api_json("https://api.github.com/graphql", "POST", {
+                      "query": org_query_template, "variables": {"login": login}
+                  })
+                  if org_result.get("errors"):
+                      discovery_warnings.append("ORGANIZATION_PROJECTS_QUERY_DENIED:" + login)
+                      continue
+                  org_data = (org_result.get("data") or {}).get("organization") or {}
+                  add_projects("organization", login, org_data.get("projectsV2") or {})
+
               snapshot_candidates = [
                   item for item in projects
                   if any(word in (item.get("title") or "").casefold()
@@ -196,6 +234,7 @@ jobs:
                   "projects_total_count": len(projects),
                   "candidate_projects": snapshot_candidates,
                   "all_projects": projects,
+                  "discovery_warnings": discovery_warnings,
               }
               content = json.dumps(snapshot, indent=2, sort_keys=True) + "\n"
 
