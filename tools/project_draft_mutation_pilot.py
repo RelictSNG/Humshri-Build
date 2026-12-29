@@ -156,8 +156,7 @@ def run_pilot(
     if issue_is_absent() is not True:
         raise GitHubProjectsError("sentinel_issue_is_not_absent")
 
-    existing = client.find_draft_projection(project_id, SOURCE_ISSUE)
-    if existing is not None:
+    if _sentinel_items(client, project_id):
         raise GitHubProjectsError("sentinel_projection_already_exists")
 
     title = PILOT_TITLE_PREFIX + run_id
@@ -165,32 +164,34 @@ def run_pilot(
     deleted = False
     try:
         item_id, _created = client.add_draft_projection(project_id, title, SOURCE_ISSUE)
-        observed = client.find_draft_projection(project_id, SOURCE_ISSUE)
+        observed_items = _sentinel_items(client, project_id)
+        if len(observed_items) != 1:
+            raise GitHubProjectsError("pilot_created_item_count_invalid")
+        observed = observed_items[0]
         content = observed.get("content") if isinstance(observed, dict) else None
         if (
             not isinstance(item_id, str)
             or not isinstance(observed, dict)
             or observed.get("id") != item_id
             or not isinstance(content, dict)
-            or content.get("__typename") != "DraftIssue"
             or content.get("title") != title
         ):
             raise GitHubProjectsError("pilot_created_item_identity_mismatch")
 
-        if client.delete_draft_projection(project_id, SOURCE_ISSUE, item_id) is not True:
-            raise GitHubProjectsError("pilot_delete_not_confirmed")
+        _delete_exact_item(client, project_id, item_id)
         deleted = True
-        if client.find_draft_projection(project_id, SOURCE_ISSUE) is not None:
+        if _sentinel_items(client, project_id):
             raise GitHubProjectsError("pilot_read_after_delete_failed")
     except Exception as exc:
         # Recover an ID if add returned an ambiguous error after the server created
         # our uniquely titled draft. Never delete a different title or item ID.
         if not deleted:
             try:
-                observed = client.find_draft_projection(project_id, SOURCE_ISSUE)
-                if observed is None:
+                observed_items = _sentinel_items(client, project_id)
+                if not observed_items:
                     deleted = True
-                else:
+                elif len(observed_items) == 1:
+                    observed = observed_items[0]
                     content = observed.get("content") if isinstance(observed, dict) else None
                     observed_id = observed.get("id") if isinstance(observed, dict) else None
                     if (
@@ -200,8 +201,8 @@ def run_pilot(
                         and (item_id is None or observed_id == item_id)
                     ):
                         item_id = observed_id
-                        client.delete_draft_projection(project_id, SOURCE_ISSUE, item_id)
-                        deleted = client.find_draft_projection(project_id, SOURCE_ISSUE) is None
+                        _delete_exact_item(client, project_id, item_id)
+                        deleted = not _sentinel_items(client, project_id)
             except Exception:
                 deleted = False
         if not deleted:
