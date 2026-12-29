@@ -1,9 +1,9 @@
 {
-  "request_id": "private-pr262-20261229-2ccb943",
-  "source_ref": "ci/validate-agent-pr262",
-  "expected_sha": "2ccb94396f8b54bfbe9b1820c13b7ba523256230",
+  "request_id": "private-main-post-pr262-20261229-a2a9441",
+  "source_ref": "main",
+  "expected_sha": "a2a9441cebc30bc3c4b22f1b6cd5865f09721cb0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate PR #262 exact candidate source offline in the existing trusted, networkless, secret-free control-plane test container."
+  "reason": "Validate merged private main after PR #262 offline Planner preflight fix."
 }
