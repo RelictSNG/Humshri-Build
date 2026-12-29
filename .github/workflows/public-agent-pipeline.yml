@@ -301,9 +301,48 @@ jobs:
           echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One registry-approved task selected; private task metadata withheld."
 
+      - name: Acquire task-bound schema-v2 lease before Planner
+        id: lease
+        if: steps.queue.outputs.task_ready == 'true'
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
+          HUMSHRI_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.out
+          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.summary
+        working-directory: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "lease_acquired=false" >> "$GITHUB_OUTPUT"
+          issue="$(awk -F= '$1=="issue_number"{print $2}' "$STATE_DIR/queue.out")"
+          task="$(awk -F= '$1=="task_id"{print $2}' "$STATE_DIR/queue.out")"
+          priority="$(awk -F= '$1=="priority"{print $2}' "$STATE_DIR/queue.out")"
+          target="$(awk -F= '$1=="target_build"{print $2}' "$STATE_DIR/queue.out")"
+          registry="$(awk -F= '$1=="registry_sha"{print $2}' "$STATE_DIR/queue.out")"
+          baseline="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          [[ "$issue" =~ ^[1-9][0-9]*$ && -n "$task" && -n "$priority" && -n "$target" ]]
+          [[ "$registry" =~ ^[0-9a-f]{40}$ && "$baseline" =~ ^[0-9a-f]{40}$ ]]
+          export HUMSHRI_ISSUE_NUMBER="$issue" HUMSHRI_TASK_ID="$task"
+          export HUMSHRI_TASK_PRIORITY="$priority" HUMSHRI_TASK_TARGET_BUILD="$target"
+          export HUMSHRI_REGISTRY_SHA="$registry" HUMSHRI_BASELINE_SHA="$baseline"
+          if ! python3 -m tools.agent_runtime.run_issue_lease_v2 > "$STATE_DIR/lease-v2.stdout" 2> "$STATE_DIR/lease-v2.stderr"; then
+            echo "::error::Schema-v2 task lease acquisition failed; private diagnostics withheld."
+            exit 1
+          fi
+          grep -qx 'lease_acquired=true' "$STATE_DIR/lease-v2.out"
+          printf 'leased_v2\\n' > "$STATE_DIR/status"
+          echo "lease_acquired=true" >> "$GITHUB_OUTPUT"
+          echo "Schema-v2 task identity and one-shot Planner grant atomically consumed before Planner."
+
       - name: Create bounded plan (Cloudflare only)
         id: plan
-        if: steps.queue.outputs.task_ready == 'true'
+        if: steps.lease.outputs.lease_acquired == 'true'
         timeout-minutes: 3
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
@@ -321,7 +360,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "plan_ready=false" >> "$GITHUB_OUTPUT"
-          if [[ "$(cat "$STATE_DIR/status")" != "ready" ]]; then exit 0; fi
+          if [[ "$(cat "$STATE_DIR/status")" != "leased_v2" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
@@ -356,43 +395,9 @@ jobs:
           printf 'planned\n' > "$STATE_DIR/status"
           echo "plan_ready=true" >> "$GITHUB_OUTPUT"
 
-      - name: Acquire private durable lease
-        id: lease
-        if: steps.plan.outputs.plan_ready == 'true'
-        timeout-minutes: 2
-        env:
-          GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_REF: ${{ github.ref }}
-          GITHUB_RUN_ID: ${{ github.run_id }}
-          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
-          HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/lease.out
-          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/lease.summary
-        working-directory: private-source
-        shell: bash
-        run: |
-          set -euo pipefail
-          echo "lease_acquired=false" >> "$GITHUB_OUTPUT"
-          if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi
-          issue="$(cat "$STATE_DIR/issue_number")"
-          pin="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
-          plan="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
-          export HUMSHRI_ISSUE_NUMBER="$issue" HUMSHRI_PINNED_COMMIT="$pin" HUMSHRI_BASE_REF=ci/humshri-0045-baseline HUMSHRI_PLAN_JSON_B64="$plan"
-          if ! python3 -m tools.agent_runtime.run_issue_lease > "$STATE_DIR/lease.stdout" 2> "$STATE_DIR/lease.stderr"; then
-            echo "::error::Lease acquisition failed; private diagnostics withheld."
-            exit 1
-          fi
-          if ! grep -qx 'lease_acquired=true' "$STATE_DIR/lease.out"; then
-            printf 'lease_blocked\n' > "$STATE_DIR/status"
-            echo "Lease was not acquired; no Developer or candidate stage ran."
-            exit 0
-          fi
-          printf 'leased\n' > "$STATE_DIR/status"
-          echo "lease_acquired=true" >> "$GITHUB_OUTPUT"
-
       - name: Generate bounded Developer proposal (Cloudflare only)
         id: developer
-        if: steps.lease.outputs.lease_acquired == 'true'
+        if: steps.plan.outputs.plan_ready == 'true' && vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'
         timeout-minutes: 5
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
@@ -863,7 +868,7 @@ jobs:
             no_task) echo "No registry-approved task was ready; no model, lease or write stage ran." ;;
             blocked|lease_blocked|review_rejected) echo "Pipeline stopped at a fail-closed gate; no Draft PR was published." ;;
             published) echo "Pipeline completed: a reviewed private Draft PR was published." ;;
-            ready|planned|leased|proposal_ready|bundled|test_lease_renewed|tested|review_lease_renewed|review_approved|attested)
+            ready|leased_v2|planned|leased|proposal_ready|bundled|test_lease_renewed|tested|review_lease_renewed|review_approved|attested)
               echo "Pipeline stopped before publication (stage=$status); no Draft PR was published." ;;
             *) echo "Pipeline did not complete; private diagnostics were withheld." ;;
           esac
