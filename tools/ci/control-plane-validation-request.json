@@ -1,9 +1,9 @@
 {
-  "request_id": "approval-preflight-proof-pr297-7ccc91e1",
+  "request_id": "approval-preflight-proof-pr297-976424ca",
   "source_ref": "feat/task-approval-preflight-proof",
-  "expected_sha": "7ccc91e1417ce520d25757a66d080f449d3241ed",
+  "expected_sha": "976424caed0d1b7660bd3cdc1a4013b9d42e20ef",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate exact private approval preflight proof after correcting duplicate-path test fixture; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Validate corrected canonical approval proof fixtures for PR #297, including acceptance gates and issue freshness; no inference, lease, repository writes, Project mutations or APK build."
 }
