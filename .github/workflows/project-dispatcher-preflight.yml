@@ -2,6 +2,8 @@ name: Humshri Project dispatcher read-only preflight
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * *"
   push:
     branches: [main]
     paths:
@@ -36,6 +38,9 @@ jobs:
           python3 - <<'PY'
           import json, os
           from pathlib import Path
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          if event_name not in {"schedule", "workflow_dispatch", "push"}:
+              raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_EVENT_INVALID")
           request = json.loads(Path("tools/ci/project-dispatcher-preflight-request.json").read_text(encoding="utf-8"))
           expected = {
               "schema_version": 1,
@@ -53,10 +58,15 @@ jobs:
                       raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_INVALID_ENABLE_FLAG")
               elif request.get(key) != value:
                   raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_REQUEST_MISMATCH")
-          enabled = request["enabled"]
+          if event_name == "schedule" and request["enabled"] is not False:
+              raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_SCHEDULE_REQUEST_MUST_REMAIN_DISABLED")
+          enabled = event_name == "schedule" or request["enabled"]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("enabled=" + ("true" if enabled else "false") + "\n")
-          print("PROJECT_DISPATCHER_PREFLIGHT_ENABLED" if enabled else "PROJECT_DISPATCHER_PREFLIGHT_SKIPPED_DISABLED")
+          if event_name == "schedule":
+              print("PROJECT_DISPATCHER_PREFLIGHT_SCHEDULED_READ_ONLY")
+          else:
+              print("PROJECT_DISPATCHER_PREFLIGHT_ENABLED" if enabled else "PROJECT_DISPATCHER_PREFLIGHT_SKIPPED_DISABLED")
           PY
 
       - name: Checkout pinned private registry validator
