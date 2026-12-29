@@ -55,7 +55,8 @@ def evaluate_execution_authorization(
     if type(now) is not int or now < 0:
         return {"authorized": False, "reason": "evaluation_time_invalid"}
 
-    if task["schema_version"] != 1 or grant["schema_version"] != 1:
+    if (type(task["schema_version"]) is not int or task["schema_version"] != 1
+            or type(grant["schema_version"]) is not int or grant["schema_version"] != 1):
         return {"authorized": False, "reason": "schema_version_unsupported"}
     if task["repository"] != _EXPECTED_REPOSITORY:
         return {"authorized": False, "reason": "repository_not_allowlisted"}
