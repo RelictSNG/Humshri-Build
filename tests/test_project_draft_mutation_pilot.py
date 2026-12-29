@@ -3,7 +3,6 @@ from __future__ import annotations
 import unittest
 
 from tools.project_draft_mutation_pilot import (
-    PILOT_TITLE_PREFIX,
     SOURCE_ISSUE,
     run_pilot,
 )
