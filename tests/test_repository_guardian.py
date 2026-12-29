@@ -33,6 +33,7 @@ def clean_snapshot():
         ),
         "private_open_prs": 3,
         "private_source_relation": "ahead",
+        "validation_attestation": None,
         "private_source_changed_paths": [
             "PROJECT_MEMORY/AGENT_AUTONOMY_STATUS.md",
             "PROJECT_MEMORY/NEXT_SESSION.md",
@@ -72,6 +73,62 @@ class RepositoryGuardianTests(unittest.TestCase):
     def test_executable_change_after_approved_source_is_drift(self):
         snapshot = clean_snapshot()
         snapshot["private_source_changed_paths"] = ["tools/agent_runtime/run_issue_planner.py", "PROJECT_MEMORY/NEXT_SESSION.md"]
+        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+        self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
+
+    def test_exact_fresh_attestation_allows_only_the_three_validated_infra_paths(self):
+        snapshot = clean_snapshot()
+        snapshot["private_main"] = "d" * 40
+        snapshot["validation_request"] = {
+            "source_ref": "main",
+            "expected_sha": "d" * 40,
+            "application_baseline_sha": BASELINE,
+        }
+        snapshot["private_source_changed_paths"] = [
+            ".github/workflows/offline-agent-runtime-tests.yml",
+            "tests/agent_runtime/test_run_infrastructure_planner.py",
+            "tools/agent_runtime/run_infrastructure_planner.py",
+        ]
+        snapshot["validation_attestation"] = {
+            "valid": True,
+            "private_source_sha": "d" * 40,
+            "application_baseline_sha": BASELINE,
+        }
+        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+        self.assertNotIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
+
+    def test_infra_allowlist_fails_closed_without_exact_attestation_or_baseline(self):
+        for attestation in (
+            None,
+            {"valid": True, "private_source_sha": "e" * 40, "application_baseline_sha": BASELINE},
+            {"valid": True, "private_source_sha": "d" * 40, "application_baseline_sha": "e" * 40},
+        ):
+            snapshot = clean_snapshot()
+            snapshot["private_main"] = "d" * 40
+            snapshot["validation_request"] = {
+                "source_ref": "main",
+                "expected_sha": "d" * 40,
+                "application_baseline_sha": BASELINE,
+            }
+            snapshot["private_source_changed_paths"] = ["tools/agent_runtime/run_infrastructure_planner.py"]
+            snapshot["validation_attestation"] = attestation
+            codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+            self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
+
+    def test_exact_attestation_does_not_allow_unlisted_application_or_workflow_paths(self):
+        snapshot = clean_snapshot()
+        snapshot["private_main"] = "d" * 40
+        snapshot["validation_request"] = {
+            "source_ref": "main",
+            "expected_sha": "d" * 40,
+            "application_baseline_sha": BASELINE,
+        }
+        snapshot["private_source_changed_paths"] = ["app/src/main/java/Browser.kt"]
+        snapshot["validation_attestation"] = {
+            "valid": True,
+            "private_source_sha": "d" * 40,
+            "application_baseline_sha": BASELINE,
+        }
         codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
         self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
 
