@@ -173,6 +173,46 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["ready_registry_blocked_count"], 2)
         self.assertEqual(report["ready_registry_candidate_count"], 0)
 
+    def test_lifecycle_reconciliation_detects_open_done_and_closed_backlog(self):
+        report = build_preflight_report(
+            project(),
+            [
+                draft_item("item-1", "RelictSNG/Humshri-GPT#47", "Done"),
+                draft_item("item-2", "RelictSNG/Humshri-GPT#48", "Backlog"),
+                draft_item("item-3", "RelictSNG/Humshri-GPT#49", "Testing"),
+            ],
+            lambda number: {47: "open", 48: "closed", 49: "unavailable"}[number],
+        )
+        self.assertEqual(report["source_issue_open_count"], 1)
+        self.assertEqual(report["source_issue_closed_count"], 1)
+        self.assertEqual(report["source_issue_unavailable_count"], 1)
+        self.assertEqual(report["open_issue_marked_done_count"], 1)
+        self.assertEqual(report["closed_issue_not_done_count"], 1)
+        self.assertEqual(report["lifecycle_conflict_count"], 2)
+        self.assertEqual(report["lifecycle_mutations"], 0)
+        self.assertFalse(report["execution_authorized"])
+
+    def test_duplicate_pointer_detection_covers_non_ready_cards(self):
+        calls = []
+        report = build_preflight_report(
+            project(),
+            [
+                draft_item("item-1", "RelictSNG/Humshri-GPT#47", "Backlog"),
+                draft_item("item-2", "RelictSNG/Humshri-GPT#47", "Testing"),
+            ],
+            lambda number: calls.append(number) or "open",
+        )
+        self.assertEqual(report["duplicate_project_pointer_count"], 2)
+        self.assertEqual(calls, [])
+        self.assertEqual(report["source_issue_open_count"], 0)
+
+    def test_unknown_lifecycle_option_is_counted_and_never_mutated(self):
+        item = draft_item("item-1", "RelictSNG/Humshri-GPT#47", "Backlog")
+        item["fieldValues"]["nodes"][0]["name"] = "Unknown"
+        report = build_preflight_report(project(), [item], lambda _number: "open")
+        self.assertEqual(report["invalid_lifecycle_count"], 1)
+        self.assertEqual(report["lifecycle_mutations"], 0)
+
     def test_validated_snapshot_is_idempotently_validatable(self):
         validated = validate_registry_snapshot(registry_snapshot())
         self.assertEqual(validate_registry_snapshot(validated), validated)
