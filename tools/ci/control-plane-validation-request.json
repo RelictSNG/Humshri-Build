@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-record-contract-d03e0c5f",
-  "source_ref": "feat/lease-v2-identity-contract",
-  "expected_sha": "d03e0c5f3dd77107466cb3c16b6ca02d11be5f60",
+  "request_id": "current-main-167dec25-baseline-4791a28",
+  "source_ref": "main",
+  "expected_sha": "167dec25e0a4e51ac0560deb0b2cf22a9f1e4544",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected v2 legacy-schema rejection test and final lease identity/record contract offline."
+  "reason": "Restore canonical private control-plane validation pin after the isolated lease-v2 contract test run."
 }
