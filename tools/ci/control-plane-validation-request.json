@@ -1,6 +1,6 @@
 {
   "request_id": "private-diagnostic-20261229-4974d60",
-  "source_ref": "diagnostics/granite-temperature-zero-20261229",
+  "source_ref": "validation/granite-temperature-zero-20261229",
   "expected_sha": "4974d60cac8105b9931998767d87a2a1f5cd140d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
