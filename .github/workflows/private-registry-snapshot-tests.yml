@@ -97,6 +97,7 @@ jobs:
               print("PRIVATE_REGISTRY_ERROR_TEST=" + test.id().rsplit(".", 1)[-1])
               final_line = next((line for line in reversed(trace.splitlines()) if line.strip()), "")
               print("PRIVATE_REGISTRY_ERROR_TYPE=" + final_line.split(":", 1)[0].split()[-1])
+              print("PRIVATE_REGISTRY_ERROR_REASON=" + final_line.split(": ", 1)[-1][:160])
               frames = [line.strip() for line in trace.splitlines() if line.strip().startswith('File "')]
               for frame in frames[-3:]:
                   parts = frame.split(",")
