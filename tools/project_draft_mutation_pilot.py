@@ -139,7 +139,6 @@ def main() -> int:
     if os.environ.get("HUMSHRI_PROJECT_DRAFT_PILOT_ENABLED") != "true":
         print(json.dumps({"result": "skipped", "reason": "pilot_disabled"}, sort_keys=True))
         return 0
-    client = None
     try:
         client = ProjectsV2Client(os.environ.get("HUMSHRI_PROJECTS_TOKEN", ""))
         report = run_pilot(
