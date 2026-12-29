@@ -1,9 +1,9 @@
 {
-  "request_id": "private-diagnostic-20261229-4974d60",
-  "source_ref": "validation/granite-temperature-zero-20261229",
-  "expected_sha": "4974d60cac8105b9931998767d87a2a1f5cd140d",
+  "request_id": "private-main-20261229-2364e43",
+  "source_ref": "main",
+  "expected_sha": "2364e43e6e4d3d1eebd0d8d40cf790c6cd18f93c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact candidate for a controlled Granite temperature=0 tool-call adherence experiment."
+  "reason": "Validate merged private main after controlled Granite temperature=0 experiment."
 }
