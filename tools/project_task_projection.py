@@ -1,7 +1,8 @@
 """Canonical registry-to-Project draft projection; trusted Build host only.
 
-Creates pointer-only DraftIssue cards for validated registry tasks. It does not
-change Lifecycle, source Issues, agent state, or execution gates.
+Creates pointer-only DraftIssue cards for validated registry tasks and initializes
+only missing Lifecycle values to Backlog. It never overwrites existing Project
+state, source Issues, agent state, or execution gates.
 """
 from __future__ import annotations
 
@@ -105,7 +106,7 @@ def _wait_for_pointer(client: Any, project_id: str, pointer: str,
 
 def run_projection(client: Any, *, registry_snapshot: dict[str, Any],
                    issue_reader: Callable[[int], dict[str, str]]) -> dict[str, Any]:
-    """Validate all inputs before writes; then create missing pointer-only cards."""
+    """Validate all inputs before writes; create cards and default only missing Lifecycle values."""
     try:
         registry = validate_registry_snapshot(registry_snapshot)
     except DispatcherPreflightError:
