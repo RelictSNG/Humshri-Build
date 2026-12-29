@@ -14,9 +14,7 @@ def task(task_id, *, worker=None, paths=None, deps=None, gates=None, priority="P
 
 class EngineeringOrchestratorTests(unittest.TestCase):
     def test_independent_tasks_run_in_parallel(self):
-        result = build_schedule([
-            task("HUM-A01"), task("HUM-A02"), task("HUM-A03"),
-        ], gates={}, max_parallel=3)
+        result = build_schedule([task("HUM-A01"), task("HUM-A02"), task("HUM-A03")], gates={}, max_parallel=3)
         self.assertEqual(result["waves"], [["HUM-A01", "HUM-A02", "HUM-A03"]])
         self.assertFalse(result["execution_authorized"])
 
@@ -30,40 +28,36 @@ class EngineeringOrchestratorTests(unittest.TestCase):
 
     def test_same_worker_is_not_scheduled_twice_in_one_wave(self):
         result = build_schedule([
-            task("HUM-A01", worker="developer"),
-            task("HUM-A02", worker="developer"),
+            task("HUM-A01", worker="developer"), task("HUM-A02", worker="developer"),
         ], gates={})
         self.assertEqual(result["waves"], [["HUM-A01"], ["HUM-A02"]])
 
     def test_dependencies_form_sequential_waves(self):
         result = build_schedule([
-            task("HUM-A01"),
-            task("HUM-A02", deps=["HUM-A01"]),
+            task("HUM-A01"), task("HUM-A02", deps=["HUM-A01"]),
             task("HUM-A03", deps=["HUM-A02"]),
         ], gates={})
         self.assertEqual(result["waves"], [["HUM-A01"], ["HUM-A02"], ["HUM-A03"]])
 
     def test_closed_gate_blocks_task_without_authorizing_others(self):
         result = build_schedule([
-            task("HUM-A01", gates=["production"]),
-            task("HUM-A02"),
+            task("HUM-A01", gates=["production"]), task("HUM-A02"),
         ], gates={"production": False})
         self.assertEqual(result["waves"], [["HUM-A02"]])
         self.assertEqual(result["blocked"], [{"task_id": "HUM-A01", "reason": "required_gate_closed"}])
 
     def test_in_progress_dependency_blocks_dependent_task(self):
         result = build_schedule([
-            task("HUM-A01", status="in_progress"),
-            task("HUM-A02", deps=["HUM-A01"]),
+            task("HUM-A01", status="in_progress"), task("HUM-A02", deps=["HUM-A01"]),
         ], gates={})
         self.assertEqual(result["waves"], [])
-        self.assertEqual(result["blocked"][0]["reason"], "dependency_not_schedulable")
+        blocked = {item["task_id"]: item["reason"] for item in result["blocked"]}
+        self.assertEqual(blocked["HUM-A02"], "dependency_not_schedulable")
 
     def test_dependency_cycle_rejected(self):
         with self.assertRaisesRegex(OrchestratorError, "cycle"):
             build_schedule([
-                task("HUM-A01", deps=["HUM-A02"]),
-                task("HUM-A02", deps=["HUM-A01"]),
+                task("HUM-A01", deps=["HUM-A02"]), task("HUM-A02", deps=["HUM-A01"]),
             ], gates={})
 
     def test_unknown_dependency_rejected(self):
@@ -82,8 +76,7 @@ class EngineeringOrchestratorTests(unittest.TestCase):
 
     def test_deterministic_priority_order(self):
         result = build_schedule([
-            task("HUM-A03", priority="P2"),
-            task("HUM-A02", priority="P0"),
+            task("HUM-A03", priority="P2"), task("HUM-A02", priority="P0"),
             task("HUM-A01", priority="P1"),
         ], gates={}, max_parallel=3)
         self.assertEqual(result["waves"], [["HUM-A02", "HUM-A01", "HUM-A03"]])
