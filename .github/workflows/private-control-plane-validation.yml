@@ -273,6 +273,14 @@ jobs:
                        or line.strip().startswith(("PROJECT_STATE_VALID=", "PROJECT_STATE_ERROR:"))]
           failures = [line.strip() for line in lines
                       if line.strip().startswith(("FAIL: ", "ERROR: "))]
+          safe_mismatches = []
+          for line in lines:
+              match = re.search(r"AssertionError: (['\\"])([a-z0-9_]{1,96})\\1 != (['\\"])([a-z0-9_]{1,96})\\3", line)
+              if match:
+                  safe_mismatches.append({
+                      "actual_code": match.group(2),
+                      "expected_code": match.group(4),
+                  })
           stage_markers = [line.split("=", 1)[1].strip() for line in lines
                            if line.strip().startswith("VALIDATION_STAGE=")]
           validation_stage = stage_markers[-1] if stage_markers else ("complete" if result == 0 else "unknown")
@@ -299,6 +307,7 @@ jobs:
               "test_count": sum(run_counts),
               "summary": summaries,
               "failed_tests": failures,
+              "safe_assertion_code_mismatches": safe_mismatches,
               "log_sha256": hashlib.sha256(log_path.read_bytes()).hexdigest(),
               "network": "disabled",
               "secrets_mounted": False,
@@ -313,6 +322,8 @@ jobs:
               print(line)
           for line in failures:
               print(line)
+          for mismatch in safe_mismatches:
+              print("SAFE_ASSERTION_CODE_MISMATCH actual=" + mismatch["actual_code"] + " expected=" + mismatch["expected_code"])
           print("Private raw test log was not uploaded or printed.")
           PY
           cp "$REPORT" CONTROL_PLANE_VALIDATION.json
