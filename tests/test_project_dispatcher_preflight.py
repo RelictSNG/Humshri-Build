@@ -88,9 +88,8 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         )
         self.assertEqual(report["ready_open_issue_count"], 1)
         self.assertEqual(report["registry_manifest_gate"], "not_evaluated")
-        self.assertEqual(report["task_manifest_gate"], "validated")
-        self.assertEqual(report["ready_manifest_validated_count"], 1)
-        self.assertEqual(report["ready_manifest_blocked_count"], 0)
+        self.assertEqual(report["task_manifest_gate"], "not_evaluated")
+        self.assertEqual(report["ready_manifest_validated_count"], 0)
         self.assertFalse(report["execution_authorized"])
 
     def test_closed_and_unavailable_issues_are_not_candidates(self):
@@ -143,7 +142,9 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["registry_manifest_gate"], "registry_and_task_manifests_validated")
         self.assertEqual(report["ready_registry_candidate_count"], 1)
         self.assertEqual(report["ready_registry_blocked_count"], 0)
-        self.assertEqual(report["task_manifest_gate"], "not_evaluated")
+        self.assertEqual(report["task_manifest_gate"], "validated")
+        self.assertEqual(report["ready_manifest_validated_count"], 1)
+        self.assertEqual(report["ready_manifest_blocked_count"], 0)
         self.assertFalse(report["execution_authorized"])
 
     def test_ready_card_missing_from_registry_is_blocked(self):
