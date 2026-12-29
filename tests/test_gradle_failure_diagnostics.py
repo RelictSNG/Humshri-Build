@@ -9,6 +9,7 @@ class GradleFailureDiagnosticsTests(unittest.TestCase):
     def test_allowlisted_categories(self):
         cases = {
             "Could not resolve all files for configuration ':app:debugRuntimeClasspath'": "dependency_resolution",
+            "No cached version of org.example:missing:1.0 available for offline mode": "offline_dependency_missing",
             "SDK location not found. Define a valid SDK location": "android_sdk_configuration",
             "e: file:///private/project/Secret.kt: unresolved reference: SECRET_VALUE": "kotlin_compilation_failure",
             "There were failing tests. See the report": "unit_test_failure",
