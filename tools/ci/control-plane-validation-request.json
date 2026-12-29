@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-publisher-diagnostic-20261229-r4",
-  "source_ref": "validation/lease-v2-publisher-diagnostic-r2",
-  "expected_sha": "15db7d7e8252139dfbad681327c601869b5597a2",
+  "request_id": "validate-lease-v2-publisher-final-20261229-r5",
+  "source_ref": "validation/lease-v2-publisher-final",
+  "expected_sha": "f0526e21ad8ba4f2d7ead9b6920cb1575f84325e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Classify bounded Lease v2 Publisher test exceptions as machine-readable safe assertion codes."
+  "reason": "Fix test-only escaped newline in Publisher source snapshot fixtures; validate full Lease v2 Publisher suite."
 }
