@@ -15,9 +15,15 @@ MANUAL_PREFLIGHT_WORKFLOW = Path(".github/workflows/manual-agent-no-write-prefli
 
 def canonical_baseline_sha():
     source = Path("tools/ci/agent_request.py").read_text(encoding="utf-8")
-    match = re.search(r'^BASELINE_SHA = "([0-9a-f]{40})"
+    match = re.search(r'^BASELINE_SHA = "([0-9a-f]{40})"$', source, re.MULTILINE)
+    if match is None:
+        raise AssertionError("canonical baseline pin is missing")
+    return match.group(1)
+
+
+def step_block(title):
     start = WORKFLOW.index("- name: " + title)
-    end = WORKFLOW.find("\n      - name:", start + 1)
+    end = WORKFLOW.find("\\n      - name:", start + 1)
     return WORKFLOW[start:] if end < 0 else WORKFLOW[start:end]
 
 
