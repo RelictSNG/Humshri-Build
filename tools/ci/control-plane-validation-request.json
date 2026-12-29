@@ -1,5 +1,5 @@
 {
-  "request_id": "developer-toolcall-diagnostic-20261229-2",
+  "request_id": "developer-toolcall-diagnostic-20261229-3",
   "source_ref": "validation/agent-toolcall-finish-reason-20261229",
   "expected_sha": "b431fff531b3158ca6f166e2392b049817406c3d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
