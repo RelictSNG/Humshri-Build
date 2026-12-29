@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-publisher-final-20261229-r6",
-  "source_ref": "validation/lease-v2-publisher-final-r2",
-  "expected_sha": "9cf8291f74a967c633fa39ded32af4cc0ac4627d",
+  "request_id": "validate-canonical-private-main-after-publisher-20261229-r1",
+  "source_ref": "main",
+  "expected_sha": "2e11cda06485e5a4f0a11aacc9e5c5392738ac67",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Normalize both v2 source snapshot fixtures to exactly one backslash escape representing a newline; prior attempt left two literal backslashes."
+  "reason": "Validate canonical private main after merging the Lease v2 Draft PR Publisher."
 }
