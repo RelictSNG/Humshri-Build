@@ -655,7 +655,7 @@ jobs:
           Path(sys.argv[1]).write_text(json.dumps(evidence, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
           PY
           if [[ "$TEST_STATUS" -ne 0 ]]; then
-            if ! diagnostic="$(python3 tools/ci/gradle_failure_diagnostics.py "$STATE_DIR/candidate-gradle.log")"; then
+            if ! diagnostic="$(python3 "$GITHUB_WORKSPACE/tools/ci/gradle_failure_diagnostics.py" "$STATE_DIR/candidate-gradle.log")"; then
               diagnostic="Gradle safe diagnostic: category=diagnostic_unavailable; raw_log=withheld"
             fi
             echo "$diagnostic" >> "$GITHUB_STEP_SUMMARY"
