@@ -135,6 +135,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["registry_manifest_gate"], "registry_validated_manifest_not_evaluated")
         self.assertEqual(report["ready_registry_candidate_count"], 1)
         self.assertEqual(report["ready_registry_blocked_count"], 0)
+        self.assertEqual(report["task_manifest_gate"], "not_evaluated")
         self.assertFalse(report["execution_authorized"])
 
     def test_ready_card_missing_from_registry_is_blocked(self):
@@ -144,7 +145,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
             lambda number: "open",
             registry_snapshot(),
         )
-        self.assertEqual(report["ready_registry_eligible_count"], 0)
+        self.assertEqual(report["ready_registry_candidate_count"], 0)
         self.assertEqual(report["ready_registry_blocked_count"], 1)
 
     def test_duplicate_ready_pointers_block_all_duplicate_cards(self):
@@ -161,7 +162,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         )
         self.assertEqual(report["duplicate_ready_pointer_count"], 2)
         self.assertEqual(report["ready_registry_blocked_count"], 2)
-        self.assertEqual(report["ready_registry_eligible_count"], 0)
+        self.assertEqual(report["ready_registry_candidate_count"], 0)
 
     def test_invalid_registry_snapshot_fails_closed(self):
         invalid = registry_snapshot()
