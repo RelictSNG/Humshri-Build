@@ -140,8 +140,12 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             "target_build": task["target_build"],
         })
     return {
+        "schema_version": 1,
+        "baseline_ref": EXPECTED_BASELINE_REF,
         "baseline_commit_sha": snapshot["baseline_commit_sha"],
+        "registry_path": EXPECTED_REGISTRY_PATH,
         "registry_blob_sha": snapshot["registry_blob_sha"],
+        "eligible_task_count": len(normalized),
         "eligible_tasks": normalized,
     }
 
