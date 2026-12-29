@@ -98,29 +98,59 @@ This code inspection does not establish:
 
 `verify_ready_task` requires the task to remain eligible in the canonical registry and the baseline ref to remain at the pinned SHA. This rejects a task that is no longer registry-ready or whose baseline moved. The lease fingerprint itself remains narrower as described above.
 
-## 4. Human approval and execution authorization
+## 4. Autonomous execution authorization (no routine human approver)
 
-The independent Reviewer stage is automated model review, not human approval. The public workflow inspected here contains no protected GitHub Environment with required reviewers.
+The independent Reviewer stage is an automated quality-control stage, not a
+human approval gate. Ordinary eligible development tasks must progress
+without a person clicking an Environment approval.
 
-### Free-tier feasibility finding
+The authorization boundary is enforced by trusted machine policy and a
+task-bound, short-lived, one-shot capability:
 
-GitHub's current documentation states that environments are not available in private repositories on GitHub Free; private-repository environments require Pro, Team or Enterprise. Required reviewers are also limited to public repositories on Free/Pro/Team. Sources: [GitHub: Reviewing deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments) and [GitHub: Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+1. A read-only preflight selects one canonical task from the private registry.
+2. Trusted Build code revalidates the Issue, task manifest, registry blob,
+   source-file digests, baseline pin, dependencies, exact read/write allowlists,
+   physical-device requirement, risk class and current global kill switches.
+3. Only if every deterministic policy check passes does the trusted Build job
+   construct a fresh short-lived grant bound to the exact task fingerprint,
+   descriptor digest, workflow run/attempt, stage and expiry.
+4. The v2 lease manager consumes that grant atomically with the initial lease
+   through GitHub Contents compare-and-swap. Replays, changed identities,
+   different runs/attempts, legacy records and ambiguous writes fail closed.
+5. Every later stage revalidates task/source/baseline state and renews the same
+   lease owner. Developer, tests and automated Reviewer operate only inside
+   the task allowlists. Publication is limited to the exact reviewed candidate.
+6. Merge/release remain separately gated by tested evidence and repository
+   policy; physical-device tasks cannot be completed from emulator-only evidence.
 
-This does **not** make a $0 approval boundary impossible: `RelictSNG/Humshri-Build` is public, and its repository can use environment protection on GitHub Free. The approval gate should therefore live in the public Build control-plane workflow, not the private GPT source repository. However, the current public pipeline combines queue selection, planning and execution in one job. A job-level Environment approval would occur before that job starts and would therefore be a generic run approval, not approval of a known exact task. To bind approval to the task, refactor into:
+This is not an unrestricted autonomous agent. The machine policy gate is the
+authorization mechanism: it grants only bounded capabilities for
+registry-approved work. It must not be bypassable by a caller-supplied JSON
+boolean, user prompt, Project Lifecycle value, or model output. A grant is
+created only inside the trusted Build host after independent revalidation,
+never by the model.
 
-1. a preflight job that selects and validates one task and produces a minimal, integrity-protected task descriptor (no private source content or secrets in the artifact);
-2. a separate job referencing a public-repository Environment with required reviewers, which verifies the descriptor and waits for the authenticated approval;
-3. a post-approval trusted grant/lease step that binds the approval to task ID, Issue, registry SHA, manifest/source digests, baseline, write scope, stage, expiry and a one-shot nonce;
-4. the execution job, which revalidates the descriptor and consumes the grant before any agent/model call.
+No second GitHub account, GitHub Team, required-reviewer Environment, or
+human click is required for ordinary tasks. The public
+humshri-agent-approval Environment audit previously returned HTTP 404; do not
+create or reference that Environment. The separate read-only approval-preflight
+workflow remains disabled and is not part of the production agent path.
 
-Do not pass private issue bodies, source excerpts, prompts, device identifiers or credentials through public artifacts or Project cards. Keep the current execution switch false until the split and grant consumption are tested. Required-reviewer self-review policy and the exact Environment configuration still need an authorized UI/API verification.
+### Mandatory stop conditions
 
-The separate Build-side `tools/execution_authorization.py` contract remains offline and correctly returns `execution_authorized=false`; a caller-supplied JSON boolean is not authenticated approval. No grant issuer, protected approval boundary, atomic grant consumption or evaluator-to-agent wiring was found in the inspected path.
+The autonomous policy gate must stop without model invocation or writes when:
+- no canonical eligible task exists or task state is stale/ambiguous;
+- registry, manifest, source, baseline or dependency digests do not match;
+- read/write paths exceed the declared manifest and agent allowlists;
+- a task is high-risk, infrastructure/security-sensitive, or requires an
+  unavailable physical device;
+- zero-cost constraints, global kill switch, concurrency lease, or run budget
+  cannot be proven;
+- a prior lease is active, legacy, malformed, terminal, or ambiguous;
+- tests or automated review fail, or evidence cannot be bound to the exact PR.
 
-**Decision:** reuse the current lease as a mutual-exclusion primitive, but do not treat it as an authorization grant. Before any agent run, the trusted Build host must obtain authenticated human approval (preferably a protected Environment with required reviewers, if available), construct a short-lived grant bound to the exact task/manifest/source/baseline/scope/stage, and consume it atomically before agent start. The lease record should be strengthened to persist/bind those exact identity digests, or the grant must be independently revalidated at every stage with a non-replayable consumption record.
-
-Do not add a parallel lease system before deciding whether the existing record/schema can be safely evolved. Do not weaken stale-lease recovery without an explicit authenticated recovery design.
-
+Such tasks return to Backlog/Review or a blocked state with a machine-readable
+reason; they are not silently skipped or granted broader permissions.
 ## 5. Verification and safety state
 
 The inspected source includes unit tests for:
@@ -140,7 +170,7 @@ These are source-level test cases, not a fresh test execution in this audit.
 
 ## 6. Next engineering work
 
-1. Obtain an authorized read of actual GitHub branch/ruleset configuration for `agent-state` and protected Environment reviewer settings. Current connector reads are blocked (private branch protection 403; Environments endpoint not exposed), so these settings remain unknown.
-2. Add adversarial tests for registry/manifest identity changes while Issue timestamp and baseline remain unchanged, and for safe stale-lease recovery design.
-3. Design a grant-to-lease binding with exact task ID, registry SHA, manifest digest, source digest set, write scope, stage, expiry and one-shot nonce; preserve `execution_authorized=false` until a trusted host verifies approval and consumption.
-4. Only then consider connecting the authorization evaluator to a gated execution workflow. Keep every execution gate disabled until the trust boundary is proven.
+1. Verify private `agent-state` branch/ruleset restrictions using an authorized admin surface; the current connector cannot read private branch protection (403).
+2. Complete and validate Lease v2 CAS acquisition, replay reconciliation, renewal and stage transitions against the exact private source SHA.
+3. Connect the trusted Build preflight, deterministic machine policy gate, fresh grant construction and atomic Lease v2 consumption. No Environment reviewer is involved.
+4. Revalidate exact source/baseline/dependencies before every model or write stage, then test the complete pipeline in a zero-cost isolated run before enabling production execution.
