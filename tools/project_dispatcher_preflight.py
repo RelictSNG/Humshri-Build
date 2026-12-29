@@ -217,7 +217,7 @@ def build_preflight_report(
         "ready_unavailable_issue_count": 0,
         "non_ready_card_count": 0,
         "missing_lifecycle_count": 0,
-        "ready_registry_eligible_count": 0,
+        "ready_registry_candidate_count": 0,
         "ready_registry_blocked_count": 0,
         "duplicate_ready_pointer_count": 0,
     }
@@ -273,7 +273,7 @@ def build_preflight_report(
         else:
             counts["ready_unavailable_issue_count"] += 1
         if registry is not None and issue_number in eligible_by_issue and state == "open":
-            counts["ready_registry_eligible_count"] += 1
+            counts["ready_registry_candidate_count"] += 1
         elif registry is not None:
             counts["ready_registry_blocked_count"] += 1
 
@@ -282,7 +282,8 @@ def build_preflight_report(
         "project_private": True,
         "lifecycle_schema": "valid",
         **counts,
-        "registry_manifest_gate": "validated_read_only" if registry is not None else "not_evaluated",
+        "registry_manifest_gate": "registry_validated_manifest_not_evaluated" if registry is not None else "not_evaluated",
+        "task_manifest_gate": "not_evaluated",
         "registry_eligible_task_count": len(registry["eligible_tasks"]) if registry is not None else None,
         "execution_authorized": False,
     }
