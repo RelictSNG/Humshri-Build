@@ -414,7 +414,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "proposal_ready=false" >> "$GITHUB_OUTPUT"
-          if [[ "$(cat "$STATE_DIR/status")" != "leased" ]]; then exit 0; fi
+          if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
