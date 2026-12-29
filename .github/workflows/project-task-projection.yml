@@ -1,0 +1,100 @@
+name: Humshri canonical task Project projection
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/project-task-projection-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-canonical-project-task-projection
+  cancel-in-progress: false
+
+jobs:
+  project:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted Build code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate explicit one-shot projection request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/project-task-projection-request.json").read_text(encoding="utf-8"))
+          expected = {"schema_version": 1, "enabled": False, "owner": "RelictSNG",
+              "project_number": 1, "project_title": "Humshri Development",
+              "source_repository": "RelictSNG/Humshri-GPT"}
+          if not isinstance(request, dict) or set(request) != set(expected):
+              raise SystemExit("PROJECT_TASK_PROJECTION_REQUEST_INVALID")
+          if type(request.get("schema_version")) is not int or request["schema_version"] != 1:
+              raise SystemExit("PROJECT_TASK_PROJECTION_SCHEMA_INVALID")
+          if type(request.get("enabled")) is not bool:
+              raise SystemExit("PROJECT_TASK_PROJECTION_ENABLE_FLAG_INVALID")
+          for key, value in expected.items():
+              if key != "enabled" and request.get(key) != value:
+                  raise SystemExit("PROJECT_TASK_PROJECTION_REQUEST_MISMATCH")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+          print("PROJECT_TASK_PROJECTION_ENABLED" if request["enabled"] else "PROJECT_TASK_PROJECTION_SKIPPED_DISABLED")
+          PY
+
+      - name: Checkout pinned private registry validator
+        if: steps.request.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: cf6712a11aabd1ff3af044d2f4dc3dd89fa83f23
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Create sanitized registry snapshot
+        if: steps.request.outputs.enabled == 'true'
+        working-directory: private-source
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          EXPECTED_PRIVATE_SOURCE_SHA: cf6712a11aabd1ff3af044d2f4dc3dd89fa83f23
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_PRIVATE_SOURCE_SHA"
+          python3 -m tools.agent_runtime.project_dispatch_registry > "$RUNNER_TEMP/registry-snapshot.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          snapshot = json.loads((Path(os.environ["RUNNER_TEMP"]) / "registry-snapshot.json").read_text(encoding="utf-8"))
+          if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1:
+              raise SystemExit("PROJECT_REGISTRY_SNAPSHOT_INVALID")
+          print("PROJECT_REGISTRY_SNAPSHOT_CREATED=1")
+          print("PROJECT_REGISTRY_ELIGIBLE_TASK_COUNT=" + str(snapshot.get("eligible_task_count", -1)))
+          PY
+
+      - name: Run trusted-host canonical projection
+        if: steps.request.outputs.enabled == 'true'
+        env:
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PROJECT_PROJECTION_ENABLED: "true"
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/registry-snapshot.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/projects_v2.py tools/project_dispatcher_preflight.py tools/project_task_projection.py
+          python3 tools/project_task_projection.py | tee "$RUNNER_TEMP/project-projection.json"
+          cat "$RUNNER_TEMP/project-projection.json" >> "$GITHUB_STEP_SUMMARY"
