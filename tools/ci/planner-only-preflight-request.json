@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-lease-v2-sync-20261229",
+  "request_id": "planner-only-pr-reconciler-sync-20261230",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "2e11cda06485e5a4f0a11aacc9e5c5392738ac67"
+  "source_sha": "44dfa79e2967799218bbd46c7fd23162e3c5a629"
 }
