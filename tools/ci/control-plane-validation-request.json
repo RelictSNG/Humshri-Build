@@ -1,9 +1,9 @@
 {
-  "request_id": "approval-preflight-proof-pr297-f5f1ce9a",
+  "request_id": "approval-preflight-proof-pr297-7ccc91e1",
   "source_ref": "feat/task-approval-preflight-proof",
-  "expected_sha": "f5f1ce9a6676b9c737056d3bf2f1e04e8e8c6098",
+  "expected_sha": "7ccc91e1417ce520d25757a66d080f449d3241ed",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate PR #297 exact private task-approval preflight proof and entrypoint; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Revalidate exact private approval preflight proof after correcting duplicate-path test fixture; no inference, lease, repository writes, Project mutations or APK build."
 }
