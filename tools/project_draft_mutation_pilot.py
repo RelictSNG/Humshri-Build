@@ -100,7 +100,7 @@ def run_pilot(
         deleted = True
         if client.find_draft_projection(project_id, SOURCE_ISSUE) is not None:
             raise GitHubProjectsError("pilot_read_after_delete_failed")
-    except GitHubProjectsError:
+    except Exception as exc:
         # Recover an ID if add returned an ambiguous error after the server created
         # our uniquely titled draft. Never delete a different title or item ID.
         if not deleted:
@@ -120,11 +120,13 @@ def run_pilot(
                         item_id = observed_id
                         client.delete_draft_projection(project_id, SOURCE_ISSUE, item_id)
                         deleted = client.find_draft_projection(project_id, SOURCE_ISSUE) is None
-            except GitHubProjectsError:
+            except Exception:
                 deleted = False
         if not deleted:
             raise GitHubProjectsError("pilot_failed_cleanup_not_confirmed") from None
-        raise
+        if isinstance(exc, GitHubProjectsError):
+            raise
+        raise GitHubProjectsError("pilot_unexpected_error") from None
     return {
         "result": "reversible_project_draft_pilot_passed",
         "project_write_permission": True,
