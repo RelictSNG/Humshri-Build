@@ -38,6 +38,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             dict(base, execute=0),
             {**disabled, "unexpected": True},
             {**disabled, "source_sha": "not-a-sha"},
+            {**disabled, "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece"},
         ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_request(invalid)
