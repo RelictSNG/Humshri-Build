@@ -16,8 +16,40 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  gate:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+    outputs:
+      execute: ${{ steps.intent.outputs.execute }}
+    steps:
+      - name: Checkout public request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Validate execution intent before any agent work
+        id: intent
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from tools.ci.agent_request import validate_request
+          request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+          execute = validate_request(request)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("execute=" + ("true" if execute else "false") + "\n")
+          print("Agent execution authorized." if execute else "Pin/validation-only run: agent execution is disabled.")
+          PY
+
   agent:
+    needs: gate
     if: >-
+      needs.gate.outputs.execute == 'true' &&
       (github.event_name == 'workflow_dispatch' || github.event_name == 'push') &&
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/main' &&
@@ -60,9 +92,9 @@ jobs:
           import json, os, re
           from pathlib import Path
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text())
-          required = {"source_ref", "source_sha", "application_baseline_ref", "application_baseline_sha"}
-          if not isinstance(request, dict) or set(request) != required:
-              raise SystemExit("pinned agent request schema is invalid")
+          required = {"source_ref", "source_sha", "application_baseline_ref", "application_baseline_sha", "execute"}
+          if not isinstance(request, dict) or set(request) != required or request.get("execute") is not True:
+              raise SystemExit("pinned agent request schema is invalid or execution is disabled")
           if request["source_ref"] != "main":
               raise SystemExit("private source ref is outside the reviewed maintenance branch")
           if request["application_baseline_ref"] != "ci/humshri-0045-baseline":

@@ -6,12 +6,14 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import io
 import os
 import re
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import zipfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -132,6 +134,149 @@ def _private_source_delta(source_sha: str, private_main: str, token: str) -> tup
     return relation, sorted(set(paths))
 
 
+
+def _validation_attestation(validation_request: dict[str, Any], token: str, now: datetime | None = None) -> dict[str, Any]:
+    """Return exact-source evidence from a fresh successful metadata-only validation artifact."""
+    expected_source = validation_request.get("expected_sha")
+    expected_baseline = validation_request.get("application_baseline_sha")
+    if (
+        validation_request.get("source_ref") != "main"
+        or not isinstance(expected_source, str) or not SHA40.fullmatch(expected_source)
+        or not isinstance(expected_baseline, str) or not SHA40.fullmatch(expected_baseline)
+    ):
+        return {"valid": False}
+
+    runs_payload, _ = _api_json(
+        PUBLIC_REPOSITORY,
+        "actions/workflows/private-control-plane-validation.yml/runs?branch=main&status=success&per_page=20",
+        token,
+    )
+    runs = runs_payload.get("workflow_runs") if isinstance(runs_payload, dict) else None
+    if not isinstance(runs, list):
+        raise AuditError("control-plane validation workflow run list is malformed")
+    current = now or datetime.now(timezone.utc)
+    candidates = []
+    for run in runs:
+        if not isinstance(run, dict):
+            continue
+        if (
+            run.get("path") != ".github/workflows/private-control-plane-validation.yml"
+            or run.get("event") not in {"push", "schedule"}
+            or run.get("status") != "completed"
+            or run.get("conclusion") != "success"
+            or run.get("head_branch") != "main"
+            or (run.get("repository") or {}).get("full_name") != PUBLIC_REPOSITORY
+            or not isinstance(run.get("head_sha"), str)
+            or not SHA40.fullmatch(run["head_sha"])
+            or not isinstance(run.get("id"), int)
+            or isinstance(run.get("id"), bool)
+            or not isinstance(run.get("run_number"), int)
+            or isinstance(run.get("run_number"), bool)
+        ):
+            continue
+        try:
+            created = datetime.fromisoformat(run["created_at"].replace("Z", "+00:00"))
+        except (KeyError, AttributeError, ValueError):
+            continue
+        if created.tzinfo is None or created.utcoffset() is None:
+            continue
+        age = current - created
+        if age < timedelta(minutes=-5) or age > timedelta(hours=48):
+            continue
+        candidates.append((created, run))
+    candidates.sort(key=lambda item: item[0], reverse=True)
+
+    for _created, run in candidates:
+        artifacts_payload, _ = _api_json(
+            PUBLIC_REPOSITORY,
+            f"actions/runs/{run['id']}/artifacts?per_page=100",
+            token,
+        )
+        artifacts = artifacts_payload.get("artifacts") if isinstance(artifacts_payload, dict) else None
+        if not isinstance(artifacts, list):
+            continue
+        expected_name = f"Humshri-Control-Plane-Validation-{run['run_number']}"
+        artifact = next((
+            item for item in artifacts
+            if isinstance(item, dict) and item.get("name") == expected_name and item.get("expired") is False
+            and isinstance(item.get("id"), int)
+        ), None)
+        if artifact is None:
+            continue
+
+        request = urllib.request.Request(
+            f"{API_URL}/repos/{PUBLIC_REPOSITORY}/actions/artifacts/{artifact['id']}/zip",
+            headers={
+                "Accept": "application/vnd.github+json",
+                "Authorization": f"Bearer {token}",
+                "User-Agent": "Humshri-Repository-Guardian",
+            },
+        )
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, request, response, code, message, headers, new_url):
+                return None
+
+        no_redirect = urllib.request.build_opener(_NoRedirect())
+        try:
+            with no_redirect.open(request, timeout=25) as response:
+                archive_bytes = response.read(5_000_001)
+        except urllib.error.HTTPError as response:
+            if response.code not in {301, 302, 303, 307, 308}:
+                continue
+            location = response.headers.get("Location")
+            response.close()
+            if not location or not location.startswith("https://"):
+                continue
+            try:
+                with urllib.request.urlopen(
+                    urllib.request.Request(location, headers={"User-Agent": "Humshri-Repository-Guardian"}),
+                    timeout=25,
+                ) as download:
+                    archive_bytes = download.read(5_000_001)
+            except (urllib.error.URLError, TimeoutError):
+                continue
+        except (urllib.error.URLError, TimeoutError):
+            continue
+        if len(archive_bytes) > 5_000_000:
+            continue
+        try:
+            with zipfile.ZipFile(io.BytesIO(archive_bytes)) as archive:
+                info = archive.getinfo("CONTROL_PLANE_VALIDATION.json")
+                if info.file_size > 1_000_000:
+                    continue
+                report = json.loads(archive.read(info).decode("utf-8"))
+        except (KeyError, ValueError, UnicodeDecodeError, zipfile.BadZipFile):
+            continue
+        valid = (
+            isinstance(report, dict)
+            and report.get("result") == "success"
+            and report.get("validation_stage") == "complete"
+            and report.get("validator_status") == "passed"
+            and report.get("workflow_validation") == "passed"
+            and report.get("application_baseline_workflow_validation") == "passed"
+            and report.get("task_registry_validation") == "passed"
+            and report.get("workflow_commit") == run["head_sha"]
+            and report.get("private_source_sha") == expected_source
+            and report.get("application_baseline_sha") == expected_baseline
+            and report.get("network") == "disabled"
+            and report.get("secrets_mounted") is False
+            and isinstance(report.get("test_count"), int)
+            and not isinstance(report.get("test_count"), bool)
+            and report["test_count"] >= 500
+            and report.get("failed_tests") == []
+        )
+        if valid:
+            return {
+                "valid": True,
+                "fresh": True,
+                "private_source_sha": expected_source,
+                "application_baseline_sha": expected_baseline,
+                "workflow_commit": run["head_sha"],
+                "run_id": run["id"],
+            }
+    return {"valid": False}
+
+
 def evaluate_snapshot(
     *,
     private_main: str,
@@ -144,6 +289,7 @@ def evaluate_snapshot(
     private_open_prs: int,
     private_source_relation: str | None = None,
     private_source_changed_paths: list[str] | None = None,
+    validation_attestation: dict[str, Any] | None = None,
     now: datetime | None = None,
 ) -> list[dict[str, str]]:
     findings: list[dict[str, str]] = []
@@ -162,6 +308,23 @@ def evaluate_snapshot(
             "PROJECT_MEMORY/NEXT_SESSION.md",
             "PROJECT_MEMORY/PLANNER_POST_READ_STRUCTURED_REPAIR_2026-12-28.md",
         }
+        attestation = validation_attestation or {}
+        exact_infra_attestation = (
+            attestation.get("valid") is True
+            and attestation.get("fresh") is True
+            and attestation.get("private_source_sha") == private_main
+            and attestation.get("application_baseline_sha") == baseline_head
+            and validation_request.get("source_ref") == "main"
+            and validation_request.get("expected_sha") == private_main
+            and validation_request.get("application_baseline_sha") == baseline_head
+            and pipeline_request.get("application_baseline_sha") == baseline_head
+        )
+        if exact_infra_attestation:
+            allowed_post_validation_files |= {
+                ".github/workflows/offline-agent-runtime-tests.yml",
+                "tests/agent_runtime/test_run_infrastructure_planner.py",
+                "tools/agent_runtime/run_infrastructure_planner.py",
+            }
         changed_paths = private_source_changed_paths or []
         unexpected = sorted(set(changed_paths) - allowed_post_validation_files)
         if unexpected:
@@ -233,6 +396,7 @@ def run_audit() -> dict[str, Any]:
     source_relation, source_changed_paths = _private_source_delta(
         pipeline_request.get("source_sha"), private_main, private_token
     )
+    validation_attestation = _validation_attestation(validation_request, public_token)
     findings = evaluate_snapshot(
         private_main=private_main,
         public_main=public_main,
@@ -244,13 +408,14 @@ def run_audit() -> dict[str, Any]:
         private_open_prs=private_open_prs,
         private_source_relation=source_relation,
         private_source_changed_paths=source_changed_paths,
+        validation_attestation=validation_attestation,
     )
     return {
         "schema_version": 1,
         "kind": "humshri_repository_guardian_report",
         "observed_at": datetime.now(timezone.utc).isoformat(),
         "repositories": {
-            "private": {"name": PRIVATE_REPOSITORY, "main": private_main, "approved_source": pipeline_request.get("source_sha"), "source_relation": source_relation, "post_pin_changed_paths": source_changed_paths, "application_baseline": baseline_head, "open_prs": private_open_prs},
+            "private": {"name": PRIVATE_REPOSITORY, "main": private_main, "approved_source": pipeline_request.get("source_sha"), "source_relation": source_relation, "post_pin_changed_paths": source_changed_paths, "validation_attestation": validation_attestation, "application_baseline": baseline_head, "open_prs": private_open_prs},
             "public": {"name": PUBLIC_REPOSITORY, "main": public_main},
         },
         "findings": findings,
