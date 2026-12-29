@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-toolcall-finish-reason-20261229-v3",
-  "source_ref": "validation/agent-toolcall-finish-reason-20261229-v3",
-  "expected_sha": "4b7c853745d0a1adf04b5f80a351eb3ee5e53972",
+  "request_id": "private-main-20261229-4f297af",
+  "source_ref": "main",
+  "expected_sha": "4f297afd694b2c80c7c30431865081eaf21d626b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected finish-reason diagnostics using identifiers within the adapter's 48-character bound."
+  "reason": "Validate merged private main after bounded finish-reason diagnostics fix; trigger immediately on request update."
 }
