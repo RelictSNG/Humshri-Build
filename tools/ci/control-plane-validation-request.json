@@ -1,9 +1,9 @@
 {
-  "request_id": "private-main-post-pr262-20261229-a2a9441",
+  "request_id": "private-main-refresh-20261229-0a309cb",
   "source_ref": "main",
-  "expected_sha": "a2a9441cebc30bc3c4b22f1b6cd5865f09721cb0",
+  "expected_sha": "0a309cb6e3f51faaeea22a7b1cb7f3aaa7b37379",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged private main after PR #262 offline Planner preflight fix."
+  "reason": "Refresh metadata-only offline validation and Guardian attestation for current private main after the documentation-only infrastructure design update."
 }
