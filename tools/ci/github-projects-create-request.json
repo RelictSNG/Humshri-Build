@@ -1,6 +1,6 @@
 {
   "request_id": "create-humshri-development-20261229",
-  "enabled": false,
+  "enabled": true,
   "owner": "RelictSNG",
   "title": "Humshri Development",
   "repositories": [
