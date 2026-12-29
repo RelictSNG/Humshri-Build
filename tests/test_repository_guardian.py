@@ -125,14 +125,17 @@ class RepositoryGuardianTests(unittest.TestCase):
             "expected_sha": "d" * 40,
             "application_baseline_sha": BASELINE,
         }
-        snapshot["private_source_changed_paths"] = ["app/src/main/java/Browser.kt"]
         snapshot["validation_attestation"] = {
             "valid": True,
+            "fresh": True,
             "private_source_sha": "d" * 40,
             "application_baseline_sha": BASELINE,
         }
-        codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
-        self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
+        for path in ("app/src/main/java/Browser.kt", ".github/workflows/public-agent-pipeline.yml"):
+            with self.subTest(path=path):
+                snapshot["private_source_changed_paths"] = [path]
+                codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+                self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
 
     def test_approved_source_must_be_ancestor_of_live_main(self):
         snapshot = clean_snapshot()
