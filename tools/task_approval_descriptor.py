@@ -90,7 +90,9 @@ def build_approval_descriptor(*, workflow_run_id: str, workflow_run_attempt: int
         raise DescriptorError("task_id_invalid")
     if type(issue) is not int or not 1 <= issue <= 2**31 - 1:
         raise DescriptorError("issue_number_invalid")
-    if task_proof["priority"] not in {"P0", "P1", "P2", "P3"} or task_proof["target_build"] != "next":
+    if (not isinstance(task_proof["priority"], str)
+            or task_proof["priority"] not in {"P0", "P1", "P2", "P3"}
+            or task_proof["target_build"] != "next"):
         raise DescriptorError("task_priority_or_target_invalid")
     for key in ("registry_blob_sha", "source_commit_sha", "baseline_commit_sha"):
         if not isinstance(task_proof[key], str) or not _SHA40.fullmatch(task_proof[key]):
@@ -151,7 +153,9 @@ def _validate_shape(descriptor: Any) -> None:
         raise DescriptorError("task_id_invalid")
     if type(descriptor["issue_number"]) is not int or not 1 <= descriptor["issue_number"] <= 2**31 - 1:
         raise DescriptorError("issue_number_invalid")
-    if descriptor["priority"] not in {"P0", "P1", "P2", "P3"} or descriptor["target_build"] != "next":
+    if (not isinstance(descriptor["priority"], str)
+            or descriptor["priority"] not in {"P0", "P1", "P2", "P3"}
+            or descriptor["target_build"] != "next"):
         raise DescriptorError("task_priority_or_target_invalid")
     if descriptor["baseline_ref"] != _BASE_REF or not _sha256(descriptor["manifest_sha256"]):
         raise DescriptorError("manifest_or_baseline_binding_invalid")
