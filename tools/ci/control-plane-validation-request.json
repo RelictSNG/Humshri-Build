@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-renewal-20261229-rerun",
-  "source_ref": "validation/lease-v2-renewal",
-  "expected_sha": "a429c1b3cf7ba569f8db6ef3b86e59deda654bb5",
+  "request_id": "validate-canonical-main-after-lease-v2-renewal-20261229",
+  "source_ref": "main",
+  "expected_sha": "a2609c3f756dcb4ae76a763df4e680cdc03f90ba",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Lease v2 renewal entrypoint and v1 compatibility with the full offline private-source suite."
+  "reason": "Validate canonical private main after merging the Lease v2 renewal entrypoint."
 }
