@@ -61,11 +61,12 @@ class ExecutionAuthorizationTests(unittest.TestCase):
 
     def test_explicit_fully_bound_grant_is_valid_but_still_requires_lease_and_consumption(self):
         result = self.evaluate()
-        self.assertTrue(result["authorized"])
+        self.assertTrue(result["grant_valid"])
+        self.assertFalse(result["execution_authorized"])
         self.assertEqual(result["reason"], "explicit_grant_valid")
         self.assertTrue(result["physical_device_test_required"])
-        self.assertTrue(result["lease_acquisition_required"])
-        self.assertTrue(result["grant_consumption_required"])
+        self.assertTrue(result["lease_acquisition_permitted"])
+        self.assertTrue(result["grant_consumption_required_after_lease"])
 
     def test_closed_production_gates_block_even_with_ready_like_task_proof(self):
         for key in ("execute", "global_execute_enabled", "zero_cost_confirmed",
@@ -126,7 +127,7 @@ class ExecutionAuthorizationTests(unittest.TestCase):
         self.assertTrue(self.evaluate()["physical_device_test_required"])
 
     def test_path_traversal_and_wildcards_are_rejected(self):
-        for bad_path in ("../outside.py", "/absolute.py", "tools/*", "tools/../outside.py"):
+        for bad_path in ("../outside.py", "/absolute.py", "tools/*", "tools/../outside.py", r"tools\\outside.py"):
             candidate = task()
             candidate["candidate_write_paths"] = [bad_path]
             with self.subTest(path=bad_path):
