@@ -92,6 +92,7 @@ class TaskApprovalDescriptorTests(unittest.TestCase):
             ("registry_blob_sha", "z" * 40),
             ("source_commit_sha", "short"),
             ("baseline_ref", "main"),
+            ("priority", ["P1"]),
             ("requires_physical_device", 1),
         ):
             candidate = proof()
