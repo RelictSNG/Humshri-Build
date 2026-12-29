@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-manifest-attestation-7f4a525a-retry",
+  "request_id": "canonical-manifest-attestation-02808a2b-retry",
   "source_ref": "feat/canonical-manifest-attestation",
-  "expected_sha": "7f4a525acbda8050eef534bfab698e01d0cb4115",
+  "expected_sha": "02808a2b72fa2bd61725a1079213896c0b03e217",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "224721f1c79d238b7aa2384d899ebb05e5304ca2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Retry exact-source validation using the approved feat/ ref prefix after the previous fix/ ref was correctly rejected by the workflow allowlist. Networkless tests only; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Retry full offline validation after correcting the lease regression test's line-continuation syntax identified by the metadata attestation. Exact private source and baseline SHAs; networkless tests only, no inference, lease, repository writes, Project mutations or APK build."
 }
