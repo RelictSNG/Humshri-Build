@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-preflight-final-c75aae83",
-  "source_ref": "feat/lease-v2-approval-descriptor-grant",
-  "expected_sha": "c75aae8344476c4d166ef088437b4b7e6f803375",
+  "request_id": "lease-v2-preflight-fe36f94e",
+  "source_ref": "validation/lease-v2-preflight-fe36f94e",
+  "expected_sha": "fe36f94e59f3759fa723d94fd763e91fef396762",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Final exact-SHA offline validation of read-only approval preflight, valid task descriptor construction and empty-queue no-Issue-read regression; restore canonical pin after completion."
+  "reason": "Final exact-SHA offline validation of read-only approval preflight and ready-task descriptor fixture; source ref uses the required validation namespace."
 }
