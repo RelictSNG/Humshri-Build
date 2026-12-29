@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-lease-v2-sync-20261229",
+  "request_id": "infra-planner-pr-reconciler-sync-20261230",
   "enabled": false,
   "zero_cost_confirmed": false,
-  "source_sha": "a2609c3f756dcb4ae76a763df4e680cdc03f90ba"
+  "source_sha": "44dfa79e2967799218bbd46c7fd23162e3c5a629"
 }
