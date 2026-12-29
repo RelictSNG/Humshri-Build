@@ -6,7 +6,7 @@ import json
 import unittest
 from unittest.mock import patch
 
-from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client
+from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
 
 
 class FakeResponse:
@@ -144,6 +144,79 @@ class ProjectsV2Tests(unittest.TestCase):
             item = self.client.find_issue_item("PVT_kwDOAAAAAA", "I_kwDO9999")
         self.assertEqual(item["id"], "PVTI_9999")
         self.assertEqual(mocked.call_count, 2)
+
+
+    def test_source_issue_pointer_is_strict_and_versioned(self):
+        valid = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\nsummary=Crash on resume\\n"
+        self.assertEqual(parse_source_issue_pointer(valid), "RelictSNG/Humshri-GPT#47")
+        self.assertIsNone(parse_source_issue_pointer(
+            "humshri_dispatch_schema=2\\nsource_issue=RelictSNG/Humshri-GPT#47"
+        ))
+        self.assertIsNone(parse_source_issue_pointer(
+            "humshri_dispatch_schema=1\\nsource_issue=octocat/other#47"
+        ))
+        self.assertIsNone(parse_source_issue_pointer(
+            "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\nsource_issue=RelictSNG/Humshri-GPT#48"
+        ))
+        self.assertIsNone(parse_source_issue_pointer("x" * 4097))
+
+    def test_draft_projection_is_idempotent_when_present(self):
+        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        payload = response({"node": {"items": {
+            "nodes": [{"id": "PVTI_DRAFT1", "content": {
+                "__typename": "DraftIssue", "title": "Session recovery", "body": body,
+            }, "fieldValues": {"nodes": []}}],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", return_value=payload) as mocked:
+            item_id, created = self.client.add_draft_projection(
+                "PVT_kwDOAAAAAA", "Session recovery", "RelictSNG/Humshri-GPT#47"
+            )
+        self.assertEqual(item_id, "PVTI_DRAFT1")
+        self.assertFalse(created)
+        self.assertEqual(mocked.call_count, 1)
+
+    def test_draft_projection_creates_only_after_absence_check(self):
+        empty = response({"node": {"items": {
+            "nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        added = response({"addProjectV2DraftIssue": {"projectItem": {"id": "PVTI_DRAFT2"}}})
+        with patch("urllib.request.urlopen", side_effect=[empty, added]) as mocked:
+            item_id, created = self.client.add_draft_projection(
+                "PVT_kwDOAAAAAA", "Session recovery", "RelictSNG/Humshri-GPT#47",
+                summary="Crash on resume",
+            )
+        self.assertEqual(item_id, "PVTI_DRAFT2")
+        self.assertTrue(created)
+        self.assertEqual(mocked.call_count, 2)
+        payload = json.loads(mocked.call_args_list[1].args[0].data)
+        self.assertIn("addProjectV2DraftIssue", payload["query"])
+        self.assertEqual(
+            payload["variables"]["body"],
+            "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\nsummary=Crash on resume\\n",
+        )
+
+    def test_duplicate_draft_projections_fail_closed(self):
+        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        payload = response({"node": {"items": {
+            "nodes": [
+                {"id": "PVTI_DRAFT1", "content": {"__typename": "DraftIssue", "body": body}},
+                {"id": "PVTI_DRAFT2", "content": {"__typename": "DraftIssue", "body": body}},
+            ],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", return_value=payload):
+            with self.assertRaises(GitHubProjectsError) as caught:
+                self.client.find_draft_projection("PVT_kwDOAAAAAA", "RelictSNG/Humshri-GPT#47")
+        self.assertEqual(caught.exception.code, "duplicate_project_projection")
+
+    def test_draft_projection_rejects_non_allowlisted_issue(self):
+        with self.assertRaises(GitHubProjectsError) as caught:
+            self.client.add_draft_projection(
+                "PVT_kwDOAAAAAA", "Unsafe", "other/private#47"
+            )
+        self.assertEqual(caught.exception.code, "source_issue_pointer_invalid")
+
 
 
 if __name__ == "__main__":
