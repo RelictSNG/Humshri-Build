@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-context-fixture-validation-20261229",
-  "source_ref": "validation/developer-context-regression-fixture",
-  "expected_sha": "6765d3551111c8b61babd4a0f91ce0720930bb3c",
+  "request_id": "developer-context-final-main-validation-20261229",
+  "source_ref": "main",
+  "expected_sha": "aa478d9ad38d612690762ee64c347e9b02d4ea73",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the one-file test-fixture correction for PR #258; production code remains unchanged from already validated PR #257."
+  "reason": "Validate final private main after merging PR #258, the test-fixture correction for the Developer context transport regression."
 }
