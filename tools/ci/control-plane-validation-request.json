@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-failed-attempt-retry-20261230-r3",
-  "source_ref": "validation/lease-v2-failed-attempt-retry-r3",
-  "expected_sha": "4d5a70dabc8046d284c92c3f2b00acafdeee6181",
+  "request_id": "validate-canonical-private-main-after-failed-lease-retry-20261230",
+  "source_ref": "main",
+  "expected_sha": "44dfa79e2967799218bbd46c7fd23162e3c5a629",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected failed Lease v2 retry tests and bounded failure history before enabling downstream automation."
+  "reason": "Restore exact canonical private main validation after failed Lease v2 retry tests passed."
 }
