@@ -91,6 +91,7 @@ class RepositoryGuardianTests(unittest.TestCase):
         ]
         snapshot["validation_attestation"] = {
             "valid": True,
+            "fresh": True,
             "private_source_sha": "d" * 40,
             "application_baseline_sha": BASELINE,
         }
@@ -100,8 +101,9 @@ class RepositoryGuardianTests(unittest.TestCase):
     def test_infra_allowlist_fails_closed_without_exact_attestation_or_baseline(self):
         for attestation in (
             None,
-            {"valid": True, "private_source_sha": "e" * 40, "application_baseline_sha": BASELINE},
-            {"valid": True, "private_source_sha": "d" * 40, "application_baseline_sha": "e" * 40},
+            {"valid": True, "fresh": False, "private_source_sha": "d" * 40, "application_baseline_sha": BASELINE},
+            {"valid": True, "fresh": True, "private_source_sha": "e" * 40, "application_baseline_sha": BASELINE},
+            {"valid": True, "fresh": True, "private_source_sha": "d" * 40, "application_baseline_sha": "e" * 40},
         ):
             snapshot = clean_snapshot()
             snapshot["private_main"] = "d" * 40
