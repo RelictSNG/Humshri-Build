@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - name: Create or reconcile the shared Project
         env:
-          GH_PROJECT_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GH_PROJECT_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         shell: bash
         run: |
@@ -47,7 +47,7 @@ jobs:
               raise SystemExit("PROJECT_CREATE_INVALID_REQUEST_ID")
           token = os.environ.get("GH_PROJECT_TOKEN", "")
           if not token:
-              raise SystemExit("PROJECT_CREATE_EXISTING_TOKEN_UNAVAILABLE")
+              raise SystemExit("PROJECT_CREATE_PROJECT_TOKEN_UNAVAILABLE")
 
           headers = {
               "Authorization": "Bearer " + token,
