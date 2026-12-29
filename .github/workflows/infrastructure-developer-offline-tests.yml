@@ -111,12 +111,14 @@ jobs:
           compile_paths = [
               "tools/agent_runtime/infrastructure_patch_validator.py",
               "tools/agent_runtime/infrastructure_developer.py",
+              "tools/agent_runtime/infrastructure_developer_sandbox.py",
               "tools/agent_runtime/run_infrastructure_developer.py",
               "tools/agent_runtime/infrastructure_issue_intake.py",
               "tools/agent_runtime/infrastructure_task.py",
               "tools/agent_runtime/secret_scanner.py",
               "tools/agent_protocol/tool_executor.py",
               "tests/agent_runtime/test_infrastructure_developer.py",
+              "tests/agent_runtime/test_infrastructure_developer_sandbox.py",
           ]
           quiet = io.StringIO()
           try:
@@ -126,7 +128,7 @@ jobs:
                       compile(source, name, "exec")
                   suite = unittest.defaultTestLoader.discover(
                       "tests/agent_runtime",
-                      pattern="test_infrastructure_developer.py",
+                      pattern="test_infrastructure_developer*.py",
                   )
                   result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(suite)
           except BaseException as exc:
