@@ -97,24 +97,33 @@ jobs:
                   projectsV2(first: 100) {
                     totalCount
                     nodes {
-                      id
-                      number
-                      title
-                      url
-                      closed
-                      shortDescription
+                      id number title url closed
                       items(first: 1) { totalCount }
                       fields(first: 100) {
                         totalCount
                         nodes {
                           __typename
                           ... on ProjectV2FieldCommon { id name dataType }
-                          ... on ProjectV2SingleSelectField {
-                            id name options { id name }
-                          }
-                          ... on ProjectV2IterationField {
-                            id name configuration { startDay }
-                          }
+                          ... on ProjectV2SingleSelectField { id name options { id name } }
+                          ... on ProjectV2IterationField { id name configuration { startDay } }
+                        }
+                      }
+                    }
+                  }
+                }
+                organization(login: $login) {
+                  projectsV2(first: 100) {
+                    totalCount
+                    nodes {
+                      id number title url closed
+                      items(first: 1) { totalCount }
+                      fields(first: 100) {
+                        totalCount
+                        nodes {
+                          __typename
+                          ... on ProjectV2FieldCommon { id name dataType }
+                          ... on ProjectV2SingleSelectField { id name options { id name } }
+                          ... on ProjectV2IterationField { id name configuration { startDay } }
                         }
                       }
                     }
@@ -131,52 +140,62 @@ jobs:
               viewer = (data.get("viewer") or {}).get("login")
               if viewer != request["owner"]:
                   raise RuntimeError("AUTHENTICATED_VIEWER_MISMATCH")
-              connection = ((data.get("user") or {}).get("projectsV2") or {})
-              nodes = connection.get("nodes")
-              if not isinstance(nodes, list):
-                  raise RuntimeError("PROJECTS_V2_SCHEMA_UNAVAILABLE")
-
               projects = []
-              for item in nodes:
-                  if not isinstance(item, dict):
+              owners = []
+              for owner_type in ("user", "organization"):
+                  owner_data = data.get(owner_type)
+                  if not isinstance(owner_data, dict):
                       continue
-                  title = item.get("title") or ""
-                  if "humshri" not in title.casefold():
-                      continue
-                  projects.append({
-                      "id": item.get("id"),
-                      "number": item.get("number"),
-                      "title": title,
-                      "url": item.get("url"),
-                      "closed": item.get("closed"),
-                      "shortDescription": item.get("shortDescription"),
-                      "itemCount": (item.get("items") or {}).get("totalCount"),
-                      "fieldCount": (item.get("fields") or {}).get("totalCount"),
-                      "fields": [
-                          {
-                              "typename": field.get("__typename"),
-                              "id": field.get("id"),
-                              "name": field.get("name"),
-                              "dataType": field.get("dataType"),
-                              "options": field.get("options", []),
-                              "iterationConfiguration": field.get("configuration"),
-                          }
-                          for field in ((item.get("fields") or {}).get("nodes") or [])
-                          if isinstance(field, dict)
-                      ],
+                  connection = owner_data.get("projectsV2") or {}
+                  nodes = connection.get("nodes")
+                  if not isinstance(nodes, list):
+                      raise RuntimeError("PROJECTS_V2_SCHEMA_UNAVAILABLE")
+                  if (connection.get("totalCount") or 0) > len(nodes):
+                      raise RuntimeError("PROJECTS_V2_OWNER_LIST_TRUNCATED")
+                  owners.append({
+                      "owner_type": owner_type,
+                      "total_count": connection.get("totalCount") or 0,
                   })
-
-              if not projects:
-                  raise RuntimeError("NO_HUMSHRI_PROJECT_FOUND_IN_PERSONAL_PROJECTS")
+                  for item in nodes:
+                      if not isinstance(item, dict):
+                          continue
+                      projects.append({
+                          "owner_type": owner_type,
+                          "id": item.get("id"),
+                          "number": item.get("number"),
+                          "title": item.get("title"),
+                          "url": item.get("url"),
+                          "closed": item.get("closed"),
+                          "itemCount": (item.get("items") or {}).get("totalCount"),
+                          "fieldCount": (item.get("fields") or {}).get("totalCount"),
+                          "fields": [
+                              {
+                                  "typename": field.get("__typename"),
+                                  "id": field.get("id"),
+                                  "name": field.get("name"),
+                                  "dataType": field.get("dataType"),
+                                  "options": field.get("options", []),
+                                  "iterationConfiguration": field.get("configuration"),
+                              }
+                              for field in ((item.get("fields") or {}).get("nodes") or [])
+                              if isinstance(field, dict)
+                          ],
+                      })
+              snapshot_candidates = [
+                  item for item in projects
+                  if any(word in (item.get("title") or "").casefold()
+                         for word in ("humshri", "browser", "planner"))
+              ]
               snapshot = {
                   "schema_version": 1,
                   "discovery": "read_only",
                   "authenticated_viewer": viewer,
                   "repository": request["target_repository"],
                   "private_source_sha": actual_sha,
-                  "projects_total_count": connection.get("totalCount"),
-                  "projects_truncated": (connection.get("totalCount") or 0) > len(nodes),
-                  "matching_projects": projects,
+                  "owner_scopes": owners,
+                  "projects_total_count": len(projects),
+                  "candidate_projects": snapshot_candidates,
+                  "all_projects": projects,
               }
               content = json.dumps(snapshot, indent=2, sort_keys=True) + "\n"
 
@@ -194,7 +213,8 @@ jobs:
                           "branch": branch,
                        })
               print("PROJECT_DISCOVERY_STORED_IN_PRIVATE_REPOSITORY=1")
-              print("PROJECT_DISCOVERY_MATCH_COUNT=" + str(len(projects)))
+              print("PROJECT_DISCOVERY_PROJECT_COUNT=" + str(len(projects)))
+              print("PROJECT_DISCOVERY_CANDIDATE_COUNT=" + str(len(snapshot_candidates)))
               print("PROJECT_DISCOVERY_PRIVATE_BRANCH=" + branch)
               print("PROJECT_DISCOVERY_PROJECT_BOARD_WAS_NOT_MODIFIED=1")
           except RuntimeError as exc:
