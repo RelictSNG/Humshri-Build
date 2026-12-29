@@ -38,6 +38,7 @@ LIFECYCLE_OPTIONS = {
 EXPECTED_BASELINE_REF = "ci/humshri-0045-baseline"
 EXPECTED_REGISTRY_PATH = "PROJECT_MEMORY/PATCH_BACKLOG.md"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _TASK_ID = re.compile(r"^[A-Z][A-Z0-9-]{2,63}$")
 
 
@@ -117,7 +118,12 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
     seen_issues: set[int] = set()
     normalized = []
     for task in tasks:
-        if not isinstance(task, dict) or set(task) != {"task_id", "issue_number", "priority", "target_build"}:
+        expected_task_keys = {
+            "task_id", "issue_number", "priority", "target_build", "manifest_sha256",
+            "manifest_source_file_count", "manifest_candidate_write_path_count",
+            "requires_physical_device", "dependency_count", "dependencies_satisfied",
+        }
+        if not isinstance(task, dict) or set(task) != expected_task_keys:
             raise DispatcherPreflightError("registry_task_shape_invalid")
         task_id = task["task_id"]
         issue_number = task["issue_number"]
@@ -129,6 +135,16 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             not isinstance(task["priority"], str)
             or task["priority"] not in {"P0", "P1", "P2", "P3"}
             or task["target_build"] != "next"
+            or not isinstance(task["manifest_sha256"], str)
+            or not _SHA256.fullmatch(task["manifest_sha256"])
+            or type(task["manifest_source_file_count"]) is not int
+            or not 1 <= task["manifest_source_file_count"] <= 8
+            or type(task["manifest_candidate_write_path_count"]) is not int
+            or not 1 <= task["manifest_candidate_write_path_count"] <= 12
+            or type(task["requires_physical_device"]) is not bool
+            or type(task["dependency_count"]) is not int
+            or not 0 <= task["dependency_count"] <= 100
+            or task["dependencies_satisfied"] is not True
         ):
             raise DispatcherPreflightError("registry_task_eligibility_invalid")
         seen_ids.add(task_id)
@@ -138,6 +154,12 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             "issue_number": issue_number,
             "priority": task["priority"],
             "target_build": task["target_build"],
+            "manifest_sha256": task["manifest_sha256"],
+            "manifest_source_file_count": task["manifest_source_file_count"],
+            "manifest_candidate_write_path_count": task["manifest_candidate_write_path_count"],
+            "requires_physical_device": task["requires_physical_device"],
+            "dependency_count": task["dependency_count"],
+            "dependencies_satisfied": True,
         })
     return {
         "schema_version": 1,
@@ -224,6 +246,8 @@ def build_preflight_report(
         "ready_registry_candidate_count": 0,
         "ready_registry_blocked_count": 0,
         "duplicate_ready_pointer_count": 0,
+        "ready_manifest_validated_count": 0,
+        "ready_manifest_blocked_count": 0,
     }
     ready_rows: list[tuple[int, str]] = []
     for item in items:
@@ -278,16 +302,28 @@ def build_preflight_report(
             counts["ready_unavailable_issue_count"] += 1
         if registry is not None and issue_number in eligible_by_issue and state == "open":
             counts["ready_registry_candidate_count"] += 1
+            proof = eligible_by_issue[issue_number]
+            if (
+                _SHA256.fullmatch(proof["manifest_sha256"])
+                and proof["dependencies_satisfied"] is True
+                and proof["manifest_source_file_count"] > 0
+                and proof["manifest_candidate_write_path_count"] > 0
+            ):
+                counts["ready_manifest_validated_count"] += 1
+            else:
+                counts["ready_manifest_blocked_count"] += 1
+                counts["ready_registry_blocked_count"] += 1
         elif registry is not None:
             counts["ready_registry_blocked_count"] += 1
+            counts["ready_manifest_blocked_count"] += 1
 
     return {
         "result": "read_only_preflight_complete",
         "project_private": True,
         "lifecycle_schema": "valid",
         **counts,
-        "registry_manifest_gate": "registry_validated_manifest_not_evaluated" if registry is not None else "not_evaluated",
-        "task_manifest_gate": "not_evaluated",
+        "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
+        "task_manifest_gate": "validated" if registry is not None else "not_evaluated",
         "registry_eligible_task_count": len(registry["eligible_tasks"]) if registry is not None else None,
         "execution_authorized": False,
     }
