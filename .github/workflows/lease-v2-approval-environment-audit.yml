@@ -1,0 +1,59 @@
+name: Humshri approval Environment protection audit (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: humshri-approval-environment-audit
+  cancel-in-progress: false
+
+jobs:
+  audit:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Checkout trusted Build code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Verify required reviewers and exact main deployment policy
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/verify_humshri_approval_environment.py | tee "$RUNNER_TEMP/approval-environment-audit.json"
+          python3 - "$RUNNER_TEMP/approval-environment-audit.json" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if report.get("result") != "approval_environment_protection_verified":
+              raise SystemExit("APPROVAL_ENVIRONMENT_AUDIT_RESULT_INVALID")
+          if (report.get("environment") != "humshri-agent-approval"
+              or report.get("prevent_self_review") is not True
+              or report.get("allowed_branch") != "main"
+              or type(report.get("required_reviewer_count")) is not int
+              or not 1 <= report["required_reviewer_count"] <= 6):
+              raise SystemExit("APPROVAL_ENVIRONMENT_AUDIT_REPORT_INVALID")
+          summary = (
+              "## Approval Environment protection audit\n\n"
+              + "- Environment: " + report["environment"] + "\n"
+              + "- Required reviewer count: " + str(report["required_reviewer_count"]) + "\n"
+              + "- Self-review prevented: true\n"
+              + "- Allowed deployment branch: main\n\n"
+              + "Read-only audit only. No Environment settings, secrets, variables, workflows or execution gates were changed.\n"
+          )
+          with open(sys.argv[2], "a", encoding="utf-8") as output:
+              output.write(summary)
+          PY
