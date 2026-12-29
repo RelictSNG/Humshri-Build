@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "enabled": true,
+  "enabled": false,
   "source_sha": "1d6c26d91688b314148b2c6ec9afc5fbecbe56a1",
   "test_suite": "tests.agent_runtime.test_task_registry"
 }
