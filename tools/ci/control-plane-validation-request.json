@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-large-context-validation-20261229-4",
+  "request_id": "developer-large-context-validation-20261229-5",
   "source_ref": "validation/developer-large-context-message-budget",
-  "expected_sha": "7ef8a7c349cc095c1c31ac8ff1e076bd6ecf4c88",
+  "expected_sha": "6846adf65c1be197118b95baaa32940cf943e7f2",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate PR #257 after correcting newline escapes in the integration-test fixture and diff assertion."
+  "reason": "Validate revised cross-layer regression that captures the Developer-generated messages then sends them through the real Cloudflare adapter."
 }
