@@ -12,11 +12,20 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-from tools.projects_v2 import (
-    GitHubProjectsError,
-    ProjectsV2Client,
-    parse_source_issue_pointer,
-)
+try:
+    from tools.projects_v2 import (
+        GitHubProjectsError,
+        ProjectsV2Client,
+        parse_source_issue_pointer,
+    )
+except ModuleNotFoundError as exc:
+    if exc.name != "tools":
+        raise
+    from projects_v2 import (
+        GitHubProjectsError,
+        ProjectsV2Client,
+        parse_source_issue_pointer,
+    )
 
 PROJECT_OWNER = "RelictSNG"
 PROJECT_NUMBER = 1
