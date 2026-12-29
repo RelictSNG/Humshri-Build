@@ -1,0 +1,74 @@
+name: Humshri Project reversible draft mutation pilot
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/project-draft-mutation-pilot-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-project-draft-mutation-pilot
+  cancel-in-progress: false
+
+jobs:
+  reversible-pilot:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted pilot code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact one-shot synthetic request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/project-draft-mutation-pilot-request.json").read_text(encoding="utf-8"))
+          expected = {
+              "schema_version": 1,
+              "enabled": False,
+              "owner": "RelictSNG",
+              "project_number": 1,
+              "project_title": "Humshri Development",
+              "source_repository": "RelictSNG/Humshri-GPT",
+              "source_issue": "RelictSNG/Humshri-GPT#999999999",
+          }
+          if not isinstance(request, dict) or set(request) != set(expected):
+              raise SystemExit("PROJECT_DRAFT_PILOT_REQUEST_INVALID")
+          if type(request.get("schema_version")) is not int or request["schema_version"] != 1:
+              raise SystemExit("PROJECT_DRAFT_PILOT_SCHEMA_INVALID")
+          if type(request.get("enabled")) is not bool:
+              raise SystemExit("PROJECT_DRAFT_PILOT_ENABLE_FLAG_INVALID")
+          for key, value in expected.items():
+              if key != "enabled" and request.get(key) != value:
+                  raise SystemExit("PROJECT_DRAFT_PILOT_REQUEST_MISMATCH")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+          print("PROJECT_DRAFT_PILOT_ENABLED" if request["enabled"] else "PROJECT_DRAFT_PILOT_SKIPPED_DISABLED")
+          PY
+
+      - name: Run create-verify-delete probe in trusted host
+        if: steps.request.outputs.enabled == 'true'
+        env:
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PROJECT_DRAFT_PILOT_ENABLED: "true"
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/projects_v2.py tools/project_draft_mutation_pilot.py
+          python3 tools/project_draft_mutation_pilot.py | tee "$RUNNER_TEMP/pilot-result.json"
+          cat "$RUNNER_TEMP/pilot-result.json" >> "$GITHUB_STEP_SUMMARY"
