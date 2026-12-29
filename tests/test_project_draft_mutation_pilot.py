@@ -3,7 +3,9 @@ from __future__ import annotations
 import unittest
 
 from tools.project_draft_mutation_pilot import (
+    PILOT_TITLE_PREFIX,
     SOURCE_ISSUE,
+    run_cleanup,
     run_pilot,
 )
 from tools.projects_v2 import GitHubProjectsError
@@ -26,10 +28,11 @@ class FakeClient:
         self.calls.append("get_project")
         return self.project
 
-    def find_draft_projection(self, project_id, source_issue):
-        self.calls.append("find")
-        self.assert_project_and_source(project_id, source_issue)
-        return self.item
+    def list_project_items(self, project_id):
+        self.calls.append("list")
+        if project_id != "PVT_kwDOAAAAAA":
+            raise AssertionError("unexpected project")
+        return [self.item] if self.item is not None else []
 
     def add_draft_projection(self, project_id, title, source_issue):
         self.calls.append("add")
@@ -46,15 +49,14 @@ class FakeClient:
             raise GitHubProjectsError("transport_error")
         return self.item["id"], True
 
-    def delete_draft_projection(self, project_id, source_issue, expected_item_id):
+    def execute(self, query, variables):
         self.calls.append("delete")
-        self.assert_project_and_source(project_id, source_issue)
-        if self.item is None:
-            return False
-        if self.item["id"] != expected_item_id:
-            raise GitHubProjectsError("draft_projection_item_id_mismatch")
+        if "deleteProjectV2Item" not in query:
+            raise AssertionError("unexpected mutation")
+        if variables != {"projectId": "PVT_kwDOAAAAAA", "itemId": "PVTI_SYNTHETIC1"}:
+            raise AssertionError("unexpected mutation target")
         self.item = None
-        return True
+        return {"deleteProjectV2Item": {"deletedItemId": "PVTI_SYNTHETIC1"}}
 
     @staticmethod
     def assert_project_and_source(project_id, source_issue):
@@ -68,9 +70,7 @@ class ProjectDraftMutationPilotTests(unittest.TestCase):
         result = run_pilot(client, run_id="12345", issue_is_absent=lambda: True)
         self.assertEqual(result["result"], "reversible_project_draft_pilot_passed")
         self.assertIsNone(client.item)
-        self.assertEqual(client.calls, [
-            "get_project", "find", "add", "find", "delete", "find",
-        ])
+        self.assertEqual(client.calls, ["get_project", "list", "add", "list", "delete", "list"])
 
     def test_write_permission_is_required_before_any_mutation(self):
         client = FakeClient(can_update=False)
@@ -92,7 +92,7 @@ class ProjectDraftMutationPilotTests(unittest.TestCase):
             run_pilot(client, run_id="12345", issue_is_absent=lambda: True)
         self.assertEqual(caught.exception.code, "transport_error")
         self.assertIsNone(client.item)
-        self.assertEqual(client.calls[-2:], ["delete", "find"])
+        self.assertEqual(client.calls[-2:], ["delete", "list"])
 
     def test_cleanup_never_deletes_a_different_run_title(self):
         client = FakeClient(add_mode="wrong_title")
@@ -100,6 +100,37 @@ class ProjectDraftMutationPilotTests(unittest.TestCase):
             run_pilot(client, run_id="12345", issue_is_absent=lambda: True)
         self.assertEqual(caught.exception.code, "pilot_failed_cleanup_not_confirmed")
         self.assertEqual(client.item["content"]["title"], "Not this run")
+        self.assertNotIn("delete", client.calls)
+
+    def test_cleanup_mode_deletes_only_exact_run_title_and_pointer(self):
+        client = FakeClient()
+        client.item = {
+            "id": "PVTI_SYNTHETIC1",
+            "content": {
+                "__typename": "DraftIssue",
+                "title": PILOT_TITLE_PREFIX + "12345",
+                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\n",
+            },
+        }
+        result = run_cleanup(client, run_id="12345")
+        self.assertEqual(result["result"], "synthetic_project_draft_cleanup_confirmed")
+        self.assertIsNone(client.item)
+        self.assertEqual(client.calls, ["get_project", "list", "delete", "list"])
+
+    def test_cleanup_mode_refuses_different_title(self):
+        client = FakeClient(add_mode="wrong_title")
+        client.item = {
+            "id": "PVTI_SYNTHETIC1",
+            "content": {
+                "__typename": "DraftIssue",
+                "title": "Not this run",
+                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\n",
+            },
+        }
+        with self.assertRaises(GitHubProjectsError) as caught:
+            run_cleanup(client, run_id="12345")
+        self.assertEqual(caught.exception.code, "pilot_cleanup_target_not_unique")
+        self.assertIsNotNone(client.item)
         self.assertNotIn("delete", client.calls)
 
 
