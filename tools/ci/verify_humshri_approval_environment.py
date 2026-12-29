@@ -135,7 +135,11 @@ def github_fetch(path: str, token: str) -> dict[str, Any]:
             return {"url": API + path, "status": response.status,
                     "headers": dict(response.headers.items()), "body": raw}
     except urllib.error.HTTPError as exc:
-        raise EnvironmentVerificationError("environment_api_read_failed") from None
+        if exc.code == 404:
+            raise EnvironmentVerificationError("approval_environment_not_found") from None
+        if exc.code == 403:
+            raise EnvironmentVerificationError("environment_api_permission_denied") from None
+        raise EnvironmentVerificationError("environment_api_http_error") from None
     except (urllib.error.URLError, TimeoutError):
         raise EnvironmentVerificationError("environment_api_transport_failed") from None
 
