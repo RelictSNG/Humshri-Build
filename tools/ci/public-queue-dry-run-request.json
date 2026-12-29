@@ -1,10 +1,10 @@
 {
-  "request_id": "public-queue-dry-run-20261229-49",
-  "source_ref": "validation/granite-temperature-zero-20261229",
-  "source_sha": "4974d60cac8105b9931998767d87a2a1f5cd140d",
+  "request_id": "public-queue-dry-run-20261229-50",
+  "source_ref": "main",
+  "source_sha": "2364e43e6e4d3d1eebd0d8d40cf790c6cd18f93c",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
-  "validation_run_id": "52431229305",
-  "validation_workflow_sha": "472dd20beb6b4826146f61b69b96543136318454",
-  "validation_artifact_name": "Humshri-Control-Plane-Validation-304",
+  "validation_run_id": "52431413038",
+  "validation_workflow_sha": "11ce2171735ab4643451f1b97a78c59d9d056562",
+  "validation_artifact_name": "Humshri-Control-Plane-Validation-305",
   "validation_pending": false
 }
