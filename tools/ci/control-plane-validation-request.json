@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-manifest-attestation-02808a2b-retry",
+  "request_id": "canonical-manifest-attestation-bc220bd7-testfix",
   "source_ref": "feat/canonical-manifest-attestation",
-  "expected_sha": "02808a2b72fa2bd61725a1079213896c0b03e217",
+  "expected_sha": "bc220bd7b9f7dd295945101a6782a5f72b106f8c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "224721f1c79d238b7aa2384d899ebb05e5304ca2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Retry full offline validation after correcting the lease regression test's line-continuation syntax identified by the metadata attestation. Exact private source and baseline SHAs; networkless tests only, no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Rerun exact full offline suite after updating the Developer failure-path fixture to mock the newly required canonical registry read and live Issue title. Networkless only; no inference, lease, repository writes, Project mutations or APK build."
 }
