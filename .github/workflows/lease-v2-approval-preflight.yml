@@ -133,14 +133,17 @@ jobs:
 
       - name: Public-safe completion summary
         if: always()
+        env:
+          GATE_ENABLED: ${{ steps.gate.outputs.enabled }}
+          PREFLIGHT_DECISION: ${{ steps.preflight.outputs.decision }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ "${{ steps.gate.outputs.enabled }}" != "true" ]]; then
+          if [[ "$GATE_ENABLED" != "true" ]]; then
             echo "Read-only approval preflight skipped by its disabled-by-default gate."
-          elif [[ "${{ steps.preflight.outputs.decision }}" == "no_task" ]]; then
+          elif [[ "$PREFLIGHT_DECISION" == "no_task" ]]; then
             echo "No eligible task; no approval or execution stage ran."
-          elif [[ "${{ steps.preflight.outputs.decision }}" == "ready" ]]; then
+          elif [[ "$PREFLIGHT_DECISION" == "ready" ]]; then
             echo "One task descriptor was prepared for a future approval gate. No approval or execution stage ran."
           else
             echo "Preflight did not complete; private diagnostics were withheld."
