@@ -125,7 +125,11 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             raise DispatcherPreflightError("registry_task_id_invalid")
         if type(issue_number) is not int or not 1 <= issue_number <= 999999999 or issue_number in seen_issues:
             raise DispatcherPreflightError("registry_issue_number_invalid")
-        if task["priority"] not in {"P0", "P1", "P2", "P3"} or task["target_build"] != "next":
+        if (
+            not isinstance(task["priority"], str)
+            or task["priority"] not in {"P0", "P1", "P2", "P3"}
+            or task["target_build"] != "next"
+        ):
             raise DispatcherPreflightError("registry_task_eligibility_invalid")
         seen_ids.add(task_id)
         seen_issues.add(issue_number)
@@ -152,9 +156,17 @@ def load_registry_snapshot(path: str) -> dict[str, Any]:
         raise DispatcherPreflightError("registry_snapshot_unavailable") from None
     if len(raw) > 131072:
         raise DispatcherPreflightError("registry_snapshot_too_large")
+    def strict_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
+
     try:
-        snapshot = json.loads(raw.decode("utf-8"))
-    except (UnicodeError, json.JSONDecodeError):
+        snapshot = json.loads(raw.decode("utf-8"), object_pairs_hook=strict_object)
+    except (UnicodeError, ValueError):
         raise DispatcherPreflightError("registry_snapshot_invalid_json") from None
     return validate_registry_snapshot(snapshot)
 
@@ -195,7 +207,6 @@ def build_preflight_report(
 
     registry = validate_registry_snapshot(registry_snapshot) if registry_snapshot is not None else None
     eligible_by_issue = {task["issue_number"]: task for task in (registry["eligible_tasks"] if registry else [])}
-    ready_pointer_counts: dict[int, int] = {}
     counts = {
         "project_item_count": len(items),
         "draft_card_count": 0,
@@ -246,8 +257,10 @@ def build_preflight_report(
         issue_number = int(match.group(1))
         ready_rows.append((issue_number, pointer))
 
-    for issue_number, pointer in ready_rows:
+    ready_pointer_counts: dict[int, int] = {}
+    for issue_number, _pointer in ready_rows:
         ready_pointer_counts[issue_number] = ready_pointer_counts.get(issue_number, 0) + 1
+    for issue_number, _pointer in ready_rows:
         if ready_pointer_counts[issue_number] > 1:
             counts["duplicate_ready_pointer_count"] += 1
             counts["ready_registry_blocked_count"] += 1
