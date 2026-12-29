@@ -1,9 +1,9 @@
 {
-  "request_id": "private-main-post-infra-developer-20261229-965c2a8",
+  "request_id": "private-main-post-sandbox-split-20261229-f004813",
   "source_ref": "main",
-  "expected_sha": "965c2a836fab3dd6062d9e05f4513bb9c507eb0d",
+  "expected_sha": "f004813691597b98af6138ad249fdf0ccf222a0b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate private main after merging isolated infrastructure Developer PR #266; no live inference or downstream execution."
+  "reason": "Validate private main after merging Infrastructure Developer request/response split PR #270; offline only, no live inference or downstream execution."
 }
