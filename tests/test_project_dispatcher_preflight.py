@@ -82,6 +82,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         )
         self.assertEqual(report["ready_open_issue_count"], 1)
         self.assertEqual(report["registry_manifest_gate"], "not_evaluated")
+        self.assertEqual(report["task_manifest_gate"], "not_evaluated")
         self.assertFalse(report["execution_authorized"])
 
     def test_closed_and_unavailable_issues_are_not_candidates(self):
@@ -131,8 +132,8 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
             lambda number: "open",
             registry_snapshot(),
         )
-        self.assertEqual(report["registry_manifest_gate"], "validated_read_only")
-        self.assertEqual(report["ready_registry_eligible_count"], 1)
+        self.assertEqual(report["registry_manifest_gate"], "registry_validated_manifest_not_evaluated")
+        self.assertEqual(report["ready_registry_candidate_count"], 1)
         self.assertEqual(report["ready_registry_blocked_count"], 0)
         self.assertFalse(report["execution_authorized"])
 
