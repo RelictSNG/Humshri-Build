@@ -84,6 +84,17 @@ jobs:
               except (urllib.error.URLError, TimeoutError):
                   raise RuntimeError("GITHUB_API_UNAVAILABLE") from None
 
+          scope_status = "not_reported"
+          try:
+              scope_request = urllib.request.Request(api + "/user", headers=headers)
+              with urllib.request.urlopen(scope_request, timeout=20) as scope_response:
+                  raw_scopes = scope_response.headers.get("X-OAuth-Scopes")
+              if raw_scopes is not None:
+                  scopes = {part.strip() for part in raw_scopes.split(",") if part.strip()}
+                  scope_status = "present" if ({"read:project", "project"} & scopes) else "missing"
+          except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError):
+              scope_status = "probe_failed"
+
           try:
               ref = api_json(api + "/repos/RelictSNG/Humshri-GPT/git/ref/heads/main")
               actual_sha = ref.get("object", {}).get("sha")
@@ -230,6 +241,7 @@ jobs:
                   "authenticated_viewer": viewer,
                   "repository": request["target_repository"],
                   "private_source_sha": actual_sha,
+                  "projects_read_scope": scope_status,
                   "owner_scopes": owners,
                   "projects_total_count": len(projects),
                   "candidate_projects": snapshot_candidates,
