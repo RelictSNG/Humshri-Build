@@ -200,7 +200,7 @@ class ProjectsV2Tests(unittest.TestCase):
         )
 
     def test_delete_draft_projection_verifies_identity_and_read_after_write(self):
-        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         existing = response({"node": {"items": {
             "nodes": [{"id": "PVTI_DRAFT1", "content": {
                 "__typename": "DraftIssue", "body": body,
@@ -224,7 +224,7 @@ class ProjectsV2Tests(unittest.TestCase):
         })
 
     def test_delete_draft_projection_refuses_item_id_mismatch(self):
-        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         existing = response({"node": {"items": {
             "nodes": [{"id": "PVTI_DRAFT1", "content": {
                 "__typename": "DraftIssue", "body": body,
@@ -240,7 +240,7 @@ class ProjectsV2Tests(unittest.TestCase):
         self.assertEqual(mocked.call_count, 1)
 
     def test_delete_draft_projection_recovers_ambiguous_mutation_by_reconciliation(self):
-        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         existing = response({"node": {"items": {
             "nodes": [{"id": "PVTI_DRAFT1", "content": {
                 "__typename": "DraftIssue", "body": body,
