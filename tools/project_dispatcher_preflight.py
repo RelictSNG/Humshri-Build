@@ -281,6 +281,9 @@ def build_preflight_report(
         1 for issue_number, _pointer, status in rows
         if status == "Ready" and pointer_counts[issue_number] > 1
     )
+    if registry is not None:
+        counts["ready_registry_blocked_count"] += counts["duplicate_ready_pointer_count"]
+        counts["ready_manifest_blocked_count"] += counts["duplicate_ready_pointer_count"]
 
     # Read each canonical Issue once. Duplicate cards are reported but never
     # treated as candidates; unavailable source state is a hard reconciliation warning.
