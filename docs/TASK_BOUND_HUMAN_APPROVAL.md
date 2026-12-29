@@ -7,7 +7,7 @@
 
 `tools/task_approval_descriptor.py` builds a strict, minimal descriptor from a trusted private task proof. It binds one public workflow run and attempt to:
 
-- canonical private repository, task ID and Issue number;
+- canonical private repository, task ID, Issue number and exact timezone-aware `updated_at` freshness marker;
 - registry blob SHA and exact task-manifest SHA-256;
 - source and application-baseline commits;
 - priority and target build;
@@ -30,7 +30,7 @@ The descriptor contains no Issue body, source excerpts, prompts, credentials or 
 - A job-level Environment gate is useful only if the Environment actually has required reviewers configured. The connector cannot currently verify those settings. A YAML `environment:` reference by itself is not a protected approval boundary.
 - Public Actions artifacts/logs are visible to readers of the public repository. Therefore the descriptor is deliberately limited to task identifiers, commit/digest pins, counts and scope digests. No private task text or raw path lists may be added.
 - The reviewer UI does not automatically render a custom approval form. The preflight job summary must clearly display the same sanitized descriptor and digest; the approver must inspect it before approving.
-- A post-approval task revalidation is mandatory because the private Issue/registry can change while the run waits for approval.
+- A post-approval task revalidation is mandatory because the private Issue/registry can change while the run waits for approval. The Issue `updated_at` value is part of the descriptor and must match exactly after approval; otherwise the run aborts.
 - The verifier always returns `execution_authorized=false` and `human_approval_proven=false`. It cannot mint a grant or authorize a model call.
 
 No production workflow, environment setting, lease, Project field, model call, Android build or paid service is changed by this contract.
