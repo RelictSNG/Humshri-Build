@@ -464,7 +464,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_v2_planner_to_developer_status_handoff_is_consistent(self):
         planner = step_block("Create bounded plan (Cloudflare only)")
         developer = step_block("Generate bounded Developer proposal (Cloudflare only)")
-        self.assertIn("printf 'planned\\\\n' > \"$STATE_DIR/status\"", planner)
+        self.assertIn("printf 'planned\\n' > \"$STATE_DIR/status\"", planner)
         self.assertIn('if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi', developer)
         self.assertNotIn('!= "leased"', developer)
         # Downstream remains fail-closed until all Lease v2 consumers and
