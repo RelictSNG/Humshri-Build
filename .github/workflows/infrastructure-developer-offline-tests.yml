@@ -53,7 +53,7 @@ jobs:
           if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Invalid exact private source SHA.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("source_sha=" + request["source_sha"] + "\\n")
+              output.write("source_sha=" + request["source_sha"] + "\n")
           print("Validated one-shot offline test request; inference and writes remain disabled.")
 
       - name: Checkout exact private source commit (read-only)
