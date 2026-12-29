@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-toolcall-finish-reason-20261229",
+  "request_id": "developer-toolcall-diagnostic-20261229-2",
   "source_ref": "validation/agent-toolcall-finish-reason-20261229",
   "expected_sha": "b431fff531b3158ca6f166e2392b049817406c3d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate safe Developer tool-call finish-reason diagnostics and regression tests against the exact private candidate."
+  "reason": "Re-run exact private candidate with safe assertion-code mismatch metadata enabled."
 }
