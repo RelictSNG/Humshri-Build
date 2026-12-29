@@ -1,0 +1,28 @@
+name: Projects v2 adapter contract tests
+
+on:
+  pull_request:
+    paths:
+      - "tools/projects_v2.py"
+      - "tests/test_projects_v2.py"
+      - ".github/workflows/projects-v2-adapter-tests.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Run trusted-host adapter contract tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 --version
+          python3 -m py_compile tools/projects_v2.py tests/test_projects_v2.py
+          python3 -m unittest discover -s tests -p 'test_projects_v2.py' -v
