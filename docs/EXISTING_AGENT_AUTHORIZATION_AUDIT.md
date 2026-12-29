@@ -102,6 +102,19 @@ This code inspection does not establish:
 
 The independent Reviewer stage is automated model review, not human approval. The public workflow inspected here contains no protected GitHub Environment with required reviewers.
 
+### Free-tier feasibility finding
+
+GitHub's current documentation states that environments are not available in private repositories on GitHub Free; private-repository environments require Pro, Team or Enterprise. Required reviewers are also limited to public repositories on Free/Pro/Team. Sources: [GitHub: Reviewing deployments](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/review-deployments) and [GitHub: Deployments and environments](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments).
+
+This does **not** make a $0 approval boundary impossible: `RelictSNG/Humshri-Build` is public, and its repository can use environment protection on GitHub Free. The approval gate should therefore live in the public Build control-plane workflow, not the private GPT source repository. However, the current public pipeline combines queue selection, planning and execution in one job. A job-level Environment approval would occur before that job starts and would therefore be a generic run approval, not approval of a known exact task. To bind approval to the task, refactor into:
+
+1. a preflight job that selects and validates one task and produces a minimal, integrity-protected task descriptor (no private source content or secrets in the artifact);
+2. a separate job referencing a public-repository Environment with required reviewers, which verifies the descriptor and waits for the authenticated approval;
+3. a post-approval trusted grant/lease step that binds the approval to task ID, Issue, registry SHA, manifest/source digests, baseline, write scope, stage, expiry and a one-shot nonce;
+4. the execution job, which revalidates the descriptor and consumes the grant before any agent/model call.
+
+Do not pass private issue bodies, source excerpts, prompts, device identifiers or credentials through public artifacts or Project cards. Keep the current execution switch false until the split and grant consumption are tested. Required-reviewer self-review policy and the exact Environment configuration still need an authorized UI/API verification.
+
 The separate Build-side `tools/execution_authorization.py` contract remains offline and correctly returns `execution_authorized=false`; a caller-supplied JSON boolean is not authenticated approval. No grant issuer, protected approval boundary, atomic grant consumption or evaluator-to-agent wiring was found in the inspected path.
 
 **Decision:** reuse the current lease as a mutual-exclusion primitive, but do not treat it as an authorization grant. Before any agent run, the trusted Build host must obtain authenticated human approval (preferably a protected Environment with required reviewers, if available), construct a short-lived grant bound to the exact task/manifest/source/baseline/scope/stage, and consume it atomically before agent start. The lease record should be strengthened to persist/bind those exact identity digests, or the grant must be independently revalidated at every stage with a non-replayable consumption record.
