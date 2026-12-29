@@ -93,6 +93,12 @@ jobs:
           print("PRIVATE_REGISTRY_FAILURES=" + str(len(result.failures)))
           print("PRIVATE_REGISTRY_ERRORS=" + str(len(result.errors)))
           print("PRIVATE_REGISTRY_SKIPPED=" + str(len(result.skipped)))
+          for test, trace in result.errors:
+              print("PRIVATE_REGISTRY_ERROR_TEST=" + test.id().rsplit(".", 1)[-1])
+              final_line = next((line for line in reversed(trace.splitlines()) if line.strip()), "")
+              print("PRIVATE_REGISTRY_ERROR_TYPE=" + final_line.split(":", 1)[0].split()[-1])
+          for test, trace in result.failures:
+              print("PRIVATE_REGISTRY_FAILURE_TEST=" + test.id().rsplit(".", 1)[-1])
           if result.testsRun == 0 or not result.wasSuccessful():
               print("PRIVATE_REGISTRY_TEST_RESULT=FAIL")
               raise SystemExit(1)
