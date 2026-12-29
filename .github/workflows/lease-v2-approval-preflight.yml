@@ -1,0 +1,147 @@
+name: Humshri task-bound approval preflight (read-only)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-task-bound-approval-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      decision: ${{ steps.preflight.outputs.decision }}
+      task_pointer: ${{ steps.preflight.outputs.task_pointer }}
+      descriptor_sha256: ${{ steps.preflight.outputs.descriptor_sha256 }}
+    steps:
+      - name: Checkout trusted Build code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Check explicit read-only preflight gate
+        id: gate
+        env:
+          PREFLIGHT_ENABLED: ${{ vars.HUMSHRI_APPROVAL_PREFLIGHT_ENABLED }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$PREFLIGHT_ENABLED" != "true" ]]; then
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "Task-bound approval preflight is disabled; no private source checkout or API request was made."
+            exit 0
+          fi
+          echo "enabled=true" >> "$GITHUB_OUTPUT"
+          echo "Read-only preflight gate enabled. No execution stage is authorized."
+
+      - name: Checkout exact private approval-preflight source
+        if: steps.gate.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: 8a5f29d19b1d94671922baba1079abd637a8cd9e
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact private source pin
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "8a5f29d19b1d94671922baba1079abd637a8cd9e"
+          echo "Exact private approval-preflight source pin verified."
+
+      - name: Select one canonical task and build sanitized descriptor
+        id: preflight
+        if: steps.gate.outputs.enabled == 'true'
+        working-directory: private-source
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PRIVATE_SOURCE_SHA: 8a5f29d19b1d94671922baba1079abd637a8cd9e
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_REF: ${{ github.ref }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          report="$RUNNER_TEMP/approval-preflight.json"
+          python3 -m tools.agent_runtime.lease_approval_preflight_v2 > "$report"
+          python3 - "$report" "$GITHUB_OUTPUT" "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if not isinstance(report, dict) or report.get("execution_authorized") is not False:
+              raise SystemExit("APPROVAL_PREFLIGHT_REPORT_INVALID")
+          decision = report.get("result")
+          if decision == "no_task":
+              values = {"decision": "no_task", "task_pointer": "", "descriptor_sha256": ""}
+              summary = "No eligible canonical task. No approval or execution stage was started.\n"
+          elif decision == "approval_preflight_ready":
+              required = {
+                  "task_pointer", "descriptor_sha256", "source_commit_sha",
+                  "baseline_ref", "baseline_commit_sha", "requires_physical_device",
+                  "source_file_count", "candidate_write_path_count",
+              }
+              if set(report) != required | {"result", "task_id", "issue_number", "execution_authorized"}:
+                  raise SystemExit("APPROVAL_PREFLIGHT_REPORT_SCHEMA_INVALID")
+              if (not isinstance(report["task_pointer"], str)
+                  or not isinstance(report["descriptor_sha256"], str)
+                  or len(report["descriptor_sha256"]) != 64
+                  or type(report["requires_physical_device"]) is not bool
+                  or type(report["source_file_count"]) is not int
+                  or type(report["candidate_write_path_count"]) is not int):
+                  raise SystemExit("APPROVAL_PREFLIGHT_REPORT_INVALID")
+              values = {
+                  "decision": "ready",
+                  "task_pointer": report["task_pointer"],
+                  "descriptor_sha256": report["descriptor_sha256"],
+              }
+              summary = (
+                  "## Task-bound approval preflight (read-only)\n\n"
+                  + "- Task: " + report["task_pointer"] + "\n"
+                  + "- Descriptor SHA-256: " + report["descriptor_sha256"] + "\n"
+                  + "- Source pin: " + report["source_commit_sha"] + "\n"
+                  + "- Baseline: " + report["baseline_ref"] + "@" + report["baseline_commit_sha"] + "\n"
+                  + "- Manifest source files: " + str(report["source_file_count"]) + "\n"
+                  + "- Candidate write paths: " + str(report["candidate_write_path_count"]) + "\n"
+                  + "- Physical device required: " + str(report["requires_physical_device"]).lower() + "\n\n"
+                  + "No approval, lease, model request, source mutation or Android build occurred.\n"
+              )
+          else:
+              raise SystemExit("APPROVAL_PREFLIGHT_DECISION_INVALID")
+          with open(sys.argv[2], "a", encoding="utf-8") as output:
+              for key, value in values.items():
+                  if any(ch in str(value) for ch in "\r\n"):
+                      raise SystemExit("APPROVAL_PREFLIGHT_OUTPUT_INVALID")
+                  output.write(key + "=" + str(value) + "\n")
+          with open(sys.argv[3], "a", encoding="utf-8") as summary_file:
+              summary_file.write(summary)
+          PY
+
+      - name: Public-safe completion summary
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.gate.outputs.enabled }}" != "true" ]]; then
+            echo "Read-only approval preflight skipped by its disabled-by-default gate."
+          elif [[ "${{ steps.preflight.outputs.decision }}" == "no_task" ]]; then
+            echo "No eligible task; no approval or execution stage ran."
+          elif [[ "${{ steps.preflight.outputs.decision }}" == "ready" ]]; then
+            echo "One task descriptor was prepared for a future approval gate. No approval or execution stage ran."
+          else
+            echo "Preflight did not complete; private diagnostics were withheld."
+          fi
