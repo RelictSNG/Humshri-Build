@@ -4,6 +4,8 @@ from pathlib import Path
 import re
 import unittest
 
+from tools.ci.agent_request import validate_request
+
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
 VALIDATION_WORKFLOW = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
@@ -18,6 +20,28 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
+    def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
+        base = {
+            "source_ref": "main",
+            "source_sha": "a" * 40,
+            "application_baseline_ref": "ci/humshri-0045-baseline",
+            "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
+        }
+        disabled = dict(base, execute=False)
+        enabled = dict(base, execute=True)
+        self.assertFalse(validate_request(disabled))
+        self.assertTrue(validate_request(enabled))
+        for invalid in (
+            dict(base),
+            dict(base, execute=None),
+            dict(base, execute="false"),
+            dict(base, execute=0),
+            {**disabled, "unexpected": True},
+            {**disabled, "source_sha": "not-a-sha"},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                validate_request(invalid)
+
 
     def test_live_pipeline_and_validation_share_source_sha_and_fixture_is_independent(self):
         def read_request(name):
@@ -28,6 +52,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         fixture = read_request("automation-fixture-request.json")
         queue = read_request("public-queue-dry-run-request.json")
 
+        self.assertIs(type(pipeline.get("execute")), bool)
         expected_sha = pipeline["source_sha"]
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
         baseline_sha = "30ac49c57c9575a587b18b5d167bfddacacdcece"
@@ -203,6 +228,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("Lease acquired: **false**", MANUAL_PREFLIGHT_WORKFLOW)
     def test_trusted_runner_and_global_serialization(self):
         self.assertIn("workflow_dispatch:", WORKFLOW)
+        self.assertIn("  gate:", WORKFLOW)
+        self.assertIn("needs: gate", WORKFLOW)
+        self.assertIn("needs.gate.outputs.execute == 'true'", WORKFLOW)
+        self.assertLess(WORKFLOW.index("Validate execution intent before any agent work"), WORKFLOW.index("Checkout exact private process source (read-only)"))
         self.assertNotIn("schedule:", WORKFLOW)
         self.assertNotIn('cron: "17 */6 * * *"', WORKFLOW)
         self.assertIn("github.event_name == 'workflow_dispatch'", WORKFLOW)
