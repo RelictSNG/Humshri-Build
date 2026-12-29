@@ -90,7 +90,7 @@ class ProjectsV2Client:
         query ProjectSchema($login: String!, $number: Int!) {{
           {owner_type}(login: $login) {{
             projectV2(number: $number) {{
-              id title url closed
+              id title url closed public viewerCanUpdate
               fields(first: 100) {{
                 totalCount
                 nodes {{
