@@ -1,0 +1,202 @@
+name: Humshri GitHub Projects v2 read-only discovery
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/github-projects-discovery-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-projects-discovery
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout trusted discovery workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Discover existing Humshri Project schema (read-only)
+        env:
+          GH_PRIVATE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+
+          request = json.loads(Path("tools/ci/github-projects-discovery-request.json").read_text())
+          required = {"request_id", "enabled", "owner", "target_repository", "expected_private_main_sha"}
+          if not isinstance(request, dict) or set(request) != required:
+              raise SystemExit("PROJECT_DISCOVERY_INVALID_REQUEST_SCHEMA")
+          if request["enabled"] is not True:
+              print("PROJECT_DISCOVERY_SKIPPED_DISABLED")
+              raise SystemExit(0)
+          if request["owner"] != "RelictSNG" or request["target_repository"] != "RelictSNG/Humshri-GPT":
+              raise SystemExit("PROJECT_DISCOVERY_UNAPPROVED_TARGET")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"[a-z0-9-]{8,80}", request["request_id"]):
+              raise SystemExit("PROJECT_DISCOVERY_INVALID_REQUEST_ID")
+          expected = request["expected_private_main_sha"]
+          if not isinstance(expected, str) or not re.fullmatch(r"[0-9a-f]{40}", expected):
+              raise SystemExit("PROJECT_DISCOVERY_INVALID_SOURCE_PIN")
+          token = os.environ.get("GH_PRIVATE_TOKEN", "")
+          if not token:
+              raise SystemExit("PROJECT_DISCOVERY_EXISTING_TOKEN_UNAVAILABLE")
+
+          api = "https://api.github.com"
+          headers = {
+              "Authorization": "Bearer " + token,
+              "Accept": "application/vnd.github+json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "Humshri-Projects-ReadOnly-Discovery",
+          }
+
+          def api_json(url, method="GET", payload=None):
+              data = None if payload is None else json.dumps(payload).encode()
+              req = urllib.request.Request(url, data=data, headers=headers, method=method)
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      return json.loads(response.read())
+              except urllib.error.HTTPError as exc:
+                  code = exc.code
+                  if code in (401, 403):
+                      raise RuntimeError("AUTH_OR_PROJECT_SCOPE_DENIED") from None
+                  if code == 404:
+                      raise RuntimeError("TARGET_NOT_FOUND_OR_NOT_ACCESSIBLE") from None
+                  raise RuntimeError("GITHUB_API_HTTP_" + str(code)) from None
+              except (urllib.error.URLError, TimeoutError):
+                  raise RuntimeError("GITHUB_API_UNAVAILABLE") from None
+
+          try:
+              ref = api_json(api + "/repos/RelictSNG/Humshri-GPT/git/ref/heads/main")
+              actual_sha = ref.get("object", {}).get("sha")
+              if actual_sha != expected:
+                  raise RuntimeError("PRIVATE_MAIN_SOURCE_PIN_MISMATCH")
+
+              query = """
+              query HumshriProjectsDiscovery($login: String!) {
+                viewer { login }
+                user(login: $login) {
+                  projectsV2(first: 100) {
+                    totalCount
+                    nodes {
+                      id
+                      number
+                      title
+                      url
+                      closed
+                      shortDescription
+                      items(first: 1) { totalCount }
+                      fields(first: 100) {
+                        totalCount
+                        nodes {
+                          __typename
+                          ... on ProjectV2FieldCommon { id name dataType }
+                          ... on ProjectV2SingleSelectField {
+                            id name options { id name }
+                          }
+                          ... on ProjectV2IterationField {
+                            id name configuration { startDay }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+              """
+              result = api_json("https://api.github.com/graphql", "POST", {
+                  "query": query, "variables": {"login": request["owner"]}
+              })
+              if result.get("errors"):
+                  raise RuntimeError("PROJECTS_V2_QUERY_OR_PERMISSION_DENIED")
+              data = result.get("data") or {}
+              viewer = (data.get("viewer") or {}).get("login")
+              if viewer != request["owner"]:
+                  raise RuntimeError("AUTHENTICATED_VIEWER_MISMATCH")
+              connection = ((data.get("user") or {}).get("projectsV2") or {})
+              nodes = connection.get("nodes")
+              if not isinstance(nodes, list):
+                  raise RuntimeError("PROJECTS_V2_SCHEMA_UNAVAILABLE")
+
+              projects = []
+              for item in nodes:
+                  if not isinstance(item, dict):
+                      continue
+                  title = item.get("title") or ""
+                  if "humshri" not in title.casefold():
+                      continue
+                  projects.append({
+                      "id": item.get("id"),
+                      "number": item.get("number"),
+                      "title": title,
+                      "url": item.get("url"),
+                      "closed": item.get("closed"),
+                      "shortDescription": item.get("shortDescription"),
+                      "itemCount": (item.get("items") or {}).get("totalCount"),
+                      "fieldCount": (item.get("fields") or {}).get("totalCount"),
+                      "fields": [
+                          {
+                              "typename": field.get("__typename"),
+                              "id": field.get("id"),
+                              "name": field.get("name"),
+                              "dataType": field.get("dataType"),
+                              "options": field.get("options", []),
+                              "iterationConfiguration": field.get("configuration"),
+                          }
+                          for field in ((item.get("fields") or {}).get("nodes") or [])
+                          if isinstance(field, dict)
+                      ],
+                  })
+
+              if not projects:
+                  raise RuntimeError("NO_HUMSHRI_PROJECT_FOUND_IN_PERSONAL_PROJECTS")
+              snapshot = {
+                  "schema_version": 1,
+                  "discovery": "read_only",
+                  "authenticated_viewer": viewer,
+                  "repository": request["target_repository"],
+                  "private_source_sha": actual_sha,
+                  "projects_total_count": connection.get("totalCount"),
+                  "projects_truncated": (connection.get("totalCount") or 0) > len(nodes),
+                  "matching_projects": projects,
+              }
+              content = json.dumps(snapshot, indent=2, sort_keys=True) + "\n"
+
+              run_id = os.environ["GITHUB_RUN_ID"]
+              branch = "automation/projects-v2-discovery-" + run_id
+              ref_name = "refs/heads/" + branch
+              api_json(api + "/repos/RelictSNG/Humshri-GPT/git/refs", "POST", {
+                  "ref": ref_name, "sha": actual_sha
+              })
+              encoded = base64.b64encode(content.encode()).decode()
+              api_json(api + "/repos/RelictSNG/Humshri-GPT/contents/PROJECT_MEMORY/GITHUB_PROJECTS_DISCOVERY.json",
+                       "PUT", {
+                          "message": "chore(projects): record read-only Projects v2 schema discovery",
+                          "content": encoded,
+                          "branch": branch,
+                       })
+              print("PROJECT_DISCOVERY_STORED_IN_PRIVATE_REPOSITORY=1")
+              print("PROJECT_DISCOVERY_MATCH_COUNT=" + str(len(projects)))
+              print("PROJECT_DISCOVERY_PRIVATE_BRANCH=" + branch)
+              print("PROJECT_DISCOVERY_PROJECT_BOARD_WAS_NOT_MODIFIED=1")
+          except RuntimeError as exc:
+              print("PROJECT_DISCOVERY_BLOCKED=" + str(exc))
+              raise SystemExit(1)
+          PY
