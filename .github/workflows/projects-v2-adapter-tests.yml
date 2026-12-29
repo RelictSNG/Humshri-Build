@@ -1,6 +1,12 @@
 name: Projects v2 adapter contract tests
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/projects_v2.py"
+      - "tests/test_projects_v2.py"
+      - ".github/workflows/projects-v2-adapter-tests.yml"
   pull_request:
     paths:
       - "tools/projects_v2.py"
