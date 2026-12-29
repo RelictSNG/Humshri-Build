@@ -44,6 +44,7 @@ jobs:
               "project_title": "Humshri Development",
               "source_repository": "RelictSNG/Humshri-GPT",
               "source_issue": "RelictSNG/Humshri-GPT#999999999",
+              "cleanup_run_id": "",
           }
           if not isinstance(request, dict) or set(request) != set(expected):
               raise SystemExit("PROJECT_DRAFT_PILOT_REQUEST_INVALID")
@@ -52,10 +53,14 @@ jobs:
           if type(request.get("enabled")) is not bool:
               raise SystemExit("PROJECT_DRAFT_PILOT_ENABLE_FLAG_INVALID")
           for key, value in expected.items():
-              if key != "enabled" and request.get(key) != value:
+              if key not in {"enabled", "cleanup_run_id"} and request.get(key) != value:
                   raise SystemExit("PROJECT_DRAFT_PILOT_REQUEST_MISMATCH")
+          cleanup_run_id = request.get("cleanup_run_id")
+          if not isinstance(cleanup_run_id, str) or (cleanup_run_id and not cleanup_run_id.isdigit()):
+              raise SystemExit("PROJECT_DRAFT_PILOT_CLEANUP_RUN_ID_INVALID")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+              output.write("cleanup_run_id=" + cleanup_run_id + "\n")
           print("PROJECT_DRAFT_PILOT_ENABLED" if request["enabled"] else "PROJECT_DRAFT_PILOT_SKIPPED_DISABLED")
           PY
 
@@ -66,6 +71,7 @@ jobs:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           HUMSHRI_PROJECT_DRAFT_PILOT_ENABLED: "true"
           GITHUB_RUN_ID: ${{ github.run_id }}
+          HUMSHRI_PROJECT_DRAFT_PILOT_CLEANUP_RUN_ID: ${{ steps.request.outputs.cleanup_run_id }}
         shell: bash
         run: |
           set -euo pipefail
