@@ -1,0 +1,114 @@
+"""Contract tests for the trusted-host Projects v2 adapter."""
+from __future__ import annotations
+
+import io
+import json
+import unittest
+from unittest.mock import patch
+
+from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client
+
+
+class FakeResponse:
+    def __init__(self, payload):
+        self.payload = json.dumps(payload).encode()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return False
+
+    def read(self, _limit=-1):
+        return self.payload
+
+
+def response(data):
+    return FakeResponse({"data": data})
+
+
+class ProjectsV2Tests(unittest.TestCase):
+    def setUp(self):
+        self.client = ProjectsV2Client("test-token")
+
+    def test_missing_token_fails_closed(self):
+        with self.assertRaises(GitHubProjectsError) as caught:
+            ProjectsV2Client("")
+        self.assertEqual(caught.exception.code, "token_missing")
+
+    def test_graphql_error_is_sanitized(self):
+        with patch("urllib.request.urlopen", return_value=FakeResponse({
+            "errors": [{"message": "sensitive server detail", "extensions": {"code": "FORBIDDEN"}}]
+        })):
+            with self.assertRaises(GitHubProjectsError) as caught:
+                self.client.execute("query { viewer { login } }")
+        self.assertEqual(caught.exception.code, "forbidden")
+        self.assertNotIn("sensitive", str(caught.exception))
+
+    def test_project_schema_discovery(self):
+        payload = response({"user": {"projectV2": {
+            "id": "PVT_kwDOAAAAAA", "title": "Humshri Planner",
+            "fields": {"nodes": []},
+        }}})
+        with patch("urllib.request.urlopen", return_value=payload):
+            project = self.client.get_project("user", "RelictSNG", 7)
+        self.assertEqual(project["title"], "Humshri Planner")
+
+    def test_existing_issue_is_not_added_twice(self):
+        payload = response({"node": {"items": {
+            "nodes": [{"id": "PVTI_1234", "content": {"__typename": "Issue", "id": "I_kwDO1234"}}],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", return_value=payload) as mocked:
+            item_id, created = self.client.add_issue("PVT_kwDOAAAAAA", "I_kwDO1234")
+        self.assertEqual(item_id, "PVTI_1234")
+        self.assertFalse(created)
+        self.assertEqual(mocked.call_count, 1)
+
+    def test_add_issue_mutates_only_when_missing(self):
+        empty = response({"node": {"items": {
+            "nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        added = response({"addProjectV2ItemById": {"item": {"id": "PVTI_5678"}}})
+        with patch("urllib.request.urlopen", side_effect=[empty, added]) as mocked:
+            item_id, created = self.client.add_issue("PVT_kwDOAAAAAA", "I_kwDO5678")
+        self.assertEqual(item_id, "PVTI_5678")
+        self.assertTrue(created)
+        self.assertEqual(mocked.call_count, 2)
+
+    def test_select_option_must_exist_in_live_schema(self):
+        schema = {"fields": {"nodes": [{
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "PVTSSF_1234",
+            "options": [{"id": "opt_ready", "name": "Ready"}],
+        }]}}
+        payload = response({"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_1234"}}})
+        with patch("urllib.request.urlopen", return_value=payload) as mocked:
+            self.client.set_single_select(
+                "PVT_kwDOAAAAAA", "PVTI_1234", "PVTSSF_1234", "opt_ready",
+                project_schema=schema,
+            )
+        self.assertEqual(mocked.call_count, 1)
+        with self.assertRaises(GitHubProjectsError) as caught:
+            self.client.set_single_select(
+                "PVT_kwDOAAAAAA", "PVTI_1234", "PVTSSF_1234", "invented",
+                project_schema=schema,
+            )
+        self.assertEqual(caught.exception.code, "single_select_option_not_in_schema")
+
+    def test_pagination_requires_cursor(self):
+        first = response({"node": {"items": {
+            "nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "cursor-1"},
+        }}})
+        second = response({"node": {"items": {
+            "nodes": [{"id": "PVTI_9999", "content": {"id": "I_kwDO9999"}}],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", side_effect=[first, second]) as mocked:
+            item = self.client.find_issue_item("PVT_kwDOAAAAAA", "I_kwDO9999")
+        self.assertEqual(item["id"], "PVTI_9999")
+        self.assertEqual(mocked.call_count, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()
