@@ -50,9 +50,9 @@ def _validate(tasks: Sequence[Mapping[str, Any]], gates: Mapping[str, bool]) -> 
         task_id = task["task_id"]
         if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id) or task_id in by_id:
             raise OrchestratorError("task_id_invalid_or_duplicate")
-        if task["status"] not in _STATES:
+        if not isinstance(task["status"], str) or task["status"] not in _STATES:
             raise OrchestratorError("task_status_invalid")
-        if task["priority"] not in _PRIORITIES:
+        if not isinstance(task["priority"], str) or task["priority"] not in _PRIORITIES:
             raise OrchestratorError("task_priority_invalid")
         if not isinstance(task["worker"], str) or not _WORKER.fullmatch(task["worker"]):
             raise OrchestratorError("worker_invalid")
@@ -74,7 +74,6 @@ def _validate(tasks: Sequence[Mapping[str, Any]], gates: Mapping[str, bool]) -> 
         if any(dep not in by_id for dep in task["depends_on"]):
             raise OrchestratorError("task_dependency_unknown")
 
-    # Reject cycles before producing a partial plan.
     visiting: set[str] = set()
     visited: set[str] = set()
 
@@ -109,9 +108,11 @@ def build_schedule(
     blocked: dict[str, str] = {}
 
     for task_id, task in by_id.items():
-        if task["status"] != "ready":
-            blocked[task_id] = "task_not_ready"
-        elif any(not gates[gate] for gate in task["required_gates"]):
+        if task["status"] == "in_progress":
+            blocked[task_id] = "task_in_progress"
+        elif task["status"] == "blocked":
+            blocked[task_id] = "task_marked_blocked"
+        elif task["status"] == "ready" and any(not gates[gate] for gate in task["required_gates"]):
             blocked[task_id] = "required_gate_closed"
 
     waves: list[list[str]] = []
