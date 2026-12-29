@@ -1,9 +1,9 @@
 {
-  "request_id": "current-main-167dec25-baseline-4791a28",
-  "source_ref": "main",
-  "expected_sha": "167dec25e0a4e51ac0560deb0b2cf22a9f1e4544",
+  "request_id": "lease-v2-cas-618ab558-validation",
+  "source_ref": "feat/lease-v2-cas-consumption",
+  "expected_sha": "618ab5584e56e2e61a276303f291ac6a209d3f7b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Restore canonical private control-plane validation pin after the isolated lease-v2 approval preflight test run."
+  "reason": "Validate exact private Lease v2 CAS manager source for autonomous agent execution readiness; networkless and secret-free."
 }
