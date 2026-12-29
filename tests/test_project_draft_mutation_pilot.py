@@ -42,7 +42,7 @@ class FakeClient:
             "content": {
                 "__typename": "DraftIssue",
                 "title": title if self.add_mode != "wrong_title" else "Not this run",
-                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\\n",
+                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\n",
             },
         }
         if self.add_mode == "ambiguous":
@@ -109,7 +109,7 @@ class ProjectDraftMutationPilotTests(unittest.TestCase):
             "content": {
                 "__typename": "DraftIssue",
                 "title": PILOT_TITLE_PREFIX + "12345",
-                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\\n",
+                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\n",
             },
         }
         result = run_cleanup(client, run_id="12345")
@@ -124,7 +124,7 @@ class ProjectDraftMutationPilotTests(unittest.TestCase):
             "content": {
                 "__typename": "DraftIssue",
                 "title": "Not this run",
-                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\\n",
+                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\n",
             },
         }
         with self.assertRaises(GitHubProjectsError) as caught:
