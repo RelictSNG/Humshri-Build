@@ -1,9 +1,9 @@
 {
-  "request_id": "current-main-9f145293-baseline-224721f1",
+  "request_id": "current-main-aee0742d-baseline-4791a28",
   "source_ref": "main",
-  "expected_sha": "9f145293080395f4797f3f4e49cc90bed5c1d2b9",
+  "expected_sha": "aee0742def7012724180d7b61cdbb27cc36fe8a4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "224721f1c79d238b7aa2384d899ebb05e5304ca2",
+  "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact refreshed private main and approved application baseline; networkless only, no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Exact private source and workflow-only baseline; networkless validation only, no inference, lease, repository writes, Project mutations or APK build."
 }
