@@ -42,7 +42,7 @@ jobs:
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
           execute = validate_request(request)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("execute=" + ("true" if execute else "false") + "\\n")
+              output.write("execute=" + ("true" if execute else "false") + "\n")
           print("Agent execution authorized." if execute else "Pin/validation-only run: agent execution is disabled.")
           PY
 
