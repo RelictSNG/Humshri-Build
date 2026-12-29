@@ -1,6 +1,6 @@
 {
   "request_id": "projects-v2-discovery-20261229",
-  "enabled": false,
+  "enabled": true,
   "owner": "RelictSNG",
   "target_repository": "RelictSNG/Humshri-GPT",
   "expected_private_main_sha": "f082eaed2b45d3ce128133640dec887339d2cabc"
