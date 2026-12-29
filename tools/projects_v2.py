@@ -255,9 +255,7 @@ class ProjectsV2Client:
                   content {
                     __typename
                     ... on DraftIssue { title body }
-                    ... on Issue { id number title url }
-                    ... on PullRequest { id number title url }
-                  }
+                          }
                   fieldValues(first: 100) {
                     nodes {
                       __typename
@@ -313,22 +311,20 @@ class ProjectsV2Client:
         return matches[0] if matches else None
 
     def add_draft_projection(
-        self, project_id: str, title: str, source_issue: str, *, summary: str = ""
+        self, project_id: str, title: str, source_issue: str
     ) -> tuple[str, bool]:
-        """Idempotently create a Project-native draft pointer; never copies Issue details."""
+        """Create a Project-native pointer. Callers must serialize creates per source Issue."""
+
         _validate_node_id(project_id, "project_id")
         _validate_source_issue(source_issue)
         if not isinstance(title, str) or not title.strip() or len(title) > 256:
             raise GitHubProjectsError("draft_title_invalid")
-        if not isinstance(summary, str) or len(summary) > 512:
-            raise GitHubProjectsError("draft_summary_invalid")
         existing = self.find_draft_projection(project_id, source_issue)
         if existing is not None:
             return existing["id"], False
         body = (
             "humshri_dispatch_schema=1\n"
             f"source_issue={source_issue}\n"
-            + (f"summary={summary.strip()}\n" if summary.strip() else "")
         )
         mutation = """
         mutation AddDraftProjection($projectId: ID!, $title: String!, $body: String!) {
