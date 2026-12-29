@@ -103,6 +103,14 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile tools/projects_v2.py tools/project_dispatcher_preflight.py
+          set +e
           python3 tools/project_dispatcher_preflight.py > "$RUNNER_TEMP/project-preflight.json"
-          cat "$RUNNER_TEMP/project-preflight.json" >> "$GITHUB_STEP_SUMMARY"
-          cat "$RUNNER_TEMP/project-preflight.json"
+          status=$?
+          set -e
+          if [ -f "$RUNNER_TEMP/project-preflight.json" ]; then
+            cat "$RUNNER_TEMP/project-preflight.json"
+            cat "$RUNNER_TEMP/project-preflight.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "$status" -ne 0 ]; then
+            exit "$status"
+          fi
