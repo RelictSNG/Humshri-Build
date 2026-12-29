@@ -35,7 +35,7 @@ class FakeClient:
         self.created += 1
         item_id = f"item_{self.created}"
         self.items.append({"id": item_id, "content": {"__typename": "DraftIssue",
-            "title": title, "body": "humshri_dispatch_schema=1\\nsource_issue=" + pointer + "\\n"},
+            "title": title, "body": "humshri_dispatch_schema=1\nsource_issue=" + pointer + "\n"},
             "fieldValues": {"nodes": []}})
         return item_id, True
 
@@ -75,7 +75,7 @@ class ProjectTaskProjectionTests(unittest.TestCase):
         client = FakeClient()
         item = {"id": "dup", "content": {"__typename": "DraftIssue",
             "title": "Humshri task",
-            "body": "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"}}
+            "body": "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"}}
         client.items = [item, dict(item, id="dup2")]
         with self.assertRaises(ProjectionError) as caught:
             run_projection(client, registry_snapshot=snapshot(), issue_reader=issue_reader)
