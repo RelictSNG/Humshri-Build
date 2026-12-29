@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-identity-contract-1eb73ca6",
+  "request_id": "lease-v2-record-contract-f5a32e9c",
   "source_ref": "feat/lease-v2-identity-contract",
-  "expected_sha": "1eb73ca66289684a9289cef5731b1d9dbffd3ae0",
+  "expected_sha": "f5a32e9c81bc3b34ed28eb26bea9ab5504cf3780",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate corrected lease-v2 identity contract: exact manifest pin remains order-sensitive while scope-set digests are canonical; offline only."
+  "reason": "Validate pure lease v2 identity and strict consumed-grant record validators offline; no storage writes, inference, agent or Android build."
 }
