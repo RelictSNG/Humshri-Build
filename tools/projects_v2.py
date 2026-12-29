@@ -138,9 +138,13 @@ class ProjectsV2Client:
             connection = project.get("items") if isinstance(project, dict) else None
             if not isinstance(connection, dict):
                 raise GitHubProjectsError("project_items_unavailable")
+            if not isinstance(connection.get("pageInfo"), dict):
+                raise GitHubProjectsError("project_items_pagination_unavailable")
             for item in connection.get("nodes") or []:
                 content = item.get("content") if isinstance(item, dict) else None
                 if isinstance(content, dict) and content.get("id") == issue_node_id:
+                    if not isinstance(item.get("id"), str):
+                        raise GitHubProjectsError("project_item_id_missing")
                     return item
             page = connection.get("pageInfo") or {}
             if page.get("hasNextPage") is not True:
@@ -213,7 +217,9 @@ class ProjectsV2Client:
         """
         current_data = self.execute(current_query, {"itemId": item_id})
         current_item = current_data.get("node")
-        values = ((current_item or {}).get("fieldValues") or {}).get("nodes") or []
+        if not isinstance(current_item, dict) or not isinstance(current_item.get("fieldValues"), dict):
+            raise GitHubProjectsError("project_item_not_found_or_unavailable")
+        values = current_item["fieldValues"].get("nodes") or []
         for value in values:
             if (
                 isinstance(value, dict)
