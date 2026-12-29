@@ -1,7 +1,6 @@
 """Offline adversarial tests for task-bound approval descriptors."""
 from __future__ import annotations
 
-import copy
 import unittest
 
 from tools.task_approval_descriptor import (
@@ -68,9 +67,10 @@ class TaskApprovalDescriptorTests(unittest.TestCase):
 
     def test_tampering_and_artifact_substitution_fail(self):
         item = descriptor()
+        original_digest = descriptor_digest(item)
         item["issue_number"] = 48
         with self.assertRaisesRegex(DescriptorError, "descriptor_digest_mismatch"):
-            self.verify(item)
+            self.verify(item, digest=original_digest)
         with self.assertRaisesRegex(DescriptorError, "descriptor_digest_mismatch"):
             self.verify(descriptor(), digest="f" * 64)
 
