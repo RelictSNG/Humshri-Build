@@ -102,6 +102,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_queue_workflow_baseline_guard_matches_canonical_pin(self):
         workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
         self.assertIn('if request["application_baseline_sha"] != "' + canonical_baseline_sha() + '":', workflow)
+
+    def test_live_pipeline_baseline_guard_matches_canonical_pin(self):
+        self.assertIn('if request["application_baseline_sha"] != "' + canonical_baseline_sha() + '":', WORKFLOW)
     def test_all_preflight_source_pins_match_canonical_pipeline_pin(self):
         def read_request(name):
             return json.loads((Path("tools/ci") / name).read_text(encoding="utf-8"))
