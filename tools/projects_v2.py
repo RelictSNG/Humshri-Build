@@ -367,11 +367,11 @@ def parse_source_issue_pointer(body: Any) -> str | None:
     if not isinstance(body, str) or len(body) > 4096:
         return None
     lines = body.splitlines()
-    schemas = [line for line in lines if line.startswith("humshri_dispatch_schema=")]
-    pointers = [line for line in lines if line.startswith("source_issue=")]
-    if schemas != ["humshri_dispatch_schema=1"] or len(pointers) != 1:
+    if len(lines) != 2 or lines[0] != "humshri_dispatch_schema=1":
         return None
-    value = pointers[0][len("source_issue="):]
+    if not lines[1].startswith("source_issue="):
+        return None
+    value = lines[1][len("source_issue="):]
     try:
         _validate_source_issue(value)
     except GitHubProjectsError:

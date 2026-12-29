@@ -1,0 +1,104 @@
+"""Offline contract tests for the read-only Project dispatcher preflight."""
+from __future__ import annotations
+
+import unittest
+
+from tools.project_dispatcher_preflight import (
+    DispatcherPreflightError,
+    build_preflight_report,
+)
+
+
+def project(*, public=False):
+    return {
+        "title": "Humshri Development",
+        "closed": False,
+        "public": public,
+        "fields": {"nodes": [{
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "PVTSSF_LIFECYCLE",
+            "name": "Lifecycle",
+            "options": [{"id": f"o{i}", "name": name} for i, name in enumerate(
+                ["Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"]
+            )],
+        }]},
+    }
+
+
+def draft_item(item_id, pointer, status="Ready"):
+    return {
+        "id": item_id,
+        "content": {
+            "__typename": "DraftIssue",
+            "title": "not emitted",
+            "body": "humshri_dispatch_schema=1\nsource_issue=" + pointer + "\n",
+        },
+        "fieldValues": {"nodes": [{
+            "__typename": "ProjectV2ItemFieldSingleSelectValue",
+            "name": status,
+            "optionId": "o1",
+            "field": {"id": "PVTSSF_LIFECYCLE", "name": "Lifecycle"},
+        }]},
+    }
+
+
+class ProjectDispatcherPreflightTests(unittest.TestCase):
+    def test_public_project_fails_closed_before_issue_reads(self):
+        def forbidden_reader(_number):
+            raise AssertionError("public project must be rejected before issue reads")
+
+        with self.assertRaises(DispatcherPreflightError) as caught:
+            build_preflight_report(project(public=True), [], forbidden_reader)
+        self.assertEqual(caught.exception.code, "project_public_or_visibility_unknown")
+
+    def test_ready_open_issue_is_only_a_candidate_not_authorized(self):
+        report = build_preflight_report(
+            project(),
+            [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
+            lambda number: "open" if number == 47 else "unavailable",
+        )
+        self.assertEqual(report["ready_open_issue_count"], 1)
+        self.assertEqual(report["registry_manifest_gate"], "not_evaluated")
+        self.assertFalse(report["execution_authorized"])
+
+    def test_closed_and_unavailable_issues_are_not_candidates(self):
+        report = build_preflight_report(
+            project(),
+            [
+                draft_item("item-1", "RelictSNG/Humshri-GPT#47"),
+                draft_item("item-2", "RelictSNG/Humshri-GPT#48"),
+            ],
+            lambda number: "closed" if number == 47 else "unavailable",
+        )
+        self.assertEqual(report["ready_closed_issue_count"], 1)
+        self.assertEqual(report["ready_unavailable_issue_count"], 1)
+        self.assertFalse(report["execution_authorized"])
+
+    def test_malformed_and_non_ready_cards_are_counted_without_details(self):
+        malformed = draft_item("item-1", "other/private#47")
+        non_ready = draft_item("item-2", "RelictSNG/Humshri-GPT#48", "Backlog")
+        report = build_preflight_report(
+            project(), [malformed, non_ready], lambda _number: "open"
+        )
+        self.assertEqual(report["malformed_draft_count"], 1)
+        self.assertEqual(report["non_ready_card_count"], 1)
+        self.assertNotIn("item-1", str(report))
+        self.assertNotIn("RelictSNG", str(report))
+
+    def test_missing_lifecycle_value_fails_closed_for_that_card(self):
+        item = draft_item("item-1", "RelictSNG/Humshri-GPT#47")
+        item["fieldValues"]["nodes"] = []
+        report = build_preflight_report(project(), [item], lambda _number: "open")
+        self.assertEqual(report["missing_lifecycle_count"], 1)
+        self.assertEqual(report["ready_card_count"], 0)
+
+    def test_incomplete_lifecycle_schema_blocks_preflight(self):
+        data = project()
+        data["fields"]["nodes"][0]["options"] = [{"id": "x", "name": "Ready"}]
+        with self.assertRaises(DispatcherPreflightError) as caught:
+            build_preflight_report(data, [], lambda _number: "open")
+        self.assertEqual(caught.exception.code, "lifecycle_options_incomplete")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -148,7 +148,7 @@ class ProjectsV2Tests(unittest.TestCase):
 
 
     def test_source_issue_pointer_is_strict_and_versioned(self):
-        valid = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nsummary=Crash on resume\n"
+        valid = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         self.assertEqual(parse_source_issue_pointer(valid), "RelictSNG/Humshri-GPT#47")
         self.assertIsNone(parse_source_issue_pointer(
             "humshri_dispatch_schema=2\nsource_issue=RelictSNG/Humshri-GPT#47"
@@ -158,6 +158,9 @@ class ProjectsV2Tests(unittest.TestCase):
         ))
         self.assertIsNone(parse_source_issue_pointer(
             "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nsource_issue=RelictSNG/Humshri-GPT#48"
+        ))
+        self.assertIsNone(parse_source_issue_pointer(
+            "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nextra=not-allowed"
         ))
         self.assertIsNone(parse_source_issue_pointer("x" * 4097))
 
