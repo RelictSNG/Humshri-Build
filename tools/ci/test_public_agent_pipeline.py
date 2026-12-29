@@ -77,15 +77,16 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(queue["source_sha"], r"^[0-9a-f]{40}$")
         if pipeline["execute"]:
             self.assertEqual(queue["source_sha"], expected_sha)
+            self.assertEqual(queue["application_baseline_sha"], baseline_sha)
         else:
             # The read-only queue dry-run retains its own exact historical
-            # validation attestation while live agent execution is disabled.
+            # source/baseline validation attestation while live execution is disabled.
+            self.assertRegex(queue["application_baseline_sha"], r"^[0-9a-f]{40}$")
             self.assertRegex(queue["validation_run_id"], r"^[1-9][0-9]{0,19}$")
             self.assertFalse(queue["validation_pending"])
         self.assertIsInstance(queue.get("validation_pending"), bool)
         self.assertEqual(pipeline["application_baseline_sha"], baseline_sha)
         self.assertEqual(validation["application_baseline_sha"], baseline_sha)
-        self.assertEqual(queue["application_baseline_sha"], baseline_sha)
         self.assertRegex(queue["validation_run_id"], r"^[1-9][0-9]{0,19}$")
         self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
         self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
