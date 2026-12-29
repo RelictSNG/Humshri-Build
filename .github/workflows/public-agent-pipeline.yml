@@ -93,8 +93,8 @@ jobs:
           from pathlib import Path
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text())
           required = {"source_ref", "source_sha", "application_baseline_ref", "application_baseline_sha", "execute"}
-          if not isinstance(request, dict) or set(request) != required:
-              raise SystemExit("pinned agent request schema is invalid")
+          if not isinstance(request, dict) or set(request) != required or request.get("execute") is not True:
+              raise SystemExit("pinned agent request schema is invalid or execution is disabled")
           if request["source_ref"] != "main":
               raise SystemExit("private source ref is outside the reviewed maintenance branch")
           if request["application_baseline_ref"] != "ci/humshri-0045-baseline":
