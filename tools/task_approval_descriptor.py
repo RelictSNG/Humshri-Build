@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+from datetime import datetime
 from typing import Any
 
 _REPO = "RelictSNG/Humshri-Build"
@@ -21,7 +22,7 @@ _BASE_REF = "ci/humshri-0045-baseline"
 _TOP_KEYS = {
     "schema_version", "workflow_repository", "workflow_run_id",
     "workflow_run_attempt", "workflow_commit_sha", "source_repository",
-    "task_id", "issue_number", "priority", "target_build",
+    "task_id", "issue_number", "issue_updated_at", "priority", "target_build",
     "registry_blob_sha", "manifest_sha256", "source_commit_sha",
     "baseline_ref", "baseline_commit_sha", "source_path_count",
     "source_paths_sha256", "candidate_write_path_count",
@@ -69,7 +70,7 @@ def build_approval_descriptor(*, workflow_run_id: str, workflow_run_attempt: int
     Raw paths and issue text are never emitted; only counts and scope digests are.
     """
     keys = {
-        "repository", "task_id", "issue_number", "priority", "target_build",
+        "repository", "task_id", "issue_number", "issue_updated_at", "priority", "target_build",
         "registry_blob_sha", "manifest_sha256", "source_commit_sha",
         "baseline_ref", "baseline_commit_sha", "source_read_paths",
         "candidate_write_paths", "requires_physical_device",
@@ -90,6 +91,15 @@ def build_approval_descriptor(*, workflow_run_id: str, workflow_run_attempt: int
         raise DescriptorError("task_id_invalid")
     if type(issue) is not int or not 1 <= issue <= 2**31 - 1:
         raise DescriptorError("issue_number_invalid")
+    issue_updated_at = task_proof["issue_updated_at"]
+    if not isinstance(issue_updated_at, str) or not 1 <= len(issue_updated_at) <= 64:
+        raise DescriptorError("issue_updated_at_invalid")
+    try:
+        parsed_updated_at = datetime.fromisoformat(issue_updated_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise DescriptorError("issue_updated_at_invalid") from exc
+    if parsed_updated_at.tzinfo is None or parsed_updated_at.utcoffset() is None:
+        raise DescriptorError("issue_updated_at_invalid")
     if (not isinstance(task_proof["priority"], str)
             or task_proof["priority"] not in {"P0", "P1", "P2", "P3"}
             or task_proof["target_build"] != "next"):
@@ -114,6 +124,7 @@ def build_approval_descriptor(*, workflow_run_id: str, workflow_run_attempt: int
         "source_repository": _SOURCE_REPO,
         "task_id": task_id,
         "issue_number": issue,
+        "issue_updated_at": issue_updated_at,
         "priority": task_proof["priority"],
         "target_build": task_proof["target_build"],
         "registry_blob_sha": task_proof["registry_blob_sha"],
@@ -153,6 +164,15 @@ def _validate_shape(descriptor: Any) -> None:
         raise DescriptorError("task_id_invalid")
     if type(descriptor["issue_number"]) is not int or not 1 <= descriptor["issue_number"] <= 2**31 - 1:
         raise DescriptorError("issue_number_invalid")
+    issue_updated_at = descriptor["issue_updated_at"]
+    if not isinstance(issue_updated_at, str) or not 1 <= len(issue_updated_at) <= 64:
+        raise DescriptorError("issue_updated_at_invalid")
+    try:
+        parsed_updated_at = datetime.fromisoformat(issue_updated_at.replace("Z", "+00:00"))
+    except ValueError as exc:
+        raise DescriptorError("issue_updated_at_invalid") from exc
+    if parsed_updated_at.tzinfo is None or parsed_updated_at.utcoffset() is None:
+        raise DescriptorError("issue_updated_at_invalid")
     if (not isinstance(descriptor["priority"], str)
             or descriptor["priority"] not in {"P0", "P1", "P2", "P3"}
             or descriptor["target_build"] != "next"):
@@ -173,7 +193,8 @@ def _validate_shape(descriptor: Any) -> None:
 def verify_approval_descriptor(descriptor: Any, *, expected_digest: str,
                                workflow_run_id: str, workflow_run_attempt: int,
                                workflow_commit_sha: str,
-                               expected_baseline_sha: str) -> dict[str, Any]:
+                               expected_baseline_sha: str,
+                               expected_issue_updated_at: str) -> dict[str, Any]:
     """Verify immutable artifact bytes against trusted same-run job outputs.
 
     This proves descriptor integrity and run binding only. It does NOT prove that
@@ -189,6 +210,7 @@ def verify_approval_descriptor(descriptor: Any, *, expected_digest: str,
         "workflow_run_attempt": workflow_run_attempt,
         "workflow_commit_sha": workflow_commit_sha,
         "baseline_commit_sha": expected_baseline_sha,
+        "issue_updated_at": expected_issue_updated_at,
     }
     for key, value in expected.items():
         if descriptor[key] != value:
