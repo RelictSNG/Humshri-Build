@@ -49,7 +49,7 @@ jobs:
               raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_INVALID_REQUEST")
           for key, value in expected.items():
               if key == "enabled":
-                  if request.get(key) not in (True, False):
+                  if type(request.get(key)) is not bool:
                       raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_INVALID_ENABLE_FLAG")
               elif request.get(key) != value:
                   raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_REQUEST_MISMATCH")
