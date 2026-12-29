@@ -77,24 +77,43 @@ class ProjectsV2Tests(unittest.TestCase):
         self.assertEqual(mocked.call_count, 2)
 
     def test_select_option_must_exist_in_live_schema(self):
-        schema = {"fields": {"nodes": [{
+        schema = {"id": "PVT_kwDOAAAAAA", "fields": {"nodes": [{
             "__typename": "ProjectV2SingleSelectField",
             "id": "PVTSSF_1234",
             "options": [{"id": "opt_ready", "name": "Ready"}],
         }]}}
-        payload = response({"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_1234"}}})
-        with patch("urllib.request.urlopen", return_value=payload) as mocked:
-            self.client.set_single_select(
+        current = response({"node": {"fieldValues": {"nodes": []}}})
+        updated = response({"updateProjectV2ItemFieldValue": {"projectV2Item": {"id": "PVTI_1234"}}})
+        with patch("urllib.request.urlopen", side_effect=[current, updated]) as mocked:
+            changed = self.client.set_single_select(
                 "PVT_kwDOAAAAAA", "PVTI_1234", "PVTSSF_1234", "opt_ready",
                 project_schema=schema,
             )
-        self.assertEqual(mocked.call_count, 1)
+        self.assertTrue(changed)
+        self.assertEqual(mocked.call_count, 2)
         with self.assertRaises(GitHubProjectsError) as caught:
             self.client.set_single_select(
                 "PVT_kwDOAAAAAA", "PVTI_1234", "PVTSSF_1234", "invented",
                 project_schema=schema,
             )
         self.assertEqual(caught.exception.code, "single_select_option_not_in_schema")
+
+    def test_same_single_select_value_is_a_noop(self):
+        schema = {"id": "PVT_kwDOAAAAAA", "fields": {"nodes": [{
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "PVTSSF_1234",
+            "options": [{"id": "opt_ready", "name": "Ready"}],
+        }]}}
+        current = response({"node": {"fieldValues": {"nodes": [{
+            "optionId": "opt_ready", "field": {"id": "PVTSSF_1234"},
+        }]}}})
+        with patch("urllib.request.urlopen", return_value=current) as mocked:
+            changed = self.client.set_single_select(
+                "PVT_kwDOAAAAAA", "PVTI_1234", "PVTSSF_1234", "opt_ready",
+                project_schema=schema,
+            )
+        self.assertFalse(changed)
+        self.assertEqual(mocked.call_count, 1)
 
     def test_pagination_requires_cursor(self):
         first = response({"node": {"items": {
