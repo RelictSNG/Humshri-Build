@@ -40,7 +40,7 @@ class FakeClient:
             "content": {
                 "__typename": "DraftIssue",
                 "title": title if self.add_mode != "wrong_title" else "Not this run",
-                "body": "humshri_dispatch_schema=1\\nsource_issue=" + SOURCE_ISSUE + "\\n",
+                "body": "humshri_dispatch_schema=1\nsource_issue=" + SOURCE_ISSUE + "\\n",
             },
         }
         if self.add_mode == "ambiguous":
