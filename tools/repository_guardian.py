@@ -309,7 +309,7 @@ def evaluate_snapshot(
             "PROJECT_MEMORY/PLANNER_POST_READ_STRUCTURED_REPAIR_2026-12-28.md",
         }
         attestation = validation_attestation or {}
-        exact_infra_attestation = (
+        exact_source_attestation = (
             attestation.get("valid") is True
             and attestation.get("fresh") is True
             and attestation.get("private_source_sha") == private_main
@@ -319,11 +319,13 @@ def evaluate_snapshot(
             and validation_request.get("application_baseline_sha") == baseline_head
             and pipeline_request.get("application_baseline_sha") == baseline_head
         )
-        if exact_infra_attestation:
+        if exact_source_attestation:
             allowed_post_validation_files |= {
                 ".github/workflows/offline-agent-runtime-tests.yml",
                 "tests/agent_runtime/test_run_infrastructure_planner.py",
                 "tools/agent_runtime/run_infrastructure_planner.py",
+                "tests/agent_runtime/test_run_issue_lease_renew.py",
+                "tools/agent_runtime/run_issue_lease_renew.py",
             }
         changed_paths = private_source_changed_paths or []
         unexpected = sorted(set(changed_paths) - allowed_post_validation_files)
