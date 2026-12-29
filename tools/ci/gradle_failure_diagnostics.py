@@ -13,7 +13,7 @@ RULES = (
         r"no cached version", r"offline mode", r"no cached resource",
     )),
     ("dependency_resolution", (
-        r"could not resolve all files", r"could not find [^\\n]+ required by",
+        r"could not resolve all files", r"could not find .+ required by",
         r"failed to resolve",
     )),
     ("android_sdk_configuration", (
