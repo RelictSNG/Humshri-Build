@@ -462,8 +462,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_ordered_stages_and_draft_only_publication(self):
         stages = [
             "Select one canonical registry-approved task",
+            "Acquire task-bound schema-v2 lease before Planner",
             "Create bounded plan",
-            "Acquire private durable lease",
             "Generate bounded Developer proposal",
             "Package bounded candidate",
             "Renew lease before candidate environment setup",
