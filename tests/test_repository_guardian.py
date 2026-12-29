@@ -76,7 +76,7 @@ class RepositoryGuardianTests(unittest.TestCase):
         codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
         self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
 
-    def test_exact_fresh_attestation_allows_only_the_three_validated_infra_paths(self):
+    def test_exact_fresh_attestation_allows_only_the_validated_private_runtime_paths(self):
         snapshot = clean_snapshot()
         snapshot["private_main"] = "d" * 40
         snapshot["validation_request"] = {
@@ -88,6 +88,8 @@ class RepositoryGuardianTests(unittest.TestCase):
             ".github/workflows/offline-agent-runtime-tests.yml",
             "tests/agent_runtime/test_run_infrastructure_planner.py",
             "tools/agent_runtime/run_infrastructure_planner.py",
+            "tests/agent_runtime/test_run_issue_lease_renew.py",
+            "tools/agent_runtime/run_issue_lease_renew.py",
         ]
         snapshot["validation_attestation"] = {
             "valid": True,
@@ -112,10 +114,16 @@ class RepositoryGuardianTests(unittest.TestCase):
                 "expected_sha": "d" * 40,
                 "application_baseline_sha": BASELINE,
             }
-            snapshot["private_source_changed_paths"] = ["tools/agent_runtime/run_infrastructure_planner.py"]
-            snapshot["validation_attestation"] = attestation
-            codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
-            self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
+            for path in (
+                "tools/agent_runtime/run_infrastructure_planner.py",
+                "tests/agent_runtime/test_run_issue_lease_renew.py",
+                "tools/agent_runtime/run_issue_lease_renew.py",
+            ):
+                with self.subTest(path=path, attestation=attestation):
+                    snapshot["private_source_changed_paths"] = [path]
+                    snapshot["validation_attestation"] = attestation
+                    codes = {item["code"] for item in evaluate_snapshot(**snapshot, now=NOW)}
+                    self.assertIn("PRIVATE_SOURCE_EXECUTION_DRIFT", codes)
 
     def test_exact_attestation_does_not_allow_unlisted_application_or_workflow_paths(self):
         snapshot = clean_snapshot()
