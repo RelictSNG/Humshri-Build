@@ -49,8 +49,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python -m compileall -q tools/repository_guardian.py tests/test_repository_guardian.py
-          python -m unittest discover -s tests -p 'test_repository_guardian.py' -v
+          python -m compileall -q tools/repository_guardian.py tools/ci/gradle_failure_diagnostics.py tests/test_repository_guardian.py tests/test_gradle_failure_diagnostics.py
+          python -m unittest discover -s tests -p 'test_*.py' -v
 
       - name: Run Worker webhook contract tests
         shell: bash
