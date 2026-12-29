@@ -1,14 +1,17 @@
 """Offline contract tests for the read-only Project dispatcher preflight."""
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 from tools.project_dispatcher_preflight import (
     DispatcherPreflightError,
     build_preflight_report,
+    validate_registry_snapshot,
 )
 
 
@@ -42,6 +45,23 @@ def draft_item(item_id, pointer, status="Ready"):
             "optionId": "o1",
             "field": {"id": "PVTSSF_LIFECYCLE", "name": "Lifecycle"},
         }]},
+    }
+
+
+def registry_snapshot(issue_number=47):
+    return {
+        "schema_version": 1,
+        "baseline_ref": "ci/humshri-0045-baseline",
+        "baseline_commit_sha": "a" * 40,
+        "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
+        "registry_blob_sha": "b" * 40,
+        "eligible_task_count": 1,
+        "eligible_tasks": [{
+            "task_id": "HUM-047",
+            "issue_number": issue_number,
+            "priority": "P0",
+            "target_build": "next",
+        }],
     }
 
 
@@ -103,21 +123,69 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "lifecycle_options_incomplete")
 
 
-    def test_cli_imports_when_executed_as_script(self):
+
+    def test_ready_card_requires_registry_eligibility_and_open_issue(self):
+        report = build_preflight_report(
+            project(),
+            [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
+            lambda number: "open",
+            registry_snapshot(),
+        )
+        self.assertEqual(report["registry_manifest_gate"], "validated_read_only")
+        self.assertEqual(report["ready_registry_eligible_count"], 1)
+        self.assertEqual(report["ready_registry_blocked_count"], 0)
+        self.assertFalse(report["execution_authorized"])
+
+    def test_ready_card_missing_from_registry_is_blocked(self):
+        report = build_preflight_report(
+            project(),
+            [draft_item("item-1", "RelictSNG/Humshri-GPT#48")],
+            lambda number: "open",
+            registry_snapshot(),
+        )
+        self.assertEqual(report["ready_registry_eligible_count"], 0)
+        self.assertEqual(report["ready_registry_blocked_count"], 1)
+
+    def test_duplicate_ready_pointers_block_all_duplicate_cards(self):
+        def forbidden_reader(_number):
+            raise AssertionError("duplicate pointers must be rejected before Issue reads")
+        report = build_preflight_report(
+            project(),
+            [
+                draft_item("item-1", "RelictSNG/Humshri-GPT#47"),
+                draft_item("item-2", "RelictSNG/Humshri-GPT#47"),
+            ],
+            forbidden_reader,
+            registry_snapshot(),
+        )
+        self.assertEqual(report["duplicate_ready_pointer_count"], 2)
+        self.assertEqual(report["ready_registry_blocked_count"], 2)
+        self.assertEqual(report["ready_registry_eligible_count"], 0)
+
+    def test_invalid_registry_snapshot_fails_closed(self):
+        invalid = registry_snapshot()
+        invalid["baseline_commit_sha"] = "not-a-sha"
+        with self.assertRaises(DispatcherPreflightError):
+            validate_registry_snapshot(invalid)
+
+    def test_cli_loads_snapshot_before_reporting_missing_project_token(self):
         env = os.environ.copy()
         env.pop("HUMSHRI_PROJECTS_TOKEN", None)
         env.pop("HUMSHRI_SOURCE_READ_TOKEN", None)
-        result = subprocess.run(
-            [sys.executable, "tools/project_dispatcher_preflight.py"],
-            capture_output=True,
-            text=True,
-            env=env,
-            check=False,
-        )
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8") as stream:
+            json.dump(registry_snapshot(), stream)
+            stream.flush()
+            env["HUMSHRI_REGISTRY_SNAPSHOT_PATH"] = stream.name
+            result = subprocess.run(
+                [sys.executable, "tools/project_dispatcher_preflight.py"],
+                capture_output=True,
+                text=True,
+                env=env,
+                check=False,
+            )
         self.assertEqual(result.returncode, 2)
         self.assertIn('"result": "blocked"', result.stdout)
         self.assertIn("token_missing", result.stdout)
-
 
 
 if __name__ == "__main__":
