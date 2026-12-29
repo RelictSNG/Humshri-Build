@@ -1,6 +1,9 @@
 """Offline contract tests for the read-only Project dispatcher preflight."""
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 import unittest
 
 from tools.project_dispatcher_preflight import (
@@ -98,6 +101,23 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         with self.assertRaises(DispatcherPreflightError) as caught:
             build_preflight_report(data, [], lambda _number: "open")
         self.assertEqual(caught.exception.code, "lifecycle_options_incomplete")
+
+
+    def test_cli_imports_when_executed_as_script(self):
+        env = os.environ.copy()
+        env.pop("HUMSHRI_PROJECTS_TOKEN", None)
+        env.pop("HUMSHRI_SOURCE_READ_TOKEN", None)
+        result = subprocess.run(
+            [sys.executable, "tools/project_dispatcher_preflight.py"],
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('"result": "blocked"', result.stdout)
+        self.assertIn("token_missing", result.stdout)
+
 
 
 if __name__ == "__main__":
