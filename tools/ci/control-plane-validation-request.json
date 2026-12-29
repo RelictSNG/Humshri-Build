@@ -1,9 +1,9 @@
 {
-  "request_id": "nested-cloudflare-diagnostic-validation-20261229",
-  "source_ref": "ci/developer-provider-diagnostic",
-  "expected_sha": "9eaa2760ebe7c5a4afd86a0077127383ae747f9d",
+  "request_id": "nested-cloudflare-diagnostic-main-validation-20261229",
+  "source_ref": "main",
+  "expected_sha": "a2687ac4fbd8aab298358ffaee7a1e4b1a6712a4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate allowlisted nested Cloudflare provider diagnostic propagation and redaction tests before the next agent pipeline attempt."
+  "reason": "Validate the merged exact private main revision for nested Cloudflare provider diagnostic propagation."
 }
