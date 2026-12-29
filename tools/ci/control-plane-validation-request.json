@@ -1,9 +1,9 @@
 {
-  "request_id": "approval-preflight-proof-pr297-976424ca",
-  "source_ref": "feat/task-approval-preflight-proof",
+  "request_id": "approval-preflight-proof-pr297-validation-976424ca",
+  "source_ref": "validation/task-approval-preflight-proof",
   "expected_sha": "976424caed0d1b7660bd3cdc1a4013b9d42e20ef",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected canonical approval proof fixtures for PR #297, including acceptance gates and issue freshness; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Validate exact private approval preflight proof PR #297 from the required validation/* ref; no inference, lease, repository writes, Project mutations or APK build."
 }
