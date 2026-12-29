@@ -115,6 +115,23 @@ class ProjectsV2Tests(unittest.TestCase):
         self.assertFalse(changed)
         self.assertEqual(mocked.call_count, 1)
 
+
+    def test_single_select_refuses_missing_item_before_mutation(self):
+        schema = {"id": "PVT_kwDOAAAAAA", "fields": {"nodes": [{
+            "__typename": "ProjectV2SingleSelectField",
+            "id": "PVTSSF_1234",
+            "options": [{"id": "opt_ready", "name": "Ready"}],
+        }]}}
+        missing = response({"node": None})
+        with patch("urllib.request.urlopen", return_value=missing) as mocked:
+            with self.assertRaises(GitHubProjectsError) as caught:
+                self.client.set_single_select(
+                    "PVT_kwDOAAAAAA", "PVTI_1234", "PVTSSF_1234", "opt_ready",
+                    project_schema=schema,
+                )
+        self.assertEqual(caught.exception.code, "project_item_not_found_or_unavailable")
+        self.assertEqual(mocked.call_count, 1)
+
     def test_pagination_requires_cursor(self):
         first = response({"node": {"items": {
             "nodes": [], "pageInfo": {"hasNextPage": True, "endCursor": "cursor-1"},
