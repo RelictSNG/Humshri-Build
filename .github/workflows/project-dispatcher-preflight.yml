@@ -59,11 +59,46 @@ jobs:
           print("PROJECT_DISPATCHER_PREFLIGHT_ENABLED" if enabled else "PROJECT_DISPATCHER_PREFLIGHT_SKIPPED_DISABLED")
           PY
 
-      - name: Run read-only Project and canonical Issue preflight
+      - name: Checkout pinned private registry validator
+        if: steps.request.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: f9f820559fcdfb77ed5daff3d2e0b5f97b100d8a
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Build sanitized registry snapshot in source-only process
+        if: steps.request.outputs.enabled == 'true'
+        working-directory: private-source
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          EXPECTED_PRIVATE_SOURCE_SHA: f9f820559fcdfb77ed5daff3d2e0b5f97b100d8a
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_PRIVATE_SOURCE_SHA"
+          python3 -m tools.agent_runtime.project_dispatch_registry > "$RUNNER_TEMP/registry-snapshot.json"
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path(os.environ["RUNNER_TEMP"]) / "registry-snapshot.json"
+          snapshot = json.loads(path.read_text(encoding="utf-8"))
+          if not isinstance(snapshot, dict) or snapshot.get("schema_version") != 1:
+              raise SystemExit("PROJECT_REGISTRY_SNAPSHOT_INVALID")
+          print("PROJECT_REGISTRY_SNAPSHOT_CREATED=1")
+          print("PROJECT_REGISTRY_ELIGIBLE_TASK_COUNT=" + str(snapshot.get("eligible_task_count", -1)))
+          PY
+
+      - name: Run read-only Project, Issue and registry preflight
         if: steps.request.outputs.enabled == 'true'
         env:
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/registry-snapshot.json
         shell: bash
         run: |
           set -euo pipefail

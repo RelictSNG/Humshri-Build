@@ -35,6 +35,10 @@ LIFECYCLE_FIELD = "Lifecycle"
 LIFECYCLE_OPTIONS = {
     "Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"
 }
+EXPECTED_BASELINE_REF = "ci/humshri-0045-baseline"
+EXPECTED_REGISTRY_PATH = "PROJECT_MEMORY/PATCH_BACKLOG.md"
+_SHA40 = re.compile(r"^[0-9a-f]{40}$")
+_TASK_ID = re.compile(r"^[A-Z][A-Z0-9-]{2,63}$")
 
 
 class DispatcherPreflightError(RuntimeError):
@@ -85,12 +89,95 @@ def read_canonical_issue_state(token: str, issue_number: int) -> str:
     return payload["state"]
 
 
+
+def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
+    """Validate the sanitized snapshot emitted by the pinned private-source helper."""
+    expected = {
+        "schema_version", "baseline_ref", "baseline_commit_sha", "registry_path",
+        "registry_blob_sha", "eligible_task_count", "eligible_tasks",
+    }
+    if not isinstance(snapshot, dict) or set(snapshot) != expected:
+        raise DispatcherPreflightError("registry_snapshot_schema_invalid")
+    if type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 1:
+        raise DispatcherPreflightError("registry_snapshot_version_invalid")
+    if snapshot["baseline_ref"] != EXPECTED_BASELINE_REF:
+        raise DispatcherPreflightError("registry_baseline_ref_mismatch")
+    if snapshot["registry_path"] != EXPECTED_REGISTRY_PATH:
+        raise DispatcherPreflightError("registry_path_mismatch")
+    if not isinstance(snapshot["baseline_commit_sha"], str) or not _SHA40.fullmatch(snapshot["baseline_commit_sha"]):
+        raise DispatcherPreflightError("registry_baseline_sha_invalid")
+    if not isinstance(snapshot["registry_blob_sha"], str) or not _SHA40.fullmatch(snapshot["registry_blob_sha"]):
+        raise DispatcherPreflightError("registry_blob_sha_invalid")
+    tasks = snapshot["eligible_tasks"]
+    if not isinstance(tasks, list) or len(tasks) > 100 or type(snapshot["eligible_task_count"]) is not int:
+        raise DispatcherPreflightError("registry_eligible_tasks_invalid")
+    if snapshot["eligible_task_count"] != len(tasks):
+        raise DispatcherPreflightError("registry_eligible_task_count_mismatch")
+    seen_ids: set[str] = set()
+    seen_issues: set[int] = set()
+    normalized = []
+    for task in tasks:
+        if not isinstance(task, dict) or set(task) != {"task_id", "issue_number", "priority", "target_build"}:
+            raise DispatcherPreflightError("registry_task_shape_invalid")
+        task_id = task["task_id"]
+        issue_number = task["issue_number"]
+        if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id) or task_id in seen_ids:
+            raise DispatcherPreflightError("registry_task_id_invalid")
+        if type(issue_number) is not int or not 1 <= issue_number <= 999999999 or issue_number in seen_issues:
+            raise DispatcherPreflightError("registry_issue_number_invalid")
+        if (
+            not isinstance(task["priority"], str)
+            or task["priority"] not in {"P0", "P1", "P2", "P3"}
+            or task["target_build"] != "next"
+        ):
+            raise DispatcherPreflightError("registry_task_eligibility_invalid")
+        seen_ids.add(task_id)
+        seen_issues.add(issue_number)
+        normalized.append({
+            "task_id": task_id,
+            "issue_number": issue_number,
+            "priority": task["priority"],
+            "target_build": task["target_build"],
+        })
+    return {
+        "baseline_commit_sha": snapshot["baseline_commit_sha"],
+        "registry_blob_sha": snapshot["registry_blob_sha"],
+        "eligible_tasks": normalized,
+    }
+
+
+def load_registry_snapshot(path: str) -> dict[str, Any]:
+    if not isinstance(path, str) or not path:
+        raise DispatcherPreflightError("registry_snapshot_path_missing")
+    try:
+        with open(path, "rb") as stream:
+            raw = stream.read(131073)
+    except OSError:
+        raise DispatcherPreflightError("registry_snapshot_unavailable") from None
+    if len(raw) > 131072:
+        raise DispatcherPreflightError("registry_snapshot_too_large")
+    def strict_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate key")
+            result[key] = value
+        return result
+
+    try:
+        snapshot = json.loads(raw.decode("utf-8"), object_pairs_hook=strict_object)
+    except (UnicodeError, ValueError):
+        raise DispatcherPreflightError("registry_snapshot_invalid_json") from None
+    return validate_registry_snapshot(snapshot)
+
+
 def build_preflight_report(
     project: dict[str, Any],
     items: list[dict[str, Any]],
     issue_state_reader: Callable[[int], str],
+    registry_snapshot: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Validate Project privacy/schema and classify pointers without authorizing execution."""
+    """Validate Project, canonical registry and pointers without authorizing execution."""
     if not isinstance(project, dict) or project.get("title") != PROJECT_TITLE:
         raise DispatcherPreflightError("project_identity_mismatch")
     if project.get("closed") is not False:
@@ -118,6 +205,8 @@ def build_preflight_report(
     if not LIFECYCLE_OPTIONS.issubset(names):
         raise DispatcherPreflightError("lifecycle_options_incomplete")
 
+    registry = validate_registry_snapshot(registry_snapshot) if registry_snapshot is not None else None
+    eligible_by_issue = {task["issue_number"]: task for task in (registry["eligible_tasks"] if registry else [])}
     counts = {
         "project_item_count": len(items),
         "draft_card_count": 0,
@@ -128,7 +217,11 @@ def build_preflight_report(
         "ready_unavailable_issue_count": 0,
         "non_ready_card_count": 0,
         "missing_lifecycle_count": 0,
+        "ready_registry_candidate_count": 0,
+        "ready_registry_blocked_count": 0,
+        "duplicate_ready_pointer_count": 0,
     }
+    ready_rows: list[tuple[int, str]] = []
     for item in items:
         content = item.get("content") if isinstance(item, dict) else None
         if not isinstance(content, dict) or content.get("__typename") != "DraftIssue":
@@ -161,25 +254,42 @@ def build_preflight_report(
         if not match:
             counts["ready_unavailable_issue_count"] += 1
             continue
-        state = issue_state_reader(int(match.group(1)))
+        issue_number = int(match.group(1))
+        ready_rows.append((issue_number, pointer))
+
+    ready_pointer_counts: dict[int, int] = {}
+    for issue_number, _pointer in ready_rows:
+        ready_pointer_counts[issue_number] = ready_pointer_counts.get(issue_number, 0) + 1
+    for issue_number, _pointer in ready_rows:
+        if ready_pointer_counts[issue_number] > 1:
+            counts["duplicate_ready_pointer_count"] += 1
+            counts["ready_registry_blocked_count"] += 1
+            continue
+        state = issue_state_reader(issue_number)
         if state == "open":
             counts["ready_open_issue_count"] += 1
         elif state == "closed":
             counts["ready_closed_issue_count"] += 1
         else:
             counts["ready_unavailable_issue_count"] += 1
+        if registry is not None and issue_number in eligible_by_issue and state == "open":
+            counts["ready_registry_candidate_count"] += 1
+        elif registry is not None:
+            counts["ready_registry_blocked_count"] += 1
 
     return {
         "result": "read_only_preflight_complete",
         "project_private": True,
         "lifecycle_schema": "valid",
         **counts,
-        "registry_manifest_gate": "not_evaluated",
+        "registry_manifest_gate": "registry_validated_manifest_not_evaluated" if registry is not None else "not_evaluated",
+        "task_manifest_gate": "not_evaluated",
+        "registry_eligible_task_count": len(registry["eligible_tasks"]) if registry is not None else None,
         "execution_authorized": False,
     }
 
 
-def run_preflight(projects_token: str, source_read_token: str) -> dict[str, Any]:
+def run_preflight(projects_token: str, source_read_token: str, registry_snapshot: dict[str, Any] | None = None) -> dict[str, Any]:
     client = ProjectsV2Client(projects_token)
     project = client.get_project("user", PROJECT_OWNER, PROJECT_NUMBER)
     if project.get("title") != PROJECT_TITLE:
@@ -191,14 +301,17 @@ def run_preflight(projects_token: str, source_read_token: str) -> dict[str, Any]
         project,
         items,
         lambda number: read_canonical_issue_state(source_read_token, number),
+        registry_snapshot,
     )
 
 
 def main() -> int:
     projects_token = os.environ.get("HUMSHRI_PROJECTS_TOKEN", "")
     source_token = os.environ.get("HUMSHRI_SOURCE_READ_TOKEN", "")
+    snapshot_path = os.environ.get("HUMSHRI_REGISTRY_SNAPSHOT_PATH", "")
     try:
-        report = run_preflight(projects_token, source_token)
+        snapshot = load_registry_snapshot(snapshot_path)
+        report = run_preflight(projects_token, source_token, snapshot)
     except (DispatcherPreflightError, GitHubProjectsError) as exc:
         print(json.dumps({"result": "blocked", "reason": str(exc)}, sort_keys=True))
         return 2
