@@ -186,6 +186,8 @@ class ProjectsV2Client:
         _validate_node_id(field_id, "field_id")
         if not isinstance(option_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", option_id):
             raise GitHubProjectsError("option_id_invalid")
+        if project_schema.get("id") != project_id:
+            raise GitHubProjectsError("project_schema_id_mismatch")
         fields = ((project_schema.get("fields") or {}).get("nodes") or [])
         field = next((f for f in fields if isinstance(f, dict) and f.get("id") == field_id), None)
         if not isinstance(field, dict) or field.get("__typename") != "ProjectV2SingleSelectField":
@@ -193,6 +195,32 @@ class ProjectsV2Client:
         options = field.get("options") or []
         if not any(isinstance(option, dict) and option.get("id") == option_id for option in options):
             raise GitHubProjectsError("single_select_option_not_in_schema")
+        current_query = """
+        query CurrentSingleSelect($itemId: ID!) {
+          node(id: $itemId) {
+            ... on ProjectV2Item {
+              fieldValues(first: 100) {
+                nodes {
+                  ... on ProjectV2ItemFieldSingleSelectValue {
+                    optionId
+                    field { ... on ProjectV2SingleSelectField { id } }
+                  }
+                }
+              }
+            }
+          }
+        }
+        """
+        current_data = self.execute(current_query, {"itemId": item_id})
+        current_item = current_data.get("node")
+        values = ((current_item or {}).get("fieldValues") or {}).get("nodes") or []
+        for value in values:
+            if (
+                isinstance(value, dict)
+                and (value.get("field") or {}).get("id") == field_id
+                and value.get("optionId") == option_id
+            ):
+                return False
         mutation = """
         mutation SetSingleSelect($projectId: ID!, $itemId: ID!, $fieldId: ID!, $optionId: String!) {
           updateProjectV2ItemFieldValue(input: {
@@ -205,6 +233,7 @@ class ProjectsV2Client:
             "projectId": project_id, "itemId": item_id,
             "fieldId": field_id, "optionId": option_id,
         })
+        return True
 
 
 def _validate_node_id(value: str, name: str) -> None:
