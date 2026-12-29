@@ -19,14 +19,14 @@ def snapshot():
 def project():
     return {"id": "PVT_project_123", "title": "Humshri Development", "closed": False,
         "public": False, "viewerCanUpdate": True, "fields": {"nodes": [{
-            "__typename": "ProjectV2SingleSelectField", "name": "Lifecycle",
-            "options": [{"name": name} for name in [
+            "__typename": "ProjectV2SingleSelectField", "id": "field_lifecycle", "name": "Lifecycle",
+            "options": [{"id": "option_" + name.lower().replace(" ", "_"), "name": name} for name in [
                 "Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"]]}]}}
 
 
 class FakeClient:
     def __init__(self):
-        self.items, self.created = [], 0
+        self.items, self.created, self.lifecycle_writes = [], 0, 0
     def get_project(self, *_args):
         return project()
     def list_project_items(self, _project_id):
@@ -38,6 +38,12 @@ class FakeClient:
             "title": title, "body": "humshri_dispatch_schema=1\nsource_issue=" + pointer + "\n"},
             "fieldValues": {"nodes": []}})
         return item_id, True
+    def set_single_select(self, _project_id, item_id, field_id, option_id, *, project_schema):
+        self.lifecycle_writes += 1
+        item = next(item for item in self.items if item["id"] == item_id)
+        values = item.setdefault("fieldValues", {}).setdefault("nodes", [])
+        values.append({"field": {"id": field_id}, "optionId": option_id})
+        return True
 
 
 def issue_reader(number):
@@ -45,16 +51,18 @@ def issue_reader(number):
 
 
 class ProjectTaskProjectionTests(unittest.TestCase):
-    def test_creates_minimal_pointer_card_without_lifecycle_or_execution(self):
+    def test_creates_pointer_card_and_sets_default_backlog_without_execution(self):
         client = FakeClient()
         result = run_projection(client, registry_snapshot=snapshot(), issue_reader=issue_reader)
         self.assertEqual(result["created_card_count"], 1)
-        self.assertEqual(result["lifecycle_values_written"], 0)
+        self.assertEqual(result["lifecycle_values_written"], 1)
         self.assertFalse(result["execution_authorized"])
         content = client.items[0]["content"]
         self.assertEqual(content["title"], "Humshri task")
         self.assertEqual(parse_source_issue_pointer(content["body"]), "RelictSNG/Humshri-GPT#47")
-        self.assertEqual(client.items[0]["fieldValues"]["nodes"], [])
+        self.assertEqual(client.items[0]["fieldValues"]["nodes"], [{
+            "field": {"id": "field_lifecycle"}, "optionId": "option_backlog"}])
+        self.assertEqual(client.lifecycle_writes, 1)
 
     def test_idempotent_for_existing_pointer(self):
         client = FakeClient()
@@ -63,6 +71,17 @@ class ProjectTaskProjectionTests(unittest.TestCase):
         self.assertEqual(second["created_card_count"], 0)
         self.assertEqual(second["existing_card_count"], 1)
         self.assertEqual(client.created, 1)
+        self.assertEqual(client.lifecycle_writes, 1)
+
+    def test_existing_human_lifecycle_value_is_preserved(self):
+        client = FakeClient()
+        run_projection(client, registry_snapshot=snapshot(), issue_reader=issue_reader)
+        item = client.items[0]
+        item["fieldValues"]["nodes"][0]["optionId"] = "option_ready"
+        second = run_projection(client, registry_snapshot=snapshot(), issue_reader=issue_reader)
+        self.assertEqual(second["lifecycle_values_written"], 0)
+        self.assertEqual(item["fieldValues"]["nodes"][0]["optionId"], "option_ready")
+        self.assertEqual(client.lifecycle_writes, 1)
 
     def test_closed_issue_blocks_before_any_write(self):
         client = FakeClient()
