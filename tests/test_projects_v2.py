@@ -199,6 +199,76 @@ class ProjectsV2Tests(unittest.TestCase):
             "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n",
         )
 
+    def test_delete_draft_projection_verifies_identity_and_read_after_write(self):
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
+        existing = response({"node": {"items": {
+            "nodes": [{"id": "PVTI_DRAFT1", "content": {
+                "__typename": "DraftIssue", "body": body,
+            }}],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        deleted = response({"deleteProjectV2Item": {"deletedItemId": "PVTI_DRAFT1"}})
+        empty = response({"node": {"items": {
+            "nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", side_effect=[existing, deleted, empty]) as mocked:
+            result = self.client.delete_draft_projection(
+                "PVT_kwDOAAAAAA", "RelictSNG/Humshri-GPT#47", "PVTI_DRAFT1",
+            )
+        self.assertTrue(result)
+        self.assertEqual(mocked.call_count, 3)
+        payload = json.loads(mocked.call_args_list[1].args[0].data)
+        self.assertIn("deleteProjectV2Item", payload["query"])
+        self.assertEqual(payload["variables"], {
+            "projectId": "PVT_kwDOAAAAAA", "itemId": "PVTI_DRAFT1",
+        })
+
+    def test_delete_draft_projection_refuses_item_id_mismatch(self):
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
+        existing = response({"node": {"items": {
+            "nodes": [{"id": "PVTI_DRAFT1", "content": {
+                "__typename": "DraftIssue", "body": body,
+            }}],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", return_value=existing) as mocked:
+            with self.assertRaises(GitHubProjectsError) as caught:
+                self.client.delete_draft_projection(
+                    "PVT_kwDOAAAAAA", "RelictSNG/Humshri-GPT#47", "PVTI_OTHER",
+                )
+        self.assertEqual(caught.exception.code, "draft_projection_item_id_mismatch")
+        self.assertEqual(mocked.call_count, 1)
+
+    def test_delete_draft_projection_recovers_ambiguous_mutation_by_reconciliation(self):
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
+        existing = response({"node": {"items": {
+            "nodes": [{"id": "PVTI_DRAFT1", "content": {
+                "__typename": "DraftIssue", "body": body,
+            }}],
+            "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        ambiguous = FakeResponse({"errors": [{"message": "ambiguous", "extensions": {"code": "INTERNAL"}}]})
+        empty = response({"node": {"items": {
+            "nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", side_effect=[existing, ambiguous, empty]) as mocked:
+            result = self.client.delete_draft_projection(
+                "PVT_kwDOAAAAAA", "RelictSNG/Humshri-GPT#47", "PVTI_DRAFT1",
+            )
+        self.assertTrue(result)
+        self.assertEqual(mocked.call_count, 3)
+
+    def test_delete_draft_projection_is_noop_when_pointer_is_absent(self):
+        empty = response({"node": {"items": {
+            "nodes": [], "pageInfo": {"hasNextPage": False, "endCursor": None},
+        }}})
+        with patch("urllib.request.urlopen", return_value=empty) as mocked:
+            result = self.client.delete_draft_projection(
+                "PVT_kwDOAAAAAA", "RelictSNG/Humshri-GPT#47", "PVTI_DRAFT1",
+            )
+        self.assertFalse(result)
+        self.assertEqual(mocked.call_count, 1)
+
     def test_duplicate_draft_projections_fail_closed(self):
         body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         payload = response({"node": {"items": {
