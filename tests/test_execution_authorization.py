@@ -1,7 +1,6 @@
 """Offline tests for the separate, fail-closed execution grant contract."""
 from __future__ import annotations
 
-import copy
 import unittest
 
 from tools.execution_authorization import evaluate_execution_authorization
@@ -91,7 +90,12 @@ class ExecutionAuthorizationTests(unittest.TestCase):
         for key in ("task_id", "issue_number", "manifest_sha256",
                     "source_commit_sha", "baseline_commit_sha"):
             candidate = grant()
-            candidate[key] = "different"
+            candidate[key] = (
+                48 if key == "issue_number" else
+                "OTHER-1" if key == "task_id" else
+                "d" * 64 if key == "manifest_sha256" else
+                "d" * 40
+            )
             with self.subTest(binding=key):
                 self.assertEqual(self.evaluate(auth_grant=candidate)["reason"], "grant_task_binding_mismatch")
 
