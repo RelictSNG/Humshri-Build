@@ -655,9 +655,10 @@ jobs:
           Path(sys.argv[1]).write_text(json.dumps(evidence, sort_keys=True, separators=(",", ":")) + "\n", encoding="utf-8")
           PY
           if [[ "$TEST_STATUS" -ne 0 ]]; then
-            if ! python3 tools/ci/gradle_failure_diagnostics.py "$STATE_DIR/candidate-gradle.log" >> "$GITHUB_STEP_SUMMARY"; then
-              echo "Gradle safe diagnostic: category=diagnostic_unavailable; raw_log=withheld" >> "$GITHUB_STEP_SUMMARY"
+            if ! diagnostic="$(python3 tools/ci/gradle_failure_diagnostics.py "$STATE_DIR/candidate-gradle.log")"; then
+              diagnostic="Gradle safe diagnostic: category=diagnostic_unavailable; raw_log=withheld"
             fi
+            printf '%s\\n' "$diagnostic" >> "$GITHUB_STEP_SUMMARY"
             echo "::error::Candidate Android unit tests failed; raw logs and source diagnostics withheld."
             exit "$TEST_STATUS"
           fi
