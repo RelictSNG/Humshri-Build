@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-end-to-end-94fca57f",
-  "source_ref": "feat/lease-v2-cas-consumption",
-  "expected_sha": "94fca57f32b16fd0cfc0098b7a7da22855a04ebc",
+  "request_id": "current-main-167dec25-baseline-4791a28",
+  "source_ref": "main",
+  "expected_sha": "167dec25e0a4e51ac0560deb0b2cf22a9f1e4544",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-shot offline validation of final Lease v2 manager/store end-to-end integration, grant consumption and lifecycle; restore canonical pin after checkout."
+  "reason": "Restore canonical private control-plane validation pin after the isolated lease-v2 CAS test run."
 }
