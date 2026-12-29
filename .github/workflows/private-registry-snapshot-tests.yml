@@ -1,0 +1,115 @@
+name: Private canonical registry snapshot tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/private-registry-snapshot-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-registry-snapshot-tests
+  cancel-in-progress: false
+
+jobs:
+  offline-tests:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact one-shot source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/private-registry-snapshot-test-request.json").read_text(encoding="utf-8"))
+          expected = {"schema_version", "enabled", "source_sha", "test_suite"}
+          if not isinstance(request, dict) or set(request) != expected:
+              raise SystemExit("PRIVATE_REGISTRY_TEST_REQUEST_INVALID")
+          if type(request["schema_version"]) is not int or request["schema_version"] != 1:
+              raise SystemExit("PRIVATE_REGISTRY_TEST_SCHEMA_INVALID")
+          if type(request["enabled"]) is not bool:
+              raise SystemExit("PRIVATE_REGISTRY_TEST_ENABLE_FLAG_INVALID")
+          if request["test_suite"] != "tests.agent_runtime.test_task_registry":
+              raise SystemExit("PRIVATE_REGISTRY_TEST_SUITE_INVALID")
+          if request["enabled"] and (not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"])):
+              raise SystemExit("PRIVATE_REGISTRY_TEST_SOURCE_SHA_INVALID")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+              if request["enabled"]:
+                  output.write("source_sha=" + request["source_sha"] + "\n")
+          print("PRIVATE_REGISTRY_TEST_REQUEST_VALIDATED" if request["enabled"] else "PRIVATE_REGISTRY_TEST_SKIPPED_DISABLED")
+          PY
+
+      - name: Checkout exact private source commit (read-only)
+        if: steps.request.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify source pin and run isolated registry tests
+        if: steps.request.outputs.enabled == 'true'
+        shell: bash
+        working-directory: private-source
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONNOUSERSITE: "1"
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_SOURCE_SHA" ]]; then
+            echo "PRIVATE_REGISTRY_TEST_SOURCE_PIN_MISMATCH"
+            exit 1
+          fi
+          python3 - <<'PY'
+          import contextlib
+          import io
+          import unittest
+          quiet = io.StringIO()
+          with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+              suite = unittest.defaultTestLoader.loadTestsFromName("tests.agent_runtime.test_task_registry")
+              result = unittest.TextTestRunner(stream=quiet, verbosity=0).run(suite)
+          print("PRIVATE_REGISTRY_TEST_SOURCE_PIN_VERIFIED=1")
+          print("PRIVATE_REGISTRY_TESTS=" + str(result.testsRun))
+          print("PRIVATE_REGISTRY_FAILURES=" + str(len(result.failures)))
+          print("PRIVATE_REGISTRY_ERRORS=" + str(len(result.errors)))
+          print("PRIVATE_REGISTRY_SKIPPED=" + str(len(result.skipped)))
+          if result.testsRun == 0 or not result.wasSuccessful():
+              print("PRIVATE_REGISTRY_TEST_RESULT=FAIL")
+              raise SystemExit(1)
+          print("PRIVATE_REGISTRY_TEST_RESULT=PASS")
+          PY
+
+      - name: Sanitized summary
+        if: always()
+        env:
+          ENABLED: ${{ steps.request.outputs.enabled }}
+        shell: bash
+        run: |
+          {
+            echo "## Private canonical registry offline tests"
+            echo
+            echo "- Request enabled: ${ENABLED:-false}"
+            echo "- Scope: exact-source offline task registry contract tests only."
+            echo "- No Projects token, private write token, inference, leases, repository mutation, artifacts, Android build or APK."
+            echo "- Private source and raw test output are not published."
+          } >> "$GITHUB_STEP_SUMMARY"
