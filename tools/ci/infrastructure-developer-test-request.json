@@ -1,5 +1,5 @@
 {
   "request_id": "infra-developer-tests-20261229-bba86fdc",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "bba86fdc400fca8660aca90f3e53b10b4f48ba90"
 }
