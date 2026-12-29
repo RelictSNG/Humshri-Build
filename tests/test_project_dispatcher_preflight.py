@@ -164,6 +164,10 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["ready_registry_blocked_count"], 2)
         self.assertEqual(report["ready_registry_candidate_count"], 0)
 
+    def test_validated_snapshot_is_idempotently_validatable(self):
+        validated = validate_registry_snapshot(registry_snapshot())
+        self.assertEqual(validate_registry_snapshot(validated), validated)
+
     def test_invalid_registry_snapshot_fails_closed(self):
         invalid = registry_snapshot()
         invalid["baseline_commit_sha"] = "not-a-sha"
