@@ -49,7 +49,7 @@ jobs:
               if key != "enabled" and request.get(key) != value:
                   raise SystemExit("PROJECT_TASK_PROJECTION_REQUEST_MISMATCH")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\\n")
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
           print("PROJECT_TASK_PROJECTION_ENABLED" if request["enabled"] else "PROJECT_TASK_PROJECTION_SKIPPED_DISABLED")
           PY
 
