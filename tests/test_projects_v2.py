@@ -147,21 +147,21 @@ class ProjectsV2Tests(unittest.TestCase):
 
 
     def test_source_issue_pointer_is_strict_and_versioned(self):
-        valid = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\nsummary=Crash on resume\\n"
+        valid = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nsummary=Crash on resume\n"
         self.assertEqual(parse_source_issue_pointer(valid), "RelictSNG/Humshri-GPT#47")
         self.assertIsNone(parse_source_issue_pointer(
-            "humshri_dispatch_schema=2\\nsource_issue=RelictSNG/Humshri-GPT#47"
+            "humshri_dispatch_schema=2\nsource_issue=RelictSNG/Humshri-GPT#47"
         ))
         self.assertIsNone(parse_source_issue_pointer(
-            "humshri_dispatch_schema=1\\nsource_issue=octocat/other#47"
+            "humshri_dispatch_schema=1\nsource_issue=octocat/other#47"
         ))
         self.assertIsNone(parse_source_issue_pointer(
-            "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\nsource_issue=RelictSNG/Humshri-GPT#48"
+            "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nsource_issue=RelictSNG/Humshri-GPT#48"
         ))
         self.assertIsNone(parse_source_issue_pointer("x" * 4097))
 
     def test_draft_projection_is_idempotent_when_present(self):
-        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         payload = response({"node": {"items": {
             "nodes": [{"id": "PVTI_DRAFT1", "content": {
                 "__typename": "DraftIssue", "title": "Session recovery", "body": body,
@@ -193,11 +193,11 @@ class ProjectsV2Tests(unittest.TestCase):
         self.assertIn("addProjectV2DraftIssue", payload["query"])
         self.assertEqual(
             payload["variables"]["body"],
-            "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\nsummary=Crash on resume\\n",
+            "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nsummary=Crash on resume\n",
         )
 
     def test_duplicate_draft_projections_fail_closed(self):
-        body = "humshri_dispatch_schema=1\\nsource_issue=RelictSNG/Humshri-GPT#47\\n"
+        body = "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n"
         payload = response({"node": {"items": {
             "nodes": [
                 {"id": "PVTI_DRAFT1", "content": {"__typename": "DraftIssue", "body": body}},
