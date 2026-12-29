@@ -1,9 +1,9 @@
 {
-  "request_id": "current-main-167dec25-baseline-4791a28",
-  "source_ref": "main",
-  "expected_sha": "167dec25e0a4e51ac0560deb0b2cf22a9f1e4544",
+  "request_id": "approval-preflight-proof-pr297-f5f1ce9a",
+  "source_ref": "feat/task-approval-preflight-proof",
+  "expected_sha": "f5f1ce9a6676b9c737056d3bf2f1e04e8e8c6098",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after documentation checkpoint PR #291; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Validate PR #297 exact private task-approval preflight proof and entrypoint; no inference, lease, repository writes, Project mutations or APK build."
 }
