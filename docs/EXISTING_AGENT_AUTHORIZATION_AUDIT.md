@@ -1,67 +1,133 @@
 # Existing Agent Pipeline Authorization — Evidence Audit
 
 **Date:** 2026-12-29  
-**Scope:** public Build workflow and request-side authorization primitives  
-**Outcome:** existing lease and stage sequencing can be reused, but the current public request gate is not an authenticated human grant.
+**Scope:** public Build workflow, private lease implementation and authorization boundary  
+**Outcome:** the existing lease is a useful per-Issue mutual-exclusion primitive, but it is not an authenticated execution grant. Its task fingerprint is narrower than the canonical task identity, and same-fingerprint failure recovery is intentionally restrictive.
 
-## Verified in the public Build repository
-
-### 1. Workflow entry and global serialization
+## 1. Public workflow and request gate
 
 File: `.github/workflows/public-agent-pipeline.yml`
 
 - Triggers: `workflow_dispatch` and a push to main changing `tools/ci/public-agent-pipeline-request.json`.
-- The workflow is restricted to `RelictSNG/Humshri-Build` on `refs/heads/main`.
-- A workflow-wide concurrency group `humshri-agent-global` is configured with `cancel-in-progress: false`.
-- The agent job requires the validated request output plus repository variables `HUMSHRI_ZERO_COST_CONFIRMED=true`, `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED=true`, and `HUMSHRI_AGENT_PIPELINE_ENABLED=true`.
-- The request currently checked into main has `execute=false`.
+- Restricted to `RelictSNG/Humshri-Build` on `refs/heads/main`.
+- Workflow-wide concurrency group `humshri-agent-global`, `cancel-in-progress: false`.
+- Agent job requires validated request output plus repository variables `HUMSHRI_ZERO_COST_CONFIRMED=true`, `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED=true`, and `HUMSHRI_AGENT_PIPELINE_ENABLED=true`.
+- Checked-in request currently has `execute=false`.
+- Workflow checks `lease_acquired=true` before Developer and `lease_renewed=true` before Reviewer.
 
-These controls are useful fail-closed gates, but the concurrency group serializes this workflow only; it is not proof of a durable cross-run task lease.
-
-### 2. Public request validator
+The concurrency group serializes this workflow, not all possible workflows or external writers. It is not a substitute for the durable lease.
 
 File: `tools/ci/agent_request.py`
 
-The validator checks an exact five-key request schema, explicit boolean `execute`, fixed source ref `main`, fixed application baseline ref and SHA, and valid commit SHA formats. It returns the request's `execute` value.
+The request validator checks an exact five-key schema, explicit boolean `execute`, fixed source ref `main`, fixed application baseline ref/SHA and SHA formats. It does not authenticate a human approval, bind a task/Issue/manifest/write scope, expire a grant or prove one-shot consumption. The request boolean is an execution switch, not a human authorization credential.
 
-It does not authenticate a human approval, bind an Issue/task/manifest/write scope, expire a grant, or prove one-shot consumption. The source and baseline pins are valuable integrity constraints but are not an execution authorization by themselves.
+## 2. Private lease implementation inspected
 
-### 3. Existing private lease call
+Private source files on `main`:
+- `tools/agent_runtime/agent_lease.py`
+- `tools/agent_runtime/run_issue_lease.py`
+- `tools/agent_runtime/run_issue_lease_renew.py`
+- `tests/agent_runtime/test_agent_lease.py`
+- `tests/agent_runtime/test_run_issue_lease.py`
+- `tests/agent_runtime/test_run_issue_lease_renew.py`
 
-The public workflow calls the private-source module:
+### 2.1 Atomicity and ownership
 
-- `tools.agent_runtime.run_issue_lease` after a successful Planner result;
-- `tools.agent_runtime.run_issue_lease_renew` before independent review.
+The store is fixed to `RelictSNG/Humshri-GPT`, branch `agent-state`, and one path per Issue: `.humshri/leases/issue-N.json`.
 
-The workflow checks the sanitized `lease_acquired=true` / `lease_renewed=true` outputs before allowing downstream stages. It withholds Developer execution when the lease is not acquired.
+- Reads validate exact API URL, path, encoding, blob SHA and strict JSON.
+- Writes use the GitHub Contents API. Existing records are updated with the previously read blob SHA; initial creation omits the SHA and relies on create-only semantics.
+- HTTP 409/422 and a lost compare-and-swap return a conflict. The manager fails closed rather than retrying blindly.
+- Lease ownership includes GitHub workflow run ID, run attempt and task fingerprint.
+- Same run/attempt acquisition is idempotent while its lease remains active. A different run cannot take an active lease for the same fingerprint.
+- Renewal and phase transitions re-read the record and compare-and-swap its blob SHA. Stale owners and concurrent updates are rejected.
 
-The private implementation of these modules was not independently inspected in this audit. Therefore atomic uniqueness, expiry semantics, stale-lease recovery, idempotency, task binding, and one-shot consumption remain **unverified**. Do not infer these properties from the module names or workflow step labels.
+**Assessment:** the implementation provides optimistic atomic mutual exclusion at the GitHub Contents blob level, assuming GitHub's documented SHA update/create semantics. It is not a general distributed lock and no live concurrent race was run in this audit. Unit tests cover simulated lost-CAS behavior, not an actual multi-run GitHub race.
 
-### 4. Existing review is not human approval
+### 2.2 What the task fingerprint actually binds
 
-The workflow invokes `tools.agent_runtime.run_reviewer_agent` using an independent Cloudflare Workers AI model after tests and lease renewal. The workflow gates attestation/publication on `review_approved=true`.
+`task_fingerprint()` hashes only:
+- fixed repository identity;
+- Issue number;
+- Issue `updated_at`;
+- baseline ref;
+- baseline commit SHA.
 
-This is an independent automated review stage, not an authenticated human approval. No GitHub Environment or required-reviewer protection was found in the public workflow. Do not reuse the Reviewer result as the human authorization grant.
+It does **not** persist or hash the canonical task ID, task-registry blob SHA, task-manifest SHA-256, source-file blob digests, candidate write allowlist or acceptance gates.
 
-## Integration decision
+The acquisition entrypoint compensates at acquisition time: it validates the plan's task context and manifest digest, re-runs `verify_ready_task` against the pinned registry/baseline, compares the canonical manifest, and re-fetches the Issue title/update timestamp. Renewal re-runs canonical ready-task verification and checks manifest equality and Issue freshness.
 
-Reuse the existing private lease and renewal interfaces only after inspecting their private implementation and proving:
+This means the caller validates more task context than the durable lease record itself binds. A lease record alone cannot prove which exact manifest, registry blob or write scope was authorized. This is a material gap for a future grant contract, even though the current call sites perform fresh validation before acquisition/renewal.
 
-1. atomic task-scoped acquisition under concurrent runs;
-2. lease owner binding to repository, task/Issue, manifest digest, source SHA and baseline SHA;
-3. bounded expiry, renewal and safe stale-lease recovery;
-4. idempotent retry behavior and exactly-once grant consumption;
-5. refusal on stale, closed, superseded or mismatched task proof;
-6. safe release/terminal-state handling after every failure path.
+### 2.3 Expiry, recovery and terminal states
 
-Before any agent run, add an authenticated human approval boundary on the trusted Build host. Prefer a protected GitHub Environment with required reviewers, provided the account's existing settings support it. The workflow must only construct a short-lived grant after that gate has been passed. The protected environment result must be bound to the exact task and stage; a request-file boolean or user-editable workflow input is not equivalent.
+- Lease durations are bounded to 60–2700 seconds; the public acquisition uses 900 seconds and renewal extends to 2700 seconds.
+- Renewal requires the same run ID, run attempt and fingerprint, and an unexpired nonterminal lease.
+- The state machine requires evidence digests for PATCH_PROPOSED, TESTED and REVIEWED; publication records an exact PR number/URL.
+- PR_OPEN can transition to MERGED or FAILED only with the recorded PR identity for merge.
+- PR_OPEN, MERGED and FAILED clear the expiry.
+- An expired lease with an unchanged fingerprint cannot be acquired by a different workflow run. A higher manual attempt of the same run ID can reset it; a different run requires an Issue update or baseline change.
+- A FAILED record with the same fingerprint also blocks a different run. There is no delete/release operation in this lease manager.
 
-Then adapt the already existing durable lease operation to consume that exact grant atomically. Do not add a second parallel lease system unless inspection proves the current one cannot meet the requirements.
+**Assessment:** this is fail-closed but can strand an unchanged task after a crashed/failed run. Recovery is deliberately not automatic. Do not silently relax this rule; a future recovery protocol needs authenticated operator intent, stale-owner proof and a tested fencing mechanism.
 
-## Current safety state
+### 2.4 State not proven
 
-- Public request file: `execute=false`.
-- No new execution trigger or grant issuer was added by this audit.
-- No Project field writes, lease acquisition, agent invocation, inference or Android build.
-- The standalone evaluator in `tools/execution_authorization.py` remains an offline contract and never sets `execution_authorized=true`.
+This code inspection does not establish:
+- branch protection or write-access restrictions on `agent-state`;
+- a live concurrent workflow race against GitHub;
+- exactly-once consumption of a human grant (no grant ID/nonce/consumed marker exists);
+- authenticated human approval (no protected Environment approval is wired in the inspected public workflow);
+- durable lease binding to manifest/source/write-scope digests;
+- all failure paths reliably reaching FAILED (that requires end-to-end workflow and fault-injection evidence).
+
+## 3. Entry-point checks and stale task refusal
+
+`run_issue_lease.py`:
+- requires trusted default-branch code and fixed target repository identity;
+- accepts a READY plan only;
+- validates exact task-context keys, manifest SHA-256, Issue identity, task ID, priority, target build, registry blob SHA, pinned baseline and source/write-scope subsets;
+- revalidates the canonical registry task and manifest against the pinned baseline immediately before acquiring;
+- re-fetches Issue title and `updated_at` before the lease write.
+
+`run_issue_lease_renew.py`:
+- requires trusted default-branch code and a READY plan;
+- revalidates canonical task identity/registry blob/baseline and manifest equality;
+- re-fetches Issue `updated_at`;
+- renews only the current run ID/attempt/fingerprint.
+
+`verify_ready_task` requires the task to remain eligible in the canonical registry and the baseline ref to remain at the pinned SHA. This rejects a task that is no longer registry-ready or whose baseline moved. The lease fingerprint itself remains narrower as described above.
+
+## 4. Human approval and execution authorization
+
+The independent Reviewer stage is automated model review, not human approval. The public workflow inspected here contains no protected GitHub Environment with required reviewers.
+
+The separate Build-side `tools/execution_authorization.py` contract remains offline and correctly returns `execution_authorized=false`; a caller-supplied JSON boolean is not authenticated approval. No grant issuer, protected approval boundary, atomic grant consumption or evaluator-to-agent wiring was found in the inspected path.
+
+**Decision:** reuse the current lease as a mutual-exclusion primitive, but do not treat it as an authorization grant. Before any agent run, the trusted Build host must obtain authenticated human approval (preferably a protected Environment with required reviewers, if available), construct a short-lived grant bound to the exact task/manifest/source/baseline/scope/stage, and consume it atomically before agent start. The lease record should be strengthened to persist/bind those exact identity digests, or the grant must be independently revalidated at every stage with a non-replayable consumption record.
+
+Do not add a parallel lease system before deciding whether the existing record/schema can be safely evolved. Do not weaken stale-lease recovery without an explicit authenticated recovery design.
+
+## 5. Verification and safety state
+
+The inspected source includes unit tests for:
+- same-run idempotency and different-run exclusion;
+- expired lease behavior and higher workflow attempts;
+- renewal, phase transitions and evidence digest gates;
+- stale owner rejection and compare-and-swap loss;
+- fixed store path/branch, SHA updates, malformed responses and redirect refusal;
+- acquisition/renewal entrypoint revalidation of canonical task/Issue state.
+
+These are source-level test cases, not a fresh test execution in this audit.
+
+- Public request file remains `execute=false`.
+- No lease was acquired or modified during this audit.
+- No Project writes, agent invocation, model inference, Android build or paid service call.
 - Production execution remains disabled.
+
+## 6. Next engineering work
+
+1. Inspect actual GitHub branch/ruleset configuration for `agent-state` and the public workflow's ability to use protected Environment reviewers; do not infer settings from repository files.
+2. Add adversarial tests for registry/manifest identity changes while Issue timestamp and baseline remain unchanged, and for safe stale-lease recovery design.
+3. Design a grant-to-lease binding with exact task ID, registry SHA, manifest digest, source digest set, write scope, stage, expiry and one-shot nonce; preserve `execution_authorized=false` until a trusted host verifies approval and consumption.
+4. Only then consider connecting the authorization evaluator to a gated execution workflow. Keep every execution gate disabled until the trust boundary is proven.
