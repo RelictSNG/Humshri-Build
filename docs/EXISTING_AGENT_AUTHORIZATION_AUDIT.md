@@ -74,10 +74,10 @@ This means the caller validates more task context than the durable lease record 
 ### 2.4 State not proven
 
 This code inspection does not establish:
-- branch protection or write-access restrictions on `agent-state`;
+- branch protection or write-access restrictions on `agent-state` (the private branch-protection API returned 403 `Resource not accessible by integration`);
 - a live concurrent workflow race against GitHub;
 - exactly-once consumption of a human grant (no grant ID/nonce/consumed marker exists);
-- authenticated human approval (no protected Environment approval is wired in the inspected public workflow);
+- actual protected Environment reviewer configuration (no Environment approval is declared in the inspected workflow YAML, and the Environments endpoint is not exposed to this connector);
 - durable lease binding to manifest/source/write-scope digests;
 - all failure paths reliably reaching FAILED (that requires end-to-end workflow and fault-injection evidence).
 
@@ -127,7 +127,7 @@ These are source-level test cases, not a fresh test execution in this audit.
 
 ## 6. Next engineering work
 
-1. Inspect actual GitHub branch/ruleset configuration for `agent-state` and the public workflow's ability to use protected Environment reviewers; do not infer settings from repository files.
+1. Obtain an authorized read of actual GitHub branch/ruleset configuration for `agent-state` and protected Environment reviewer settings. Current connector reads are blocked (private branch protection 403; Environments endpoint not exposed), so these settings remain unknown.
 2. Add adversarial tests for registry/manifest identity changes while Issue timestamp and baseline remain unchanged, and for safe stale-lease recovery design.
 3. Design a grant-to-lease binding with exact task ID, registry SHA, manifest digest, source digest set, write scope, stage, expiry and one-shot nonce; preserve `execution_authorized=false` until a trusted host verifies approval and consumption.
 4. Only then consider connecting the authorization evaluator to a gated execution workflow. Keep every execution gate disabled until the trust boundary is proven.
