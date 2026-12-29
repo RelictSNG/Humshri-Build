@@ -1,0 +1,155 @@
+name: Humshri infrastructure Developer offline tests
+
+# Trusted workflow on public main only. It fetches one exact private commit
+# using a read-only token; no private source, raw logs, or test output is published.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/infrastructure-developer-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infrastructure-developer-offline-tests
+  cancel-in-progress: false
+
+jobs:
+  offline-tests:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate one-shot exact source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          path = Path("tools/ci/infrastructure-developer-test-request.json")
+          request = json.loads(path.read_text(encoding="utf-8"))
+          expected = {"request_id", "enabled", "source_sha"}
+          if not isinstance(request, dict) or set(request) != expected:
+              raise SystemExit("Invalid offline test request shape.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"infra-developer-tests-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Invalid offline test request ID.")
+          if request["enabled"] is not True:
+              raise SystemExit("Offline test request is disabled.")
+          if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Invalid exact private source SHA.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + request["source_sha"] + "\\n")
+          print("Validated one-shot offline test request; inference and writes remain disabled.")
+
+      - name: Checkout exact private source commit (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact source pin
+        id: source
+        shell: bash
+        working-directory: private-source
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          expected="${{ steps.request.outputs.source_sha }}"
+          if [[ "$actual" != "$expected" ]]; then
+            echo "::error::Private source checkout did not match the requested commit."
+            exit 1
+          fi
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Verified exact private source commit: $actual"
+
+      - name: Compile and run only isolated Developer offline tests
+        id: tests
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONNOUSERSITE: "1"
+        run: |
+          set -euo pipefail
+          cd private-source
+          python3 - <<'PY'
+          import contextlib
+          import io
+          import pathlib
+          import sys
+          import unittest
+
+          compile_paths = [
+              "tools/agent_runtime/infrastructure_patch_validator.py",
+              "tools/agent_runtime/infrastructure_developer.py",
+              "tools/agent_runtime/run_infrastructure_developer.py",
+              "tools/agent_runtime/infrastructure_issue_intake.py",
+              "tools/agent_runtime/infrastructure_task.py",
+              "tools/agent_runtime/secret_scanner.py",
+              "tools/agent_protocol/tool_executor.py",
+              "tests/agent_runtime/test_infrastructure_developer.py",
+          ]
+          quiet = io.StringIO()
+          try:
+              with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+                  for name in compile_paths:
+                      source = pathlib.Path(name).read_text(encoding="utf-8")
+                      compile(source, name, "exec")
+                  suite = unittest.defaultTestLoader.discover(
+                      "tests/agent_runtime",
+                      pattern="test_infrastructure_developer.py",
+                  )
+                  result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(suite)
+          except BaseException as exc:
+              print("INFRA_DEVELOPER_TEST_RESULT=ERROR")
+              print("INFRA_DEVELOPER_TEST_ERROR_TYPE=" + type(exc).__name__)
+              raise SystemExit(1)
+
+          print("INFRA_DEVELOPER_TESTS=" + str(result.testsRun))
+          print("INFRA_DEVELOPER_FAILURES=" + str(len(result.failures)))
+          print("INFRA_DEVELOPER_ERRORS=" + str(len(result.errors)))
+          print("INFRA_DEVELOPER_SKIPPED=" + str(len(result.skipped)))
+          for test, _ in result.failures:
+              print("FAILED_TEST=" + test.id().split(".")[-1])
+          for test, _ in result.errors:
+              print("ERROR_TEST=" + test.id().split(".")[-1])
+          if not result.wasSuccessful() or result.testsRun == 0:
+              print("INFRA_DEVELOPER_TEST_RESULT=FAIL")
+              raise SystemExit(1)
+          print("INFRA_DEVELOPER_TEST_RESULT=PASS")
+          PY
+
+      - name: Final sanitized summary
+        if: always()
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        shell: bash
+        run: |
+          {
+            echo "## Infrastructure Developer offline validation"
+            echo
+            echo "- Exact private source commit: ${SOURCE_SHA:-not checked out}"
+            echo "- Test step outcome: ${TEST_OUTCOME:-not started}"
+            echo "- Scope: isolated infrastructure Developer test module only."
+            echo "- No inference, lease, repository write, artifact upload, APK build, or app tests."
+            echo "- Private source, raw test output, and source excerpts were not published."
+          } >> "$GITHUB_STEP_SUMMARY"
