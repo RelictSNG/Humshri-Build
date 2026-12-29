@@ -123,7 +123,7 @@ task-bound, short-lived, one-shot capability:
 6. Merge/release remain separately gated by tested evidence and repository
    policy; physical-device tasks cannot be completed from emulator-only evidence.
 
-Project Lifecycle is workflow visibility, not an authorization primitive: `Ready` expresses queue intent, while the trusted policy gate independently proves whether a task is executable. A card status must never mint or widen an execution grant.
+Project Lifecycle is workflow visibility, not an authorization primitive: `Ready` expresses queue intent, while the trusted policy gate independently proves whether a task is executable. A card status must never mint or widen an execution grant. Once a canonical task is marked `Ready`, the system should attempt it automatically when machine policy and resource budgets permit; no separate human approval step follows.
 
 This is not an unrestricted autonomous agent. The machine policy gate is the
 authorization mechanism: it grants only bounded capabilities for
