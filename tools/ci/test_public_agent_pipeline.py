@@ -401,7 +401,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             for credential in ("HUMSHRI_PRIVATE_WRITE_TOKEN", "HUMSHRI_SOURCE_READ_TOKEN", "CLOUDFLARE_API_TOKEN", "GEMINI_API_KEY"):
                 self.assertNotIn(credential, block)
         write_stages = (
-            "Acquire private durable lease",
+            "Acquire task-bound schema-v2 lease before Planner",
             "Renew lease before candidate environment setup",
             "Renew lease before candidate tests",
             "Renew lease before independent review",
@@ -417,7 +417,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_secret_bearing_stages_are_skipped_when_upstream_gate_is_false(self):
         required_gates = (
             "if: steps.queue.outputs.task_ready == 'true'",
-            "if: steps.plan.outputs.plan_ready == 'true'",
+            "if: steps.plan.outputs.plan_ready == 'true' && vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'",
             "if: steps.lease.outputs.lease_acquired == 'true'",
             "if: steps.developer.outputs.proposal_ready == 'true'",
             "if: steps.bundle.outputs.bundle_ready == 'true'",
@@ -447,6 +447,14 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_only_canonical_queue_can_choose_task(self):
         self.assertIn("python3 -m tools.agent_runtime.run_issue_queue", WORKFLOW)
+        lease_v2 = step_block("Acquire task-bound schema-v2 lease before Planner")
+        planner = step_block("Create bounded plan (Cloudflare only)")
+        self.assertIn("python3 -m tools.agent_runtime.run_issue_lease_v2", lease_v2)
+        self.assertIn("HUMSHRI_PRIVATE_WRITE_TOKEN", lease_v2)
+        self.assertLess(WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"), WORKFLOW.index("Create bounded plan (Cloudflare only)"))
+        self.assertIn("vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'", WORKFLOW)
+        self.assertIn("if: steps.lease.outputs.lease_acquired == 'true'", planner)
+        self.assertNotIn("python3 -m tools.agent_runtime.run_issue_lease ", WORKFLOW)
         self.assertIn('HUMSHRI_TRIGGER_ISSUE_NUMBER: ""', WORKFLOW)
         self.assertNotIn("workflow_dispatch.inputs", WORKFLOW)
         self.assertNotIn("issue_number:", WORKFLOW)
