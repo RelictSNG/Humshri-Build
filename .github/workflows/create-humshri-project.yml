@@ -75,17 +75,16 @@ jobs:
           def gql(query, variables=None):
               result = call("https://api.github.com/graphql", {"query": query, "variables": variables or {}})
               if result.get("errors"):
-                  codes = []
-                  for error in result["errors"]:
-                      code = ((error.get("extensions") or {}).get("code") or "GRAPHQL_ERROR")
-                      codes.append(str(code).upper())
-                  messages = []
-        for error in result["errors"][:3]:
-            message = re.sub(r"[^A-Za-z0-9 _.:/-]", "", str(error.get("message") or "unknown"))
-            messages.append(message[:180])
-        safe_detail = " | ".join(messages)
-        raise RuntimeError("PROJECT_CREATE_GRAPHQL_" + "_".join(codes[:3]) + ":" + safe_detail)
-              data = result.get("data")
+              codes = []
+              messages = []
+              for error in result["errors"][:3]:
+                  code = ((error.get("extensions") or {}).get("code") or "GRAPHQL_ERROR")
+                  codes.append(str(code).upper())
+                  message = re.sub(r"[^A-Za-z0-9 _.:/-]", "", str(error.get("message") or "unknown"))
+                  messages.append(message[:180])
+              safe_detail = " | ".join(messages)
+              raise RuntimeError("PROJECT_CREATE_GRAPHQL_" + "_".join(codes[:3]) + ":" + safe_detail)
+    data = result.get("data")
               if not isinstance(data, dict):
                   raise RuntimeError("PROJECT_CREATE_GRAPHQL_NO_DATA")
               return data
