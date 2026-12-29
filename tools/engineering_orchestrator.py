@@ -1,8 +1,4 @@
-"""Deterministic, side-effect-free scheduler for parallel engineering tasks.
-
-The scheduler plans work only. It never grants execution permission, calls agents,
-mutates GitHub Projects, or changes task/lease state.
-"""
+"""Deterministic, side-effect-free scheduler for parallel engineering tasks."""
 from __future__ import annotations
 
 import posixpath
@@ -13,7 +9,8 @@ _TASK_ID = re.compile(r"^[A-Z][A-Z0-9-]{2,63}$")
 _WORKER = re.compile(r"^[a-z][a-z0-9_-]{1,31}$")
 _PRIORITIES = {"P0": 0, "P1": 1, "P2": 2, "P3": 3}
 _STATES = {"ready", "in_progress", "blocked", "done"}
-_FIELDS = {"task_id", "status", "priority", "depends_on", "write_paths", "worker", "required_gates"}
+_REPOSITORIES = {"RelictSNG/Humshri-GPT", "RelictSNG/Humshri-Build"}
+_FIELDS = {"task_id", "repository", "status", "priority", "depends_on", "write_paths", "worker", "required_gates"}
 
 
 class OrchestratorError(ValueError):
@@ -50,6 +47,8 @@ def _validate(tasks: Sequence[Mapping[str, Any]], gates: Mapping[str, bool]) -> 
         task_id = task["task_id"]
         if not isinstance(task_id, str) or not _TASK_ID.fullmatch(task_id) or task_id in by_id:
             raise OrchestratorError("task_id_invalid_or_duplicate")
+        if task["repository"] not in _REPOSITORIES:
+            raise OrchestratorError("repository_not_allowlisted")
         if not isinstance(task["status"], str) or task["status"] not in _STATES:
             raise OrchestratorError("task_status_invalid")
         if not isinstance(task["priority"], str) or task["priority"] not in _PRIORITIES:
@@ -93,12 +92,8 @@ def _validate(tasks: Sequence[Mapping[str, Any]], gates: Mapping[str, bool]) -> 
     return by_id
 
 
-def build_schedule(
-    tasks: Sequence[Mapping[str, Any]],
-    *,
-    gates: Mapping[str, bool],
-    max_parallel: int = 3,
-) -> dict[str, Any]:
+def build_schedule(tasks: Sequence[Mapping[str, Any]], *, gates: Mapping[str, bool],
+                   max_parallel: int = 3) -> dict[str, Any]:
     """Return deterministic sequential waves of non-conflicting ready tasks."""
     if type(max_parallel) is not int or not 1 <= max_parallel <= 16:
         raise OrchestratorError("max_parallel_invalid")
@@ -117,23 +112,19 @@ def build_schedule(
 
     waves: list[list[str]] = []
     while True:
-        candidates = [
-            task_id for task_id in pending
-            if task_id not in blocked and set(by_id[task_id]["depends_on"]).issubset(completed)
-        ]
+        candidates = [task_id for task_id in pending if task_id not in blocked
+                      and set(by_id[task_id]["depends_on"]).issubset(completed)]
         candidates.sort(key=lambda item: (_PRIORITIES[by_id[item]["priority"]], item))
         if not candidates:
             break
 
         wave: list[str] = []
-        occupied_paths: set[str] = set()
+        occupied_paths: set[tuple[str, str]] = set()
         occupied_workers: set[str] = set()
         for task_id in candidates:
             task = by_id[task_id]
-            paths = set(task["write_paths"])
-            if len(wave) >= max_parallel:
-                continue
-            if paths & occupied_paths or task["worker"] in occupied_workers:
+            paths = {(task["repository"], path) for path in task["write_paths"]}
+            if len(wave) >= max_parallel or paths & occupied_paths or task["worker"] in occupied_workers:
                 continue
             wave.append(task_id)
             occupied_paths.update(paths)
