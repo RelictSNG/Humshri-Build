@@ -47,12 +47,13 @@ class ProjectsV2Tests(unittest.TestCase):
 
     def test_project_schema_discovery(self):
         payload = response({"user": {"projectV2": {
-            "id": "PVT_kwDOAAAAAA", "title": "Humshri Planner",
+            "id": "PVT_kwDOAAAAAA", "title": "Humshri Planner", "public": False,
             "fields": {"nodes": []},
         }}})
         with patch("urllib.request.urlopen", return_value=payload):
             project = self.client.get_project("user", "RelictSNG", 7)
         self.assertEqual(project["title"], "Humshri Planner")
+        self.assertFalse(project["public"])
 
     def test_existing_issue_is_not_added_twice(self):
         payload = response({"node": {"items": {
