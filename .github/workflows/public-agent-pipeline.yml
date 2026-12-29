@@ -361,7 +361,7 @@ jobs:
         run: |
           set -euo pipefail
           echo "plan_ready=false" >> "$GITHUB_OUTPUT"
-          if [[ "$(cat "$STATE_DIR/status")" != "ready" ]]; then exit 0; fi
+          if [[ "$(cat "$STATE_DIR/status")" != "leased_v2" ]]; then exit 0; fi
           HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
           export HUMSHRI_ISSUE_NUMBER
           HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
@@ -869,7 +869,7 @@ jobs:
             no_task) echo "No registry-approved task was ready; no model, lease or write stage ran." ;;
             blocked|lease_blocked|review_rejected) echo "Pipeline stopped at a fail-closed gate; no Draft PR was published." ;;
             published) echo "Pipeline completed: a reviewed private Draft PR was published." ;;
-            ready|planned|leased|proposal_ready|bundled|test_lease_renewed|tested|review_lease_renewed|review_approved|attested)
+            ready|leased_v2|planned|leased|proposal_ready|bundled|test_lease_renewed|tested|review_lease_renewed|review_approved|attested)
               echo "Pipeline stopped before publication (stage=$status); no Draft PR was published." ;;
             *) echo "Pipeline did not complete; private diagnostics were withheld." ;;
           esac
