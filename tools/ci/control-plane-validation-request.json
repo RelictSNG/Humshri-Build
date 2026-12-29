@@ -1,7 +1,7 @@
 {
-  "request_id": "current-main-acc2df33-baseline-224721f1",
+  "request_id": "current-main-9f145293-baseline-224721f1",
   "source_ref": "main",
-  "expected_sha": "acc2df332dfd05d9e94ed47825fcf57fa48e5550",
+  "expected_sha": "9f145293080395f4797f3f4e49cc90bed5c1d2b9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "224721f1c79d238b7aa2384d899ebb05e5304ca2",
   "suite": "full-python-agent-and-project-state-tests",
