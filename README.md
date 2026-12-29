@@ -45,7 +45,7 @@ The test build currently targets Android 8.0 (Oreo) and newer. Android may ask y
 - APK SHA-256: `4145887ee0f0c2f37f05ec4f1b54cb39306293e0815c461c748ba4fed3e536e3`.
 - APK size: 221,716,846 bytes.
 - The exact source revision passed **70/70 JUnit tests** across eight test suites. GeckoView actor/omni patch integrity, package/version, and signing-certificate checks passed.
-- Emulator smoke for this existing artifact is still pending. Candidate 0.002.0046 also requires POCO X4 GT acceptance.
+- Emulator smoke attempt #1 failed during emulator startup because software TCG was not enabled; APK installation and launch did not occur. Candidate 0.002.0046 still requires a successful emulator smoke and POCO X4 GT acceptance.
 - Physical-device status: **0.002.0045 was rejected for PiP quality**. Do not interpret CI success as proof that PiP or background playback is fixed.
 - YouTube preroll ads are not blocked by this candidate; ad-blocking is a separate unfinished feature.
 
@@ -104,7 +104,7 @@ The $0 policy excludes paid runners, paid API overages, paid fallbacks and self-
 - Read-only queue dry-run #60 (run [#52528960138](https://github.com/RelictSNG/Humshri-Build/actions/runs/52528960138)) completed successfully, verified the exact validation attestation and private source, and found one registry-approved ready task. It performed no lease acquisition, agent-state write, model inference, candidate/review/attestation/publication, or Project mutation.
 - Guardian, Zizmor, Scorecard and Gradle dependency submission triggered by the merge also completed successfully.
 - Production execution remains disabled (`execute: false`); Planner-only request remains disabled (`enabled: false`); recorded `HUMSHRI_ZERO_COST_CONFIRMED` remains false. No current agent or model run is authorized. Do not infer activation from a successful read-only dry-run.
-- No Android build was run. Latest public APK candidate remains 0.002.0046 pending emulator smoke and POCO X4 GT acceptance; this queue/control-plane work does not change its device-test status.
+- No Android build was run. Latest public APK candidate remains 0.002.0046; its emulator smoke failed before install/launch and POCO X4 GT acceptance remains pending. This queue/control-plane work does not change its device-test status.
 
 ## Live agent execution checkpoint (2026-12-29)
 
