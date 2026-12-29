@@ -268,6 +268,7 @@ def _validation_attestation(validation_request: dict[str, Any], token: str, now:
         if valid:
             return {
                 "valid": True,
+                "fresh": True,
                 "private_source_sha": expected_source,
                 "application_baseline_sha": expected_baseline,
                 "workflow_commit": run["head_sha"],
@@ -310,6 +311,7 @@ def evaluate_snapshot(
         attestation = validation_attestation or {}
         exact_infra_attestation = (
             attestation.get("valid") is True
+            and attestation.get("fresh") is True
             and attestation.get("private_source_sha") == private_main
             and attestation.get("application_baseline_sha") == baseline_head
             and validation_request.get("source_ref") == "main"
