@@ -9,6 +9,9 @@ on:
       - "docs/REPOSITORY_GUARDIAN.md"
       - "tools/repository_guardian.py"
       - "tests/test_repository_guardian.py"
+      - "tests/test_gradle_failure_diagnostics.py"
+      - "tools/ci/gradle_failure_diagnostics.py"
+      - ".github/workflows/public-agent-pipeline.yml"
   push:
     branches: [main]
   schedule:
