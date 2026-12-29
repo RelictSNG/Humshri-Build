@@ -461,6 +461,16 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotIn("workflow_dispatch.inputs", WORKFLOW)
         self.assertNotIn("issue_number:", WORKFLOW)
 
+    def test_v2_planner_to_developer_status_handoff_is_consistent(self):
+        planner = step_block("Create bounded plan (Cloudflare only)")
+        developer = step_block("Generate bounded Developer proposal (Cloudflare only)")
+        self.assertIn("printf 'planned\\n' > \"$STATE_DIR/status\"", planner)
+        self.assertIn('if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi', developer)
+        self.assertNotIn('!= "leased"', developer)
+        # Downstream remains fail-closed until all Lease v2 consumers and
+        # lifecycle transitions have passed the exact-source validation suite.
+        self.assertIn("vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'", developer)
+
     def test_ordered_stages_and_draft_only_publication(self):
         stages = [
             "Select one canonical registry-approved task",
