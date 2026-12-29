@@ -25,7 +25,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "source_ref": "main",
             "source_sha": "a" * 40,
             "application_baseline_ref": "ci/humshri-0045-baseline",
-            "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
+            "application_baseline_sha": "224721f1c79d238b7aa2384d899ebb05e5304ca2",
         }
         disabled = dict(base, execute=False)
         enabled = dict(base, execute=True)
@@ -38,6 +38,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             dict(base, execute=0),
             {**disabled, "unexpected": True},
             {**disabled, "source_sha": "not-a-sha"},
+            {**disabled, "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece"},
         ):
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 validate_request(invalid)
@@ -55,7 +56,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIs(type(pipeline.get("execute")), bool)
         expected_sha = pipeline["source_sha"]
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
-        baseline_sha = "30ac49c57c9575a587b18b5d167bfddacacdcece"
+        baseline_sha = "224721f1c79d238b7aa2384d899ebb05e5304ca2"
         self.assertEqual(pipeline["source_sha"], expected_sha)
         validation_ref = validation.get("source_ref")
         if validation_ref == pipeline.get("source_ref") == "main":

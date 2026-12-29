@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 from typing import Any
 
-BASELINE_SHA = "30ac49c57c9575a587b18b5d167bfddacacdcece"
+BASELINE_SHA = "224721f1c79d238b7aa2384d899ebb05e5304ca2"
 REQUIRED_KEYS = {
     "source_ref", "source_sha", "application_baseline_ref",
     "application_baseline_sha", "execute",
