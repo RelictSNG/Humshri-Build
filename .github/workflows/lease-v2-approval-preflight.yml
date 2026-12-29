@@ -48,7 +48,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 8a5f29d19b1d94671922baba1079abd637a8cd9e
+          ref: 461c699c3f75ca11b494106a35c43fec95f9dd44
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 1
@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "8a5f29d19b1d94671922baba1079abd637a8cd9e"
+          test "$(git rev-parse HEAD)" = "461c699c3f75ca11b494106a35c43fec95f9dd44"
           echo "Exact private approval-preflight source pin verified."
 
       - name: Select one canonical task and build sanitized descriptor
@@ -69,7 +69,7 @@ jobs:
         working-directory: private-source
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
-          HUMSHRI_PRIVATE_SOURCE_SHA: 8a5f29d19b1d94671922baba1079abd637a8cd9e
+          HUMSHRI_PRIVATE_SOURCE_SHA: 461c699c3f75ca11b494106a35c43fec95f9dd44
           GITHUB_RUN_ID: ${{ github.run_id }}
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           GITHUB_REF: ${{ github.ref }}
