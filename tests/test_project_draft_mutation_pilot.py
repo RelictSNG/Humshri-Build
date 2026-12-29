@@ -70,7 +70,7 @@ class ProjectDraftMutationPilotTests(unittest.TestCase):
         self.assertEqual(result["result"], "reversible_project_draft_pilot_passed")
         self.assertIsNone(client.item)
         self.assertEqual(client.calls, [
-            "get_project", "find", "find", "add", "find", "delete", "find",
+            "get_project", "find", "add", "find", "delete", "find",
         ])
 
     def test_write_permission_is_required_before_any_mutation(self):
