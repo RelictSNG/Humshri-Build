@@ -1,6 +1,6 @@
 {
   "request_id": "pr288-state-refresh-validation",
-  "source_ref": "maintenance/refresh-project-state-20261229",
+  "source_ref": "validation/state-refresh-pr288",
   "expected_sha": "4190ceec8a253e1656858a613cc181761f17cd69",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
