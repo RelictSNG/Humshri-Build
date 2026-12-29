@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-lifecycle-aa9c81ec",
+  "request_id": "lease-v2-final-6b8e8e6d",
   "source_ref": "feat/lease-v2-cas-consumption",
-  "expected_sha": "aa9c81ecc167031b380eab8db6b5bb5a9ef7a5b6",
+  "expected_sha": "6b8e8e6dc74462f837dc857a5e5965f3ec6f6dcd",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-shot offline validation of Lease v2 CAS acquisition, store, renewal, transitions and terminal lifecycle; restore canonical pin after checkout."
+  "reason": "Final exact-SHA offline validation of Lease v2 CAS store, grant consumption, renewal, transitions, monotonic clock and adversarial tests; restore canonical pin after checkout."
 }
