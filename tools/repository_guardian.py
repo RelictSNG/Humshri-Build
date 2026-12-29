@@ -212,9 +212,11 @@ def _validation_attestation(validation_request: dict[str, Any], token: str, now:
                 "User-Agent": "Humshri-Repository-Guardian",
             },
         )
-        no_redirect = urllib.request.build_opener(
-            urllib.request.HTTPRedirectHandler()
-        )
+        class _NoRedirect(urllib.request.HTTPRedirectHandler):
+            def redirect_request(self, request, response, code, message, headers, new_url):
+                return None
+
+        no_redirect = urllib.request.build_opener(_NoRedirect())
         try:
             with no_redirect.open(request, timeout=25) as response:
                 archive_bytes = response.read(5_000_001)
