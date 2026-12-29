@@ -1,6 +1,7 @@
 {
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
-  "source_sha": "4f297afd694b2c80c7c30431865081eaf21d626b",
+  "source_sha": "2364e43e6e4d3d1eebd0d8d40cf790c6cd18f93c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "source_ref": "main"
+  "source_ref": "main",
+  "request_id": "humshri-agent-pipeline-20261229-23"
 }
