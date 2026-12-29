@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.request
 from typing import Any, Callable
@@ -70,6 +71,27 @@ def _sentinel_items(client: Any, project_id: str) -> list[dict[str, Any]]:
     return matches
 
 
+def _wait_for_sentinel_items(
+    client: Any,
+    project_id: str,
+    *,
+    expected_count: int,
+    timeout_seconds: float = 20.0,
+) -> list[dict[str, Any]]:
+    """Bounded read-after-write polling for Project's eventually visible item connection."""
+    deadline = time.monotonic() + timeout_seconds
+    last: list[dict[str, Any]] = []
+    while True:
+        last = _sentinel_items(client, project_id)
+        if expected_count == 1 and len(last) > 1:
+            raise GitHubProjectsError("pilot_sentinel_projection_duplicate")
+        if len(last) == expected_count:
+            return last
+        if time.monotonic() >= deadline:
+            return last
+        time.sleep(0.5)
+
+
 def _delete_exact_item(client: Any, project_id: str, item_id: str) -> None:
     if not isinstance(item_id, str) or not item_id:
         raise GitHubProjectsError("pilot_item_id_invalid")
@@ -101,7 +123,7 @@ def run_cleanup(client: Any, *, run_id: str) -> dict[str, Any]:
     if not isinstance(project_id, str) or not project_id:
         raise GitHubProjectsError("project_id_missing")
 
-    matches = _sentinel_items(client, project_id)
+    matches = _wait_for_sentinel_items(client, project_id, expected_count=1)
     expected_title = PILOT_TITLE_PREFIX + run_id
     exact = [
         item for item in matches
@@ -125,7 +147,7 @@ def run_cleanup(client: Any, *, run_id: str) -> dict[str, Any]:
             }
         raise GitHubProjectsError("pilot_cleanup_mutation_unconfirmed") from None
 
-    if _sentinel_items(client, project_id):
+    if _wait_for_sentinel_items(client, project_id, expected_count=0):
         raise GitHubProjectsError("pilot_cleanup_read_after_write_failed")
     return {
         "result": "synthetic_project_draft_cleanup_confirmed",
@@ -161,12 +183,13 @@ def run_pilot(
 
     title = PILOT_TITLE_PREFIX + run_id
     item_id: str | None = None
+    created = False
     deleted = False
     try:
-        item_id, _created = client.add_draft_projection(project_id, title, SOURCE_ISSUE)
-        observed_items = _sentinel_items(client, project_id)
+        item_id, created = client.add_draft_projection(project_id, title, SOURCE_ISSUE)
+        observed_items = _wait_for_sentinel_items(client, project_id, expected_count=1)
         if len(observed_items) != 1:
-            raise GitHubProjectsError("pilot_created_item_count_invalid")
+            raise GitHubProjectsError("pilot_created_item_not_visible")
         observed = observed_items[0]
         content = observed.get("content") if isinstance(observed, dict) else None
         if (
@@ -180,17 +203,15 @@ def run_pilot(
 
         _delete_exact_item(client, project_id, item_id)
         deleted = True
-        if _sentinel_items(client, project_id):
+        if _wait_for_sentinel_items(client, project_id, expected_count=0):
             raise GitHubProjectsError("pilot_read_after_delete_failed")
     except Exception as exc:
         # Recover an ID if add returned an ambiguous error after the server created
         # our uniquely titled draft. Never delete a different title or item ID.
         if not deleted:
             try:
-                observed_items = _sentinel_items(client, project_id)
-                if not observed_items:
-                    deleted = True
-                elif len(observed_items) == 1:
+                observed_items = _wait_for_sentinel_items(client, project_id, expected_count=1)
+                if len(observed_items) == 1:
                     observed = observed_items[0]
                     content = observed.get("content") if isinstance(observed, dict) else None
                     observed_id = observed.get("id") if isinstance(observed, dict) else None
@@ -202,7 +223,9 @@ def run_pilot(
                     ):
                         item_id = observed_id
                         _delete_exact_item(client, project_id, item_id)
-                        deleted = not _sentinel_items(client, project_id)
+                        deleted = not _wait_for_sentinel_items(
+                            client, project_id, expected_count=0
+                        )
             except Exception:
                 deleted = False
         if not deleted:
