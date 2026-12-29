@@ -2,5 +2,5 @@
   "request_id": "planner-only-lease-v2-sync-20261229",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "5e1f6a7d0440870d87eccc604eb905c0583c8e50"
+  "source_sha": "9699bf47b391ee7e78c4596f82050bce6b27d9cf"
 }
