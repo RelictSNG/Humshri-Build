@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-large-context-main-validation-20261229",
-  "source_ref": "main",
-  "expected_sha": "b88d389e244dfd02063e5432171ba025a35f345e",
+  "request_id": "developer-context-fixture-validation-20261229",
+  "source_ref": "validation/developer-context-regression-fixture",
+  "expected_sha": "6765d3551111c8b61babd4a0f91ce0720930bb3c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged private main PR #257 for Developer context and Cloudflare adapter message-budget alignment."
+  "reason": "Validate the one-file test-fixture correction for PR #258; production code remains unchanged from already validated PR #257."
 }
