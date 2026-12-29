@@ -184,7 +184,6 @@ class ProjectsV2Tests(unittest.TestCase):
         with patch("urllib.request.urlopen", side_effect=[empty, added]) as mocked:
             item_id, created = self.client.add_draft_projection(
                 "PVT_kwDOAAAAAA", "Session recovery", "RelictSNG/Humshri-GPT#47",
-                summary="Crash on resume",
             )
         self.assertEqual(item_id, "PVTI_DRAFT2")
         self.assertTrue(created)
@@ -193,7 +192,7 @@ class ProjectsV2Tests(unittest.TestCase):
         self.assertIn("addProjectV2DraftIssue", payload["query"])
         self.assertEqual(
             payload["variables"]["body"],
-            "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\nsummary=Crash on resume\n",
+            "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#47\n",
         )
 
     def test_duplicate_draft_projections_fail_closed(self):
