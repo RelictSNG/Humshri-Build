@@ -1,9 +1,9 @@
 {
-  "request_id": "nested-cloudflare-diagnostic-main-validation-20261229",
-  "source_ref": "main",
-  "expected_sha": "a2687ac4fbd8aab298358ffaee7a1e4b1a6712a4",
+  "request_id": "developer-large-context-validation-20261229",
+  "source_ref": "validation/developer-large-context-message-budget",
+  "expected_sha": "70819e32dc66b73b61fe2942a50166f5add9e054",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the merged exact private main revision for nested Cloudflare provider diagnostic propagation."
+  "reason": "Validate PR #257's Developer context and Cloudflare transport message-budget fix against the exact private validation branch before merge."
 }
