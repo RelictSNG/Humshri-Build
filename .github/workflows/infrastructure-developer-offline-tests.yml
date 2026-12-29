@@ -127,10 +127,26 @@ jobs:
           print("INFRA_DEVELOPER_FAILURES=" + str(len(result.failures)))
           print("INFRA_DEVELOPER_ERRORS=" + str(len(result.errors)))
           print("INFRA_DEVELOPER_SKIPPED=" + str(len(result.skipped)))
-          for test, _ in result.failures:
-              print("FAILED_TEST=" + test.id().split(".")[-1])
-          for test, _ in result.errors:
-              print("ERROR_TEST=" + test.id().split(".")[-1])
+          import re
+          def safe_test_name(test):
+              name = getattr(test, "_testMethodName", None)
+              if not name:
+                  name = getattr(getattr(test, "test_case", None), "_testMethodName", None)
+              return name if isinstance(name, str) else type(test).__name__
+          def safe_diagnostics(kind, rows):
+              for test, trace in rows:
+                  print(kind + "_TEST=" + safe_test_name(test))
+                  lines = [line for line in trace.splitlines() if line.strip()]
+                  if lines:
+                      match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1].strip())
+                      if match:
+                          print(kind + "_TYPE=" + match.group(1))
+                  for line in lines:
+                      frame = re.search(r'File "([^"]+)", line ([0-9]+), in ([A-Za-z0-9_<>]+)', line)
+                      if frame:
+                          print(kind + "_FRAME=" + pathlib.Path(frame.group(1)).name + ":" + frame.group(2) + ":" + frame.group(3))
+          safe_diagnostics("FAILED", result.failures)
+          safe_diagnostics("ERROR", result.errors)
           if not result.wasSuccessful() or result.testsRun == 0:
               print("INFRA_DEVELOPER_TEST_RESULT=FAIL")
               raise SystemExit(1)
