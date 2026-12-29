@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-cas-3d2a7d49",
+  "request_id": "lease-v2-cas-5f99e4fc",
   "source_ref": "feat/lease-v2-cas-consumption",
-  "expected_sha": "3d2a7d49e36cf2a2f30db1e39de2556e376b58d1",
+  "expected_sha": "5f99e4fc57264fdb3b2de40708fe9f3e98e64e3f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "One-shot offline validation of corrected exact private Lease v2 CAS manager and adversarial tests; restore canonical pin immediately after run."
+  "reason": "One-shot offline validation of final exact private Lease v2 CAS manager and corrected adversarial assertions; restore canonical pin immediately after run."
 }
