@@ -310,6 +310,59 @@ class ProjectsV2Client:
             raise GitHubProjectsError("duplicate_project_projection")
         return matches[0] if matches else None
 
+    def delete_draft_projection(
+        self, project_id: str, source_issue: str, expected_item_id: str
+    ) -> bool:
+        """Delete only the exact draft projection previously verified by its stable pointer.
+
+        Returns False when the projection is already absent. After an ambiguous
+        mutation result, reconcile by pointer before deciding whether deletion
+        succeeded; never retry the mutation blindly.
+        """
+        _validate_node_id(project_id, "project_id")
+        _validate_source_issue(source_issue)
+        _validate_node_id(expected_item_id, "expected_item_id")
+
+        existing = self.find_draft_projection(project_id, source_issue)
+        if existing is None:
+            return False
+        if existing.get("id") != expected_item_id:
+            raise GitHubProjectsError("draft_projection_item_id_mismatch")
+        content = existing.get("content")
+        if (
+            not isinstance(content, dict)
+            or content.get("__typename") != "DraftIssue"
+            or parse_source_issue_pointer(content.get("body")) != source_issue
+        ):
+            raise GitHubProjectsError("draft_projection_identity_mismatch")
+
+        mutation = """
+        mutation DeleteDraftProjection($projectId: ID!, $itemId: ID!) {
+          deleteProjectV2Item(input: {projectId: $projectId, itemId: $itemId}) {
+            deletedItemId
+          }
+        }
+        """
+        try:
+            data = self.execute(mutation, {
+                "projectId": project_id, "itemId": expected_item_id,
+            })
+            deleted_id = (((data.get("deleteProjectV2Item") or {}).get("deletedItemId")))
+            if deleted_id != expected_item_id:
+                raise GitHubProjectsError("draft_projection_delete_response_invalid")
+        except GitHubProjectsError:
+            current = self.find_draft_projection(project_id, source_issue)
+            if current is None:
+                return True
+            if current.get("id") != expected_item_id:
+                raise GitHubProjectsError("draft_projection_identity_changed") from None
+            raise
+
+        remaining = self.find_draft_projection(project_id, source_issue)
+        if remaining is not None:
+            raise GitHubProjectsError("draft_projection_delete_not_confirmed")
+        return True
+
     def add_draft_projection(
         self, project_id: str, title: str, source_issue: str
     ) -> tuple[str, bool]:
