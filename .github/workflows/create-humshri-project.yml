@@ -1,0 +1,184 @@
+name: Create Humshri Development Project
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/github-projects-create-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-projects-create
+  cancel-in-progress: false
+
+jobs:
+  create:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Create or reconcile the shared Project
+        env:
+          GH_PROJECT_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, urllib.request, urllib.error
+          from pathlib import Path
+
+          req = json.loads(Path("tools/ci/github-projects-create-request.json").read_text())
+          if set(req) != {"request_id", "enabled", "owner", "title", "repositories"}:
+              raise SystemExit("PROJECT_CREATE_INVALID_REQUEST_SCHEMA")
+          if req["enabled"] is not True:
+              print("PROJECT_CREATE_SKIPPED_DISABLED")
+              raise SystemExit(0)
+          if req["owner"] != "RelictSNG" or req["title"] != "Humshri Development":
+              raise SystemExit("PROJECT_CREATE_UNAPPROVED_TARGET")
+          if req["repositories"] != ["RelictSNG/Humshri-GPT", "RelictSNG/Humshri-Build"]:
+              raise SystemExit("PROJECT_CREATE_REPOSITORY_SET_MISMATCH")
+          if not re.fullmatch(r"[a-z0-9-]{8,80}", req["request_id"]):
+              raise SystemExit("PROJECT_CREATE_INVALID_REQUEST_ID")
+          token = os.environ.get("GH_PROJECT_TOKEN", "")
+          if not token:
+              raise SystemExit("PROJECT_CREATE_EXISTING_TOKEN_UNAVAILABLE")
+
+          headers = {
+              "Authorization": "Bearer " + token,
+              "Accept": "application/vnd.github+json",
+              "Content-Type": "application/json",
+              "X-GitHub-Api-Version": "2022-11-28",
+              "User-Agent": "Humshri-ProjectsV2-TrustedHost",
+          }
+          def call(url, payload=None):
+              data = None if payload is None else json.dumps(payload).encode()
+              request = urllib.request.Request(url, data=data, headers=headers,
+                                               method="GET" if payload is None else "POST")
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      return json.loads(response.read())
+              except urllib.error.HTTPError as exc:
+                  if exc.code in (401, 403):
+                      raise RuntimeError("PROJECT_CREATE_PERMISSION_DENIED_HTTP_" + str(exc.code)) from None
+                  if exc.code == 404:
+                      raise RuntimeError("PROJECT_CREATE_OWNER_OR_REPOSITORY_NOT_ACCESSIBLE") from None
+                  raise RuntimeError("PROJECT_CREATE_GITHUB_HTTP_" + str(exc.code)) from None
+              except (urllib.error.URLError, TimeoutError):
+                  raise RuntimeError("PROJECT_CREATE_GITHUB_UNAVAILABLE") from None
+
+          def gql(query, variables=None):
+              result = call("https://api.github.com/graphql", {"query": query, "variables": variables or {}})
+              if result.get("errors"):
+                  codes = []
+                  for error in result["errors"]:
+                      code = ((error.get("extensions") or {}).get("code") or "GRAPHQL_ERROR")
+                      codes.append(str(code).upper())
+                  raise RuntimeError("PROJECT_CREATE_GRAPHQL_" + "_".join(codes[:3]))
+              data = result.get("data")
+              if not isinstance(data, dict):
+                  raise RuntimeError("PROJECT_CREATE_GRAPHQL_NO_DATA")
+              return data
+
+          owner = call("https://api.github.com/users/RelictSNG")
+          owner_node_id = owner.get("node_id")
+          if not isinstance(owner_node_id, str):
+              raise RuntimeError("PROJECT_CREATE_OWNER_NODE_ID_MISSING")
+          query = """
+          query ExistingHumshriProject($login: String!) {
+            viewer { login }
+            user(login: $login) {
+              projectsV2(first: 100) {
+                totalCount
+                nodes { id number title url closed
+                  fields(first: 100) { nodes {
+                    __typename
+                    ... on ProjectV2FieldCommon { id name dataType }
+                    ... on ProjectV2SingleSelectField { id name options { id name } }
+                  }}
+                }
+              }
+            }
+          }
+          """
+          data = gql(query, {"login": "RelictSNG"})
+          if (data.get("viewer") or {}).get("login") != "RelictSNG":
+              raise RuntimeError("PROJECT_CREATE_AUTHENTICATED_VIEWER_MISMATCH")
+          connection = ((data.get("user") or {}).get("projectsV2") or {})
+          if (connection.get("totalCount") or 0) > len(connection.get("nodes") or []):
+              raise RuntimeError("PROJECT_CREATE_OWNER_PROJECT_LIST_TRUNCATED")
+          matches = [p for p in (connection.get("nodes") or [])
+                     if p.get("title") == "Humshri Development" and p.get("closed") is not True]
+          if len(matches) > 1:
+              raise RuntimeError("PROJECT_CREATE_DUPLICATE_TITLE_REQUIRES_REVIEW")
+          project = matches[0] if matches else None
+          if project is None:
+              mutation = """
+              mutation CreateHumshriProject($ownerId: ID!, $title: String!) {
+                createProjectV2(input: {ownerId: $ownerId, title: $title}) {
+                  projectV2 { id number title url }
+                }
+              }
+              """
+              created = gql(mutation, {"ownerId": owner_node_id, "title": "Humshri Development"})
+              project = (created.get("createProjectV2") or {}).get("projectV2")
+              if not isinstance(project, dict) or not project.get("id"):
+                  raise RuntimeError("PROJECT_CREATE_MUTATION_RESPONSE_INVALID")
+              print("PROJECT_CREATE_CREATED=1")
+          else:
+              print("PROJECT_CREATE_RECONCILED_EXISTING=1")
+
+          project_id = project["id"]
+          fields_query = """
+          query ProjectFields($id: ID!) {
+            node(id: $id) { ... on ProjectV2 {
+              id title url number
+              fields(first: 100) { nodes {
+                __typename
+                ... on ProjectV2FieldCommon { id name dataType }
+                ... on ProjectV2SingleSelectField { id name options { id name } }
+              }}
+            }}
+          }
+          """
+          schema = (gql(fields_query, {"id": project_id}).get("node") or {})
+          if schema.get("id") != project_id:
+              raise RuntimeError("PROJECT_CREATE_SCHEMA_RECONCILIATION_FAILED")
+          fields = schema.get("fields", {}).get("nodes") or []
+          lifecycle = next((f for f in fields if f.get("name") == "Lifecycle"), None)
+          desired = ["Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"]
+          if lifecycle is None:
+              field_mutation = """
+              mutation CreateLifecycle($projectId: ID!, $options: [ProjectV2SingleSelectFieldOptionInput!]!) {
+                createProjectV2Field(input: {
+                  projectId: $projectId, name: "Lifecycle", dataType: SINGLE_SELECT,
+                  singleSelectOptions: $options
+                }) {
+                  projectV2Field {
+                    ... on ProjectV2SingleSelectField { id name options { id name } }
+                  }
+                }
+              }
+              """
+              options = [{"name": name, "color": "GRAY", "description": "Humshri lifecycle: " + name}
+                         for name in desired]
+              result = gql(field_mutation, {"projectId": project_id, "options": options})
+              lifecycle = (result.get("createProjectV2Field") or {}).get("projectV2Field")
+          else:
+              existing = [o.get("name") for o in lifecycle.get("options", [])]
+              if existing != desired:
+                  raise RuntimeError("PROJECT_CREATE_LIFECYCLE_FIELD_EXISTS_WITH_DIFFERENT_OPTIONS")
+          if not isinstance(lifecycle, dict) or [o.get("name") for o in lifecycle.get("options", [])] != desired:
+              raise RuntimeError("PROJECT_CREATE_LIFECYCLE_FIELD_VERIFICATION_FAILED")
+
+          print("PROJECT_CREATE_URL=" + str(schema.get("url") or project.get("url") or ""))
+          print("PROJECT_CREATE_NUMBER=" + str(schema.get("number") or project.get("number") or ""))
+          print("PROJECT_CREATE_LIFECYCLE_OPTIONS_VERIFIED=7")
+          print("PROJECT_CREATE_REPOSITORIES_IN_SCOPE=RelictSNG/Humshri-GPT,RelictSNG/Humshri-Build")
+          print("PROJECT_CREATE_VIEWS_API_LIMITATION=Views are not configurable through the supported Projects GraphQL API")
+          PY
