@@ -67,6 +67,30 @@ class TaskApprovalDescriptorTests(unittest.TestCase):
         self.assertFalse(result["human_approval_proven"])
         self.assertTrue(result["task_revalidation_required"])
 
+    def test_issue_freshness_marker_changes_the_canonical_digest(self):
+        original = descriptor()
+        changed_proof = {
+            "repository": "RelictSNG/Humshri-GPT",
+            "task_id": "HUM-047",
+            "issue_number": 47,
+            "issue_updated_at": "2026-12-29T12:00:01Z",
+            "priority": "P1",
+            "target_build": "next",
+            "registry_blob_sha": "a" * 40,
+            "manifest_sha256": "b" * 64,
+            "source_commit_sha": "c" * 40,
+            "baseline_ref": "ci/humshri-0045-baseline",
+            "baseline_commit_sha": "d" * 40,
+            "source_read_paths": ["app/src/main/AndroidManifest.xml", "app/src/main/java/A.kt"],
+            "candidate_write_paths": ["tools/example.py"],
+            "requires_physical_device": True,
+        }
+        changed = build_approval_descriptor(
+            workflow_run_id="52570000000", workflow_run_attempt=1,
+            workflow_commit_sha="e" * 40, task_proof=changed_proof,
+        )
+        self.assertNotEqual(descriptor_digest(original), descriptor_digest(changed))
+
     def test_tampering_and_artifact_substitution_fail(self):
         item = descriptor()
         original_digest = descriptor_digest(item)
