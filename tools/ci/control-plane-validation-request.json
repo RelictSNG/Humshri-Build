@@ -1,9 +1,9 @@
 {
-  "request_id": "lease-v2-record-contract-6c5c046e",
+  "request_id": "lease-v2-record-contract-d03e0c5f",
   "source_ref": "feat/lease-v2-identity-contract",
-  "expected_sha": "6c5c046e5866dd333847c344169f3dabbedd145a",
+  "expected_sha": "d03e0c5f3dd77107466cb3c16b6ca02d11be5f60",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate final lease v2 identity and strict consumed-grant record validators offline; no storage writes, inference, agent or Android build."
+  "reason": "Validate corrected v2 legacy-schema rejection test and final lease identity/record contract offline."
 }
