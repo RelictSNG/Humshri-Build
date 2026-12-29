@@ -242,6 +242,142 @@ class ProjectsV2Client:
         return True
 
 
+    def list_project_items(self, project_id: str) -> list[dict[str, Any]]:
+        """Return bounded Project items, including draft content and field values."""
+        _validate_node_id(project_id, "project_id")
+        query = """
+        query ProjectItems($projectId: ID!, $after: String) {
+          node(id: $projectId) {
+            ... on ProjectV2 {
+              items(first: 100, after: $after) {
+                nodes {
+                  id
+                  content {
+                    __typename
+                    ... on DraftIssue { title body }
+                    ... on Issue { id number title url }
+                    ... on PullRequest { id number title url }
+                  }
+                  fieldValues(first: 100) {
+                    nodes {
+                      __typename
+                      ... on ProjectV2ItemFieldSingleSelectValue {
+                        name optionId
+                        field { ... on ProjectV2SingleSelectField { id name } }
+                      }
+                    }
+                  }
+                }
+                pageInfo { hasNextPage endCursor }
+              }
+            }
+          }
+        }
+        """
+        cursor = None
+        items: list[dict[str, Any]] = []
+        for _ in range(MAX_ITEM_PAGES):
+            data = self.execute(query, {"projectId": project_id, "after": cursor})
+            project = data.get("node")
+            connection = project.get("items") if isinstance(project, dict) else None
+            if not isinstance(connection, dict) or not isinstance(connection.get("pageInfo"), dict):
+                raise GitHubProjectsError("project_items_unavailable")
+            nodes = connection.get("nodes")
+            if not isinstance(nodes, list):
+                raise GitHubProjectsError("project_items_invalid")
+            for item in nodes:
+                if not isinstance(item, dict) or not isinstance(item.get("id"), str):
+                    raise GitHubProjectsError("project_item_invalid")
+                items.append(item)
+            page = connection["pageInfo"]
+            if page.get("hasNextPage") is not True:
+                return items
+            cursor = page.get("endCursor")
+            if not isinstance(cursor, str) or not cursor:
+                raise GitHubProjectsError("pagination_cursor_invalid")
+        raise GitHubProjectsError("pagination_limit_exceeded")
+
+    def find_draft_projection(self, project_id: str, source_issue: str) -> dict[str, Any] | None:
+        """Find exactly one draft projection for a canonical private Issue."""
+        _validate_source_issue(source_issue)
+        matches = []
+        for item in self.list_project_items(project_id):
+            content = item.get("content")
+            if not isinstance(content, dict) or content.get("__typename") != "DraftIssue":
+                continue
+            pointer = parse_source_issue_pointer(content.get("body"))
+            if pointer == source_issue:
+                matches.append(item)
+        if len(matches) > 1:
+            raise GitHubProjectsError("duplicate_project_projection")
+        return matches[0] if matches else None
+
+    def add_draft_projection(
+        self, project_id: str, title: str, source_issue: str, *, summary: str = ""
+    ) -> tuple[str, bool]:
+        """Idempotently create a Project-native draft pointer; never copies Issue details."""
+        _validate_node_id(project_id, "project_id")
+        _validate_source_issue(source_issue)
+        if not isinstance(title, str) or not title.strip() or len(title) > 256:
+            raise GitHubProjectsError("draft_title_invalid")
+        if not isinstance(summary, str) or len(summary) > 512:
+            raise GitHubProjectsError("draft_summary_invalid")
+        existing = self.find_draft_projection(project_id, source_issue)
+        if existing is not None:
+            return existing["id"], False
+        body = (
+            "humshri_dispatch_schema=1\\n"
+            f"source_issue={source_issue}\\n"
+            + (f"summary={summary.strip()}\\n" if summary.strip() else "")
+        )
+        mutation = """
+        mutation AddDraftProjection($projectId: ID!, $title: String!, $body: String!) {
+          addProjectV2DraftIssue(input: {
+            projectId: $projectId, title: $title, body: $body
+          }) { projectItem { id } }
+        }
+        """
+        try:
+            data = self.execute(mutation, {
+                "projectId": project_id, "title": title.strip(), "body": body,
+            })
+            item = (((data.get("addProjectV2DraftIssue") or {}).get("projectItem")) or {})
+            item_id = item.get("id")
+            if not isinstance(item_id, str):
+                raise GitHubProjectsError("add_draft_response_invalid")
+            return item_id, True
+        except GitHubProjectsError:
+            # Mutation outcome may be ambiguous. Reconcile by stable pointer; do not retry blindly.
+            existing = self.find_draft_projection(project_id, source_issue)
+            if existing is not None:
+                return existing["id"], False
+            raise
+
+
 def _validate_node_id(value: str, name: str) -> None:
     if not isinstance(value, str) or not re.fullmatch(r"[A-Za-z0-9_=-]{4,256}", value):
         raise GitHubProjectsError(name + "_invalid")
+
+
+def _validate_source_issue(value: str) -> None:
+    if not isinstance(value, str) or not re.fullmatch(
+        r"RelictSNG/Humshri-GPT#[1-9][0-9]{0,8}", value
+    ):
+        raise GitHubProjectsError("source_issue_pointer_invalid")
+
+
+def parse_source_issue_pointer(body: Any) -> str | None:
+    """Parse the versioned, minimal pointer format used by Project draft cards."""
+    if not isinstance(body, str) or len(body) > 4096:
+        return None
+    lines = body.splitlines()
+    schemas = [line for line in lines if line.startswith("humshri_dispatch_schema=")]
+    pointers = [line for line in lines if line.startswith("source_issue=")]
+    if schemas != ["humshri_dispatch_schema=1"] or len(pointers) != 1:
+        return None
+    value = pointers[0][len("source_issue="):]
+    try:
+        _validate_source_issue(value)
+    except GitHubProjectsError:
+        return None
+    return value
