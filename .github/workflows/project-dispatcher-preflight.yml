@@ -1,0 +1,73 @@
+name: Humshri Project dispatcher read-only preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/project-dispatcher-preflight-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-project-dispatcher-preflight
+  cancel-in-progress: false
+
+jobs:
+  preflight:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted preflight code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Validate explicit read-only request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/project-dispatcher-preflight-request.json").read_text(encoding="utf-8"))
+          expected = {
+              "schema_version": 1,
+              "enabled": False,
+              "owner": "RelictSNG",
+              "project_number": 1,
+              "project_title": "Humshri Development",
+              "source_repository": "RelictSNG/Humshri-GPT",
+          }
+          if not isinstance(request, dict) or set(request) != set(expected):
+              raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_INVALID_REQUEST")
+          for key, value in expected.items():
+              if key == "enabled":
+                  if request.get(key) not in (True, False):
+                      raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_INVALID_ENABLE_FLAG")
+              elif request.get(key) != value:
+                  raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_REQUEST_MISMATCH")
+          enabled = request["enabled"]
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if enabled else "false") + "\n")
+          print("PROJECT_DISPATCHER_PREFLIGHT_ENABLED" if enabled else "PROJECT_DISPATCHER_PREFLIGHT_SKIPPED_DISABLED")
+          PY
+
+      - name: Run read-only Project and canonical Issue preflight
+        if: steps.request.outputs.enabled == 'true'
+        env:
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/projects_v2.py tools/project_dispatcher_preflight.py
+          python3 tools/project_dispatcher_preflight.py > "$RUNNER_TEMP/project-preflight.json"
+          cat "$RUNNER_TEMP/project-preflight.json" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/project-preflight.json"
