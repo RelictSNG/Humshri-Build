@@ -1,9 +1,9 @@
 {
   "request_id": "validate-private-docs-pr291-5293c278",
-  "source_ref": "main",
+  "source_ref": "validation/private-docs-pr291-20261229",
   "expected_sha": "5293c2782bffb82b6a14651cfb06621f01d5bfe9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Trusted validation of documentation-only private PR #291 exact candidate SHA; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "One-off trusted validation/* candidate for private docs PR #291. This does not move production or Planner source pins and cannot authorize queue execution."
 }
