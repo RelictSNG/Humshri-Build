@@ -97,6 +97,10 @@ jobs:
               print("PRIVATE_REGISTRY_ERROR_TEST=" + test.id().rsplit(".", 1)[-1])
               final_line = next((line for line in reversed(trace.splitlines()) if line.strip()), "")
               print("PRIVATE_REGISTRY_ERROR_TYPE=" + final_line.split(":", 1)[0].split()[-1])
+              frames = [line.strip() for line in trace.splitlines() if line.strip().startswith('File "')]
+              for frame in frames[-3:]:
+                  parts = frame.split(",")
+                  print("PRIVATE_REGISTRY_ERROR_FRAME=" + parts[-1].strip() if len(parts) > 1 else "PRIVATE_REGISTRY_ERROR_FRAME=unknown")
           for test, trace in result.failures:
               print("PRIVATE_REGISTRY_FAILURE_TEST=" + test.id().rsplit(".", 1)[-1])
           if result.testsRun == 0 or not result.wasSuccessful():
