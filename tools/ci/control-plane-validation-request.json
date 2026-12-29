@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-attestor-20261229",
-  "source_ref": "validation/lease-v2-attestor",
-  "expected_sha": "e84aa0736a1d8e02e9d6f258d354fafb68b03605",
+  "request_id": "validate-lease-v2-attestor-20261229-r2",
+  "source_ref": "validation/lease-v2-attestor-fixed",
+  "expected_sha": "641a7aada5ec75ab45fcdb3947483a4154dc83fc",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Lease v2 Attestor identity reconstruction, v1 compatibility and exact evidence transitions."
+  "reason": "Revalidate corrected Lease v2 Attestor source after fixing test continuation syntax."
 }
