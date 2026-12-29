@@ -326,9 +326,9 @@ class ProjectsV2Client:
         if existing is not None:
             return existing["id"], False
         body = (
-            "humshri_dispatch_schema=1\\n"
-            f"source_issue={source_issue}\\n"
-            + (f"summary={summary.strip()}\\n" if summary.strip() else "")
+            "humshri_dispatch_schema=1\n"
+            f"source_issue={source_issue}\n"
+            + (f"summary={summary.strip()}\n" if summary.strip() else "")
         )
         mutation = """
         mutation AddDraftProjection($projectId: ID!, $title: String!, $body: String!) {
