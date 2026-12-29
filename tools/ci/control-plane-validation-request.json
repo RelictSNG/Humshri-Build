@@ -1,9 +1,9 @@
 {
-  "request_id": "current-main-85e1d45-baseline-4791a28",
-  "source_ref": "main",
-  "expected_sha": "85e1d45726b5071e59a1703add7a1fa1d6cd7ebd",
+  "request_id": "validate-private-state-refresh-pr290-6dee437",
+  "source_ref": "validation/state-refresh-pr290",
+  "expected_sha": "6dee437da39f5222eddc0f3cbfcc2d11d30dca22",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after PR #289 project-state refresh; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Validate exact private PR #290 project-state and handoff refresh against the approved app baseline; no inference, lease, repository writes, Project mutations or APK build."
 }
