@@ -14,6 +14,7 @@ def proof():
         "repository": "RelictSNG/Humshri-GPT",
         "task_id": "HUM-047",
         "issue_number": 47,
+        "issue_updated_at": "2026-12-29T12:00:00Z",
         "priority": "P1",
         "target_build": "next",
         "registry_blob_sha": "a" * 40,
@@ -43,6 +44,7 @@ class TaskApprovalDescriptorTests(unittest.TestCase):
             "workflow_run_attempt": 1,
             "workflow_commit_sha": "e" * 40,
             "expected_baseline_sha": "d" * 40,
+            "expected_issue_updated_at": "2026-12-29T12:00:00Z",
         }
         params.update(overrides)
         return verify_approval_descriptor(item, **params)
@@ -80,6 +82,7 @@ class TaskApprovalDescriptorTests(unittest.TestCase):
             {"workflow_run_attempt": 2},
             {"workflow_commit_sha": "f" * 40},
             {"expected_baseline_sha": "f" * 40},
+            {"expected_issue_updated_at": "2026-12-29T12:00:01Z"},
         )
         for overrides in cases:
             with self.subTest(binding=overrides):
@@ -93,6 +96,7 @@ class TaskApprovalDescriptorTests(unittest.TestCase):
             ("source_commit_sha", "short"),
             ("baseline_ref", "main"),
             ("priority", ["P1"]),
+            ("issue_updated_at", "2026-12-29T12:00:00"),
             ("requires_physical_device", 1),
         ):
             candidate = proof()
