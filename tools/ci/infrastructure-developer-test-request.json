@@ -1,5 +1,5 @@
 {
-  "request_id": "infra-developer-tests-20261229-8c2c5c44",
-  "enabled": false,
-  "source_sha": "8c2c5c4473f77b77d137af22ee5cc9ade06fed7c"
+  "request_id": "infra-developer-tests-20261229-7f92cf60",
+  "enabled": true,
+  "source_sha": "7f92cf605291f9b99c81d5bc4eba878312b4a4d1"
 }
