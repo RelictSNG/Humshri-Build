@@ -1,7 +1,8 @@
 """Canonical registry-to-Project draft projection; trusted Build host only.
 
-Creates pointer-only DraftIssue cards for validated registry tasks. It does not
-change Lifecycle, source Issues, agent state, or execution gates.
+Creates pointer-only DraftIssue cards for validated registry tasks and initializes
+only missing Lifecycle values to Backlog. It never overwrites existing Project
+state, source Issues, agent state, or execution gates.
 """
 from __future__ import annotations
 
@@ -105,7 +106,7 @@ def _wait_for_pointer(client: Any, project_id: str, pointer: str,
 
 def run_projection(client: Any, *, registry_snapshot: dict[str, Any],
                    issue_reader: Callable[[int], dict[str, str]]) -> dict[str, Any]:
-    """Validate all inputs before writes; then create missing pointer-only cards."""
+    """Validate all inputs before writes; create cards and default only missing Lifecycle values."""
     try:
         registry = validate_registry_snapshot(registry_snapshot)
     except DispatcherPreflightError:
@@ -123,10 +124,14 @@ def run_projection(client: Any, *, registry_snapshot: dict[str, Any],
     lifecycle = next((field for field in fields if isinstance(field, dict)
         and field.get("__typename") == "ProjectV2SingleSelectField"
         and field.get("name") == "Lifecycle"), None)
-    options = {option.get("name") for option in (lifecycle or {}).get("options", [])
-               if isinstance(option, dict)}
-    if lifecycle is None or not LIFECYCLE_OPTIONS.issubset(options):
+    options_by_name = {option.get("name"): option.get("id") for option in (lifecycle or {}).get("options", [])
+                       if isinstance(option, dict)}
+    if (lifecycle is None or not LIFECYCLE_OPTIONS.issubset(options_by_name)
+        or not isinstance(lifecycle.get("id"), str)
+        or any(not isinstance(options_by_name.get(name), str) for name in LIFECYCLE_OPTIONS)):
         raise ProjectionError("lifecycle_schema_invalid")
+    lifecycle_field_id = lifecycle["id"]
+    backlog_option_id = options_by_name["Backlog"]
 
     # Pre-validate every source Issue before the first Project write.
     validated = []
@@ -144,13 +149,20 @@ def run_projection(client: Any, *, registry_snapshot: dict[str, Any],
         if len(by_pointer.get(_pointer(issue_number), [])) > 1:
             raise ProjectionError("duplicate_project_projection")
 
-    created = existing = 0
+    created = existing = lifecycle_written = 0
     for issue_number, _node_id in validated:
         pointer = _pointer(issue_number)
-        if by_pointer.get(pointer):
+        matches = by_pointer.get(pointer, [])
+        if matches:
+            item_id = matches[0].get("id")
+            was_created = False
             existing += 1
-            continue
-        item_id, was_created = client.add_draft_projection(project_id, "Humshri task", pointer)
+        else:
+            item_id, was_created = client.add_draft_projection(project_id, "Humshri task", pointer)
+            if was_created:
+                created += 1
+            else:
+                existing += 1
         observed = _wait_for_pointer(client, project_id, pointer)
         if len(observed) != 1 or not isinstance(item_id, str) or observed[0].get("id") != item_id:
             raise ProjectionError("project_projection_write_not_verified")
@@ -158,14 +170,23 @@ def run_projection(client: Any, *, registry_snapshot: dict[str, Any],
         if (not isinstance(content, dict) or content.get("title") != "Humshri task"
             or parse_source_issue_pointer(content.get("body")) != pointer):
             raise ProjectionError("project_projection_content_mismatch")
-        if was_created:
-            created += 1
-        else:
-            existing += 1
+        values = ((observed[0].get("fieldValues") or {}).get("nodes") or [])
+        has_lifecycle = any(isinstance(value, dict)
+            and (value.get("field") or {}).get("id") == lifecycle_field_id for value in values)
+        if not has_lifecycle:
+            client.set_single_select(project_id, item_id, lifecycle_field_id, backlog_option_id,
+                                     project_schema=project)
+            verified = _wait_for_pointer(client, project_id, pointer)
+            verified_values = ((verified[0].get("fieldValues") or {}).get("nodes") or []) if len(verified) == 1 else []
+            if not any(isinstance(value, dict)
+                and (value.get("field") or {}).get("id") == lifecycle_field_id
+                and value.get("optionId") == backlog_option_id for value in verified_values):
+                raise ProjectionError("project_lifecycle_default_not_verified")
+            lifecycle_written += 1
 
     return {"result": "canonical_task_projection_complete",
             "eligible_task_count": len(validated), "created_card_count": created,
-            "existing_card_count": existing, "lifecycle_values_written": 0,
+            "existing_card_count": existing, "lifecycle_values_written": lifecycle_written,
             "execution_authorized": False}
 
 
