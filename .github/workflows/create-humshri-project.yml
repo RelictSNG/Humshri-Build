@@ -25,6 +25,7 @@ jobs:
       - name: Create or reconcile the shared Project
         env:
           GH_PROJECT_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          GH_REPO_LOOKUP_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           GITHUB_RUN_ID: ${{ github.run_id }}
         shell: bash
         run: |
@@ -140,25 +141,43 @@ jobs:
           project_id = project["id"]
 
           # Attach both approved repositories to the personal Project and verify membership.
-          repository_query = """
-          query RepositoryNode($owner: String!, $name: String!) {
-            repository(owner: $owner, name: $name) { id nameWithOwner }
-          }
-          """
+          repo_lookup_token = os.environ.get("GH_REPO_LOOKUP_TOKEN", "")
+          if not repo_lookup_token:
+              raise RuntimeError("PROJECT_CREATE_REPOSITORY_LOOKUP_TOKEN_UNAVAILABLE")
+          def repository_node_id(full_name):
+              request = urllib.request.Request(
+                  "https://api.github.com/repos/" + full_name,
+                  headers={
+                      "Authorization": "Bearer " + repo_lookup_token,
+                      "Accept": "application/vnd.github+json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "User-Agent": "Humshri-ProjectsV2-TrustedHost",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(request, timeout=20) as response:
+                      repo = json.loads(response.read())
+              except urllib.error.HTTPError as exc:
+                  if exc.code in (401, 403, 404):
+                      raise RuntimeError("PROJECT_CREATE_REPOSITORY_LOOKUP_FAILED_HTTP_" + str(exc.code) + ":" + full_name) from None
+                  raise RuntimeError("PROJECT_CREATE_REPOSITORY_LOOKUP_HTTP_" + str(exc.code)) from None
+              except (urllib.error.URLError, TimeoutError):
+                  raise RuntimeError("PROJECT_CREATE_REPOSITORY_LOOKUP_UNAVAILABLE") from None
+              node_id = repo.get("node_id")
+              if not isinstance(node_id, str) or repo.get("full_name", "").lower() != full_name.lower():
+                  raise RuntimeError("PROJECT_CREATE_REPOSITORY_NODE_ID_INVALID:" + full_name)
+              return node_id
+
           add_repository = """
-          mutation AddRepositoryToProject($projectId: ID!, $repositoryId: ID!) {
+          mutation LinkRepositoryToProject($projectId: ID!, $repositoryId: ID!) {
             linkProjectV2ToRepository(input: {projectId: $projectId, repositoryId: $repositoryId}) {
               repository { nameWithOwner }
             }
           }
           """
           for full_name in req["repositories"]:
-              repo_owner, repo_name = full_name.split("/", 1)
-              repo_data = gql(repository_query, {"owner": repo_owner, "name": repo_name})
-              repo = repo_data.get("repository")
-              if not isinstance(repo, dict) or not repo.get("id"):
-                  raise RuntimeError("PROJECT_CREATE_REPOSITORY_NOT_ACCESSIBLE:" + full_name)
-              gql(add_repository, {"projectId": project_id, "repositoryId": repo["id"]})
+              repo_id = repository_node_id(full_name)
+              gql(add_repository, {"projectId": project_id, "repositoryId": repo_id})
               print("PROJECT_CREATE_REPOSITORY_LINKED=" + full_name)
 
           verify_repositories = """
