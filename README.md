@@ -99,10 +99,10 @@ The $0 policy excludes paid runners, paid API overages, paid fallbacks and self-
 
 ## Automation status (2026-12-30, Lease v2 PR reconciler merged and exact-main validation passed; queue #62 remains historical)
 
-- Private source pin: `RelictSNG/Humshri-GPT@2e11cda06485e5a4f0a11aacc9e5c5392738ac67`; approved application baseline: `4791a28af9ef476d3ef1875c982ab3b8f52727ed`.
-- Trusted exact-source validation run [#400](https://github.com/RelictSNG/Humshri-Build/actions/runs/52607388393) passed 752 tests after Lease v2 Publisher migration; project-state validator returned `PROJECT_STATE_VALID=1 schema=2`.
+- Private source pin: `RelictSNG/Humshri-GPT@44dfa79e2967799218bbd46c7fd23162e3c5a629`; approved application baseline: `4791a28af9ef476d3ef1875c982ab3b8f52727ed`.
+- Trusted exact-source validation run [#405](https://github.com/RelictSNG/Humshri-Build/actions/runs/52615611630) passed 752 tests for canonical private main after the PR lifecycle reconciler merge; project-state validator returned `PROJECT_STATE_VALID=1 schema=2`. A separate exact PR-head validation run passed 758/758 tests.
 - Read-only queue dry-run #62 (run [#52536899390](https://github.com/RelictSNG/Humshri-Build/actions/runs/52536899390)) completed successfully, verified the exact validation attestation and private source, and found one registry-approved ready task. It performed no lease acquisition, agent-state write, model inference, candidate/review/attestation/publication, or Project mutation.
-- Guardian, Zizmor, Scorecard and Gradle dependency submission on Build main `5874bd1...` completed successfully.
+- Guardian, Zizmor and Scorecard passed on Build main `7e089b6...` after the canonical-source restore; the source-pin synchronization PR is undergoing its own checks.
 - Project projection run `52593047583` verified the canonical card and initialized its previously missing Lifecycle to `Backlog`; the one-shot request was restored to `enabled: false` and the restore-triggered run skipped writes.
 - Production execution remains disabled (`execute: false`); Planner-only and infrastructure Planner requests remain disabled (`enabled: false`). No current agent or model run is authorized.
 - No Android build was run. Latest public APK candidate remains 0.002.0046; its emulator smoke failed before install/launch and POCO X4 GT acceptance remains pending. This queue/control-plane work does not change its device-test status.
