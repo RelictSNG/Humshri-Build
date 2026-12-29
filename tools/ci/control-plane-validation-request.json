@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-large-context-validation-20261229-3",
+  "request_id": "developer-large-context-validation-20261229-4",
   "source_ref": "validation/developer-large-context-message-budget",
-  "expected_sha": "f392a717418da675f1cbaaf6c2a9d1b42c6d5306",
+  "expected_sha": "7ef8a7c349cc095c1c31ac8ff1e076bd6ecf4c88",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate PR #257 after correcting the large-context fake inference response; includes end-to-end Developer-to-Cloudflare coverage."
+  "reason": "Validate PR #257 after correcting newline escapes in the integration-test fixture and diff assertion."
 }
