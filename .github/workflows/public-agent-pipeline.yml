@@ -801,6 +801,8 @@ jobs:
           export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
           HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
+          HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
+          export HUMSHRI_PLAN_JSON_B64
           HUMSHRI_REVIEW_EVIDENCE_B64="$(sed -n 's/^review_evidence_json_b64=//p' "$STATE_DIR/review.out")"
           export HUMSHRI_REVIEW_EVIDENCE_B64
           if ! python3 -m tools.agent_runtime.run_agent_attestor > "$STATE_DIR/attestor.stdout" 2> "$STATE_DIR/attestor.stderr"; then
