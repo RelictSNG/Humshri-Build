@@ -1,9 +1,9 @@
 {
-  "request_id": "developer-large-context-validation-20261229",
+  "request_id": "developer-large-context-validation-20261229-2",
   "source_ref": "validation/developer-large-context-message-budget",
-  "expected_sha": "70819e32dc66b73b61fe2942a50166f5add9e054",
+  "expected_sha": "2f939ae6ae1849fe5ca9340b04c6eb12ecde844d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "30ac49c57c9575a587b18b5d167bfddacacdcece",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate PR #257's Developer context and Cloudflare transport message-budget fix against the exact private validation branch before merge."
+  "reason": "Validate PR #257 including end-to-end Developer-to-Cloudflare adapter regression coverage on the exact private validation branch."
 }
