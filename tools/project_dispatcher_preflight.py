@@ -340,7 +340,8 @@ def build_preflight_report(
                 counts["ready_manifest_blocked_count"] += 1
 
     return {
-        "result": "read_only_lifecycle_reconciliation_complete",
+        "result": "read_only_preflight_complete",
+        "lifecycle_reconciliation": "complete",
         "project_private": True, "lifecycle_schema": "valid", **counts,
         "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
         "task_manifest_gate": "validated" if registry is not None else "not_evaluated",
