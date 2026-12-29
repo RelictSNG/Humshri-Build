@@ -1,9 +1,9 @@
 {
-  "request_id": "hum047-manifest-validation-20261229-8974fe9b",
+  "request_id": "hum047-manifest-validation-20261229-b4413e50",
   "source_ref": "feat/hum-047-task-manifest-main",
-  "expected_sha": "8974fe9bc171141eb286317e976a7dcc93d7fef1",
+  "expected_sha": "b4413e50a020dc42ec27193a021df72eae3aa680",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "d6e51d5f1e6062afac3b153ca1880dabd1448998",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate manifest enforcement across planner, Developer, lease and publisher boundaries plus offline test fixtures against exact source and manifest-bearing baseline pins. Networkless; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Validate corrected task-manifest propagation through issue intake and all downstream agent boundaries. Exact private source and baseline SHAs; networkless tests only, no inference, lease, repository writes, Project mutations or APK build."
 }
