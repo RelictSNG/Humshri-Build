@@ -1,6 +1,6 @@
 {
   "request_id": "validate-v2-planner-acquisition-20261229",
-  "source_ref": "feat/wire-lease-v2-planner-acquisition",
+  "source_ref": "validation/lease-v2-planner-acquisition",
   "expected_sha": "d717e68d2a5894a159e50bbe82c2fd7de32fb829",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
