@@ -138,6 +138,43 @@ jobs:
               print("PROJECT_CREATE_RECONCILED_EXISTING=1")
 
           project_id = project["id"]
+
+          # Attach both approved repositories to the personal Project and verify membership.
+          repository_query = """
+          query RepositoryNode($owner: String!, $name: String!) {
+            repository(owner: $owner, name: $name) { id nameWithOwner }
+          }
+          """
+          add_repository = """
+          mutation AddRepositoryToProject($projectId: ID!, $repositoryId: ID!) {
+            addProjectV2ToRepository(input: {projectId: $projectId, repositoryId: $repositoryId}) {
+              repository { nameWithOwner }
+            }
+          }
+          """
+          for full_name in req["repositories"]:
+              repo_owner, repo_name = full_name.split("/", 1)
+              repo_data = gql(repository_query, {"owner": repo_owner, "name": repo_name})
+              repo = repo_data.get("repository")
+              if not isinstance(repo, dict) or not repo.get("id"):
+                  raise RuntimeError("PROJECT_CREATE_REPOSITORY_NOT_ACCESSIBLE:" + full_name)
+              gql(add_repository, {"projectId": project_id, "repositoryId": repo["id"]})
+              print("PROJECT_CREATE_REPOSITORY_LINKED=" + full_name)
+
+          verify_repositories = """
+          query ProjectRepositories($id: ID!) {
+            node(id: $id) { ... on ProjectV2 {
+              repositories(first: 100) { nodes { nameWithOwner } }
+            }}
+          }
+          """
+          linked_data = gql(verify_repositories, {"id": project_id})
+          linked = sorted(r.get("nameWithOwner") for r in
+                          (((linked_data.get("node") or {}).get("repositories") or {}).get("nodes") or []))
+          expected = sorted(req["repositories"])
+          if not set(expected).issubset(set(linked)):
+              raise RuntimeError("PROJECT_CREATE_REPOSITORY_LINK_VERIFICATION_FAILED")
+          print("PROJECT_CREATE_REPOSITORIES_VERIFIED=" + ",".join(expected))
           fields_query = """
           query ProjectFields($id: ID!) {
             node(id: $id) { ... on ProjectV2 {
