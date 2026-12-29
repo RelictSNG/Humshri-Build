@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-pr-reconciler-sync-20261230",
+  "request_id": "infra-planner-failed-lease-retry-sync-20261230",
   "enabled": false,
   "zero_cost_confirmed": false,
-  "source_sha": "44dfa79e2967799218bbd46c7fd23162e3c5a629"
+  "source_sha": "9f24a74da2c3f3fd707f6920205a1a79c6d835a8"
 }
