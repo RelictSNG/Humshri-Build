@@ -1,6 +1,6 @@
 {
-  "request_id": "create-humshri-development-token2-20261229",
-  "enabled": false,
+  "request_id": "link-humshri-repositories-20261229",
+  "enabled": true,
   "owner": "RelictSNG",
   "title": "Humshri Development",
   "repositories": [
