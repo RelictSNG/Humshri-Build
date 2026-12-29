@@ -98,8 +98,14 @@ def evaluate_execution_authorization(
 
     if not isinstance(grant["authorization_id"], str) or not re.fullmatch(r"[A-Za-z0-9_-]{12,96}", grant["authorization_id"]):
         return {"authorized": False, "reason": "authorization_id_invalid"}
-    if grant["stage"] not in _STAGES:
+    if not isinstance(grant["stage"], str) or grant["stage"] not in _STAGES:
         return {"authorized": False, "reason": "stage_not_allowlisted"}
+    if (not isinstance(grant["task_id"], str)
+            or type(grant["issue_number"]) is not int
+            or not isinstance(grant["manifest_sha256"], str)
+            or not isinstance(grant["source_commit_sha"], str)
+            or not isinstance(grant["baseline_commit_sha"], str)):
+        return {"authorized": False, "reason": "grant_identity_invalid"}
     for key in ("issued_at", "expires_at"):
         if type(grant[key]) is not int or grant[key] < 0:
             return {"authorized": False, "reason": "grant_time_invalid"}
