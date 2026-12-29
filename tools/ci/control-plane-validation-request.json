@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-lease-v2-pr-reconciler-20261229-r1",
-  "source_ref": "validation/lease-v2-pr-merge-reconciler",
-  "expected_sha": "f77f598b7d5feec924314aa6b13c5743ff168b8a",
+  "request_id": "validate-canonical-private-main-after-pr-reconciler-20261229-r1",
+  "source_ref": "main",
+  "expected_sha": "2e11cda06485e5a4f0a11aacc9e5c5392738ac67",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Lease v2 PR lifecycle reconciler and complete private agent runtime suite."
+  "reason": "Restore the canonical private main validation target after completing the Lease v2 PR reconciler branch validation."
 }
