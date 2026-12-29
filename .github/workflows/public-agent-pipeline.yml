@@ -50,7 +50,6 @@ jobs:
     needs: gate
     if: >-
       needs.gate.outputs.execute == 'true' &&
-      github.event_name in ['workflow_dispatch', 'push'] &&
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/main' &&
       vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
