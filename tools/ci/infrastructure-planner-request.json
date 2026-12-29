@@ -1,6 +1,6 @@
 {
   "request_id": "infra-planner-projects-sync-20261229b",
-  "enabled": true,
+  "enabled": false,
   "zero_cost_confirmed": true,
   "source_sha": "167dec25e0a4e51ac0560deb0b2cf22a9f1e4544"
 }
