@@ -14,11 +14,11 @@ import urllib.request
 from typing import Any, Callable
 
 try:
-    from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client
+    from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
 except ModuleNotFoundError as exc:
     if exc.name != "tools":
         raise
-    from projects_v2 import GitHubProjectsError, ProjectsV2Client
+    from projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
 
 PROJECT_OWNER = "RelictSNG"
 PROJECT_NUMBER = 1
@@ -54,6 +54,83 @@ def sentinel_issue_is_absent(token: str) -> bool:
         raise GitHubProjectsError("sentinel_issue_check_http_error") from None
     except (urllib.error.URLError, TimeoutError):
         raise GitHubProjectsError("sentinel_issue_check_transport_error") from None
+
+
+def _sentinel_items(client: Any, project_id: str) -> list[dict[str, Any]]:
+    """Read Project items and select only strict draft pointers to the reserved sentinel."""
+    matches = []
+    for item in client.list_project_items(project_id):
+        content = item.get("content") if isinstance(item, dict) else None
+        if (
+            isinstance(content, dict)
+            and content.get("__typename") == "DraftIssue"
+            and parse_source_issue_pointer(content.get("body")) == SOURCE_ISSUE
+        ):
+            matches.append(item)
+    return matches
+
+
+def _delete_exact_item(client: Any, project_id: str, item_id: str) -> None:
+    if not isinstance(item_id, str) or not item_id:
+        raise GitHubProjectsError("pilot_item_id_invalid")
+    mutation = """
+    mutation DeleteSyntheticPilotItem($projectId: ID!, $itemId: ID!) {
+      deleteProjectV2Item(input: {projectId: $projectId, itemId: $itemId}) {
+        deletedItemId
+      }
+    }
+    """
+    data = client.execute(mutation, {"projectId": project_id, "itemId": item_id})
+    deleted_id = (((data.get("deleteProjectV2Item") or {}).get("deletedItemId")))
+    if deleted_id != item_id:
+        raise GitHubProjectsError("pilot_delete_response_invalid")
+
+
+def run_cleanup(client: Any, *, run_id: str) -> dict[str, Any]:
+    """Remove only the exact synthetic item created by the named prior workflow run."""
+    if not isinstance(run_id, str) or not re.fullmatch(r"[0-9]{1,20}", run_id):
+        raise GitHubProjectsError("pilot_cleanup_run_id_invalid")
+    project = client.get_project("user", PROJECT_OWNER, PROJECT_NUMBER)
+    if project.get("title") != PROJECT_TITLE or project.get("closed") is not False:
+        raise GitHubProjectsError("project_identity_or_state_invalid")
+    if project.get("public") is not False:
+        raise GitHubProjectsError("project_visibility_invalid")
+    if project.get("viewerCanUpdate") is not True:
+        raise GitHubProjectsError("project_write_permission_missing")
+    project_id = project.get("id")
+    if not isinstance(project_id, str) or not project_id:
+        raise GitHubProjectsError("project_id_missing")
+
+    matches = _sentinel_items(client, project_id)
+    expected_title = PILOT_TITLE_PREFIX + run_id
+    exact = [
+        item for item in matches
+        if isinstance(item.get("content"), dict)
+        and item["content"].get("title") == expected_title
+    ]
+    if len(exact) != 1 or len(matches) != 1:
+        raise GitHubProjectsError("pilot_cleanup_target_not_unique")
+    item_id = exact[0].get("id")
+    if not isinstance(item_id, str):
+        raise GitHubProjectsError("pilot_cleanup_item_id_missing")
+
+    try:
+        _delete_exact_item(client, project_id, item_id)
+    except GitHubProjectsError:
+        remaining = _sentinel_items(client, project_id)
+        if not remaining:
+            return {
+                "result": "synthetic_project_draft_cleanup_confirmed",
+                "deleted_and_absent": True,
+            }
+        raise GitHubProjectsError("pilot_cleanup_mutation_unconfirmed") from None
+
+    if _sentinel_items(client, project_id):
+        raise GitHubProjectsError("pilot_cleanup_read_after_write_failed")
+    return {
+        "result": "synthetic_project_draft_cleanup_confirmed",
+        "deleted_and_absent": True,
+    }
 
 
 def run_pilot(
@@ -146,13 +223,17 @@ def main() -> int:
         return 0
     try:
         client = ProjectsV2Client(os.environ.get("HUMSHRI_PROJECTS_TOKEN", ""))
-        report = run_pilot(
-            client,
-            run_id=os.environ.get("GITHUB_RUN_ID", ""),
-            issue_is_absent=lambda: sentinel_issue_is_absent(
-                os.environ.get("HUMSHRI_SOURCE_READ_TOKEN", "")
-            ),
-        )
+        cleanup_run_id = os.environ.get("HUMSHRI_PROJECT_DRAFT_PILOT_CLEANUP_RUN_ID", "")
+        if cleanup_run_id:
+            report = run_cleanup(client, run_id=cleanup_run_id)
+        else:
+            report = run_pilot(
+                client,
+                run_id=os.environ.get("GITHUB_RUN_ID", ""),
+                issue_is_absent=lambda: sentinel_issue_is_absent(
+                    os.environ.get("HUMSHRI_SOURCE_READ_TOKEN", "")
+                ),
+            )
     except GitHubProjectsError as exc:
         print(json.dumps({"result": "blocked", "reason": exc.code}, sort_keys=True))
         return 2
