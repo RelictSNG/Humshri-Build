@@ -1,9 +1,9 @@
 {
-  "request_id": "canonical-manifest-attestation-bc220bd7-testfix",
-  "source_ref": "feat/canonical-manifest-attestation",
-  "expected_sha": "bc220bd7b9f7dd295945101a6782a5f72b106f8c",
+  "request_id": "current-main-924054e5-baseline-224721f1",
+  "source_ref": "main",
+  "expected_sha": "924054e52e27a86412b30c668b0f60953dcba42a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "224721f1c79d238b7aa2384d899ebb05e5304ca2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Rerun exact full offline suite after updating the Developer failure-path fixture to mock the newly required canonical registry read and live Issue title. Networkless only; no inference, lease, repository writes, Project mutations or APK build."
+  "reason": "Exact current private main and approved application baseline; networkless only, no inference, lease, repository writes, Project mutations or APK build."
 }
