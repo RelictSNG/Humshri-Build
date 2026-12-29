@@ -147,7 +147,7 @@ jobs:
           """
           add_repository = """
           mutation AddRepositoryToProject($projectId: ID!, $repositoryId: ID!) {
-            addProjectV2ToRepository(input: {projectId: $projectId, repositoryId: $repositoryId}) {
+            linkProjectV2ToRepository(input: {projectId: $projectId, repositoryId: $repositoryId}) {
               repository { nameWithOwner }
             }
           }
