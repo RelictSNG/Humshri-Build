@@ -48,15 +48,22 @@ jobs:
               raise SystemExit("Invalid offline test request shape.")
           if not isinstance(request["request_id"], str) or not re.fullmatch(r"infra-developer-tests-[a-z0-9-]{8,64}", request["request_id"]):
               raise SystemExit("Invalid offline test request ID.")
-          if request["enabled"] is not True:
-              raise SystemExit("Offline test request is disabled.")
+          if not isinstance(request["enabled"], bool):
+              raise SystemExit("Offline test enabled flag must be boolean.")
+          if request["enabled"] is False:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("run_tests=false\n")
+              print("Offline test request is disabled; no private checkout or tests will run.")
+              raise SystemExit(0)
           if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Invalid exact private source SHA.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + request["source_sha"] + "\n")
+              output.write("run_tests=true\n")
           print("Validated one-shot offline test request; inference and writes remain disabled.")
 
       - name: Checkout exact private source commit (read-only)
+        if: steps.request.outputs.run_tests == 'true'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
@@ -67,6 +74,7 @@ jobs:
           persist-credentials: false
 
       - name: Verify exact source pin
+        if: steps.request.outputs.run_tests == 'true'
         id: source
         shell: bash
         working-directory: private-source
@@ -82,6 +90,7 @@ jobs:
           echo "Verified exact private source commit: $actual"
 
       - name: Compile and run only isolated Developer offline tests
+        if: steps.request.outputs.run_tests == 'true'
         id: tests
         shell: bash
         env:
