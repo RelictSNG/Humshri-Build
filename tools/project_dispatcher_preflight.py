@@ -203,7 +203,7 @@ def build_preflight_report(
     issue_state_reader: Callable[[int], str],
     registry_snapshot: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Validate Project, canonical registry and pointers without authorizing execution."""
+    """Read-only reconciliation of every canonical card against its source Issue."""
     if not isinstance(project, dict) or project.get("title") != PROJECT_TITLE:
         raise DispatcherPreflightError("project_identity_mismatch")
     if project.get("closed") is not False:
@@ -212,44 +212,34 @@ def build_preflight_report(
         raise DispatcherPreflightError("project_public_or_visibility_unknown")
 
     fields = ((project.get("fields") or {}).get("nodes") or [])
-    lifecycle = next(
-        (
-            field for field in fields
-            if isinstance(field, dict)
-            and field.get("name") == LIFECYCLE_FIELD
-            and field.get("__typename") == "ProjectV2SingleSelectField"
-        ),
-        None,
-    )
+    lifecycle = next((field for field in fields
+        if isinstance(field, dict) and field.get("name") == LIFECYCLE_FIELD
+        and field.get("__typename") == "ProjectV2SingleSelectField"), None)
     if lifecycle is None:
         raise DispatcherPreflightError("lifecycle_field_missing_or_invalid")
     options = lifecycle.get("options")
-    names = {
-        option.get("name") for option in options
-        if isinstance(option, dict) and isinstance(option.get("name"), str)
-    } if isinstance(options, list) else set()
+    names = {option.get("name") for option in options
+        if isinstance(option, dict) and isinstance(option.get("name"), str)} if isinstance(options, list) else set()
     if not LIFECYCLE_OPTIONS.issubset(names):
         raise DispatcherPreflightError("lifecycle_options_incomplete")
 
     registry = validate_registry_snapshot(registry_snapshot) if registry_snapshot is not None else None
     eligible_by_issue = {task["issue_number"]: task for task in (registry["eligible_tasks"] if registry else [])}
     counts = {
-        "project_item_count": len(items),
-        "draft_card_count": 0,
-        "malformed_draft_count": 0,
-        "ready_card_count": 0,
-        "ready_open_issue_count": 0,
-        "ready_closed_issue_count": 0,
-        "ready_unavailable_issue_count": 0,
-        "non_ready_card_count": 0,
-        "missing_lifecycle_count": 0,
-        "ready_registry_candidate_count": 0,
-        "ready_registry_blocked_count": 0,
-        "duplicate_ready_pointer_count": 0,
-        "ready_manifest_validated_count": 0,
+        "project_item_count": len(items), "draft_card_count": 0,
+        "malformed_draft_count": 0, "ready_card_count": 0,
+        "ready_open_issue_count": 0, "ready_closed_issue_count": 0,
+        "ready_unavailable_issue_count": 0, "non_ready_card_count": 0,
+        "missing_lifecycle_count": 0, "invalid_lifecycle_count": 0,
+        "ready_registry_candidate_count": 0, "ready_registry_blocked_count": 0,
+        "duplicate_ready_pointer_count": 0, "ready_manifest_validated_count": 0,
         "ready_manifest_blocked_count": 0,
+        "canonical_pointer_card_count": 0, "duplicate_project_pointer_count": 0,
+        "source_issue_open_count": 0, "source_issue_closed_count": 0,
+        "source_issue_unavailable_count": 0, "closed_issue_not_done_count": 0,
+        "open_issue_marked_done_count": 0, "lifecycle_conflict_count": 0,
     }
-    ready_rows: list[tuple[int, str]] = []
+    rows: list[tuple[int, str, str | None]] = []
     for item in items:
         content = item.get("content") if isinstance(item, dict) else None
         if not isinstance(content, dict) or content.get("__typename") != "DraftIssue":
@@ -259,73 +249,104 @@ def build_preflight_report(
         if pointer is None:
             counts["malformed_draft_count"] += 1
             continue
+        match = re.fullmatch(r"RelictSNG/Humshri-GPT#([1-9][0-9]{0,8})", pointer)
+        if not match:
+            counts["malformed_draft_count"] += 1
+            continue
+        issue_number = int(match.group(1))
+        counts["canonical_pointer_card_count"] += 1
 
         field_values = ((item.get("fieldValues") or {}).get("nodes") or [])
-        lifecycle_value = next(
-            (
-                value for value in field_values
-                if isinstance(value, dict)
-                and (value.get("field") or {}).get("name") == LIFECYCLE_FIELD
-            ),
-            None,
-        )
+        lifecycle_value = next((value for value in field_values
+            if isinstance(value, dict)
+            and (value.get("field") or {}).get("name") == LIFECYCLE_FIELD), None)
         status = lifecycle_value.get("name") if isinstance(lifecycle_value, dict) else None
         if status is None:
             counts["missing_lifecycle_count"] += 1
-            continue
-        if status != "Ready":
-            counts["non_ready_card_count"] += 1
-            continue
-
-        counts["ready_card_count"] += 1
-        match = re.fullmatch(r"RelictSNG/Humshri-GPT#([1-9][0-9]{0,8})", pointer)
-        if not match:
-            counts["ready_unavailable_issue_count"] += 1
-            continue
-        issue_number = int(match.group(1))
-        ready_rows.append((issue_number, pointer))
-
-    ready_pointer_counts: dict[int, int] = {}
-    for issue_number, _pointer in ready_rows:
-        ready_pointer_counts[issue_number] = ready_pointer_counts.get(issue_number, 0) + 1
-    for issue_number, _pointer in ready_rows:
-        if ready_pointer_counts[issue_number] > 1:
-            counts["duplicate_ready_pointer_count"] += 1
-            counts["ready_registry_blocked_count"] += 1
-            continue
-        state = issue_state_reader(issue_number)
-        if state == "open":
-            counts["ready_open_issue_count"] += 1
-        elif state == "closed":
-            counts["ready_closed_issue_count"] += 1
+        elif status not in LIFECYCLE_OPTIONS:
+            counts["invalid_lifecycle_count"] += 1
+        elif status == "Ready":
+            counts["ready_card_count"] += 1
         else:
-            counts["ready_unavailable_issue_count"] += 1
-        if registry is not None and issue_number in eligible_by_issue and state == "open":
-            counts["ready_registry_candidate_count"] += 1
-            proof = eligible_by_issue[issue_number]
-            if (
-                _SHA256.fullmatch(proof["manifest_sha256"])
-                and proof["dependencies_satisfied"] is True
-                and proof["manifest_source_file_count"] > 0
-                and proof["manifest_candidate_write_path_count"] > 0
-            ):
-                counts["ready_manifest_validated_count"] += 1
+            counts["non_ready_card_count"] += 1
+        rows.append((issue_number, pointer, status))
+
+    pointer_counts: dict[int, int] = {}
+    for issue_number, _pointer, _status in rows:
+        pointer_counts[issue_number] = pointer_counts.get(issue_number, 0) + 1
+    counts["duplicate_project_pointer_count"] = sum(
+        1 for issue_number, _pointer, _status in rows if pointer_counts[issue_number] > 1
+    )
+    counts["duplicate_ready_pointer_count"] = sum(
+        1 for issue_number, _pointer, status in rows
+        if status == "Ready" and pointer_counts[issue_number] > 1
+    )
+    if registry is not None:
+        counts["ready_registry_blocked_count"] += counts["duplicate_ready_pointer_count"]
+        counts["ready_manifest_blocked_count"] += counts["duplicate_ready_pointer_count"]
+
+    # Read each canonical Issue once. Duplicate cards are reported but never
+    # treated as candidates; unavailable source state is a hard reconciliation warning.
+    state_by_issue: dict[int, str] = {}
+    for issue_number, _pointer, _status in rows:
+        if issue_number not in state_by_issue and pointer_counts[issue_number] == 1:
+            state = issue_state_reader(issue_number)
+            state_by_issue[issue_number] = state if state in {"open", "closed"} else "unavailable"
+
+    for issue_number, _pointer, status in rows:
+        if pointer_counts[issue_number] > 1:
+            continue
+        state = state_by_issue[issue_number]
+        if state == "open":
+            counts["source_issue_open_count"] += 1
+        elif state == "closed":
+            counts["source_issue_closed_count"] += 1
+        else:
+            counts["source_issue_unavailable_count"] += 1
+
+        if status == "Ready":
+            if state == "open":
+                counts["ready_open_issue_count"] += 1
+            elif state == "closed":
+                counts["ready_closed_issue_count"] += 1
             else:
-                counts["ready_manifest_blocked_count"] += 1
+                counts["ready_unavailable_issue_count"] += 1
+
+        if status in {"Done", "Release"} and state == "open":
+            counts["open_issue_marked_done_count"] += 1
+        elif status not in {"Done", "Release"} and state == "closed":
+            counts["closed_issue_not_done_count"] += 1
+
+        if status is not None and status in LIFECYCLE_OPTIONS and (
+            (state == "open" and status in {"Done", "Release"})
+            or (state == "closed" and status not in {"Done", "Release"})
+        ):
+            counts["lifecycle_conflict_count"] += 1
+
+        if status == "Ready":
+            if registry is not None and issue_number in eligible_by_issue and state == "open":
+                counts["ready_registry_candidate_count"] += 1
+                proof = eligible_by_issue[issue_number]
+                if (_SHA256.fullmatch(proof["manifest_sha256"])
+                    and proof["dependencies_satisfied"] is True
+                    and proof["manifest_source_file_count"] > 0
+                    and proof["manifest_candidate_write_path_count"] > 0):
+                    counts["ready_manifest_validated_count"] += 1
+                else:
+                    counts["ready_manifest_blocked_count"] += 1
+                    counts["ready_registry_blocked_count"] += 1
+            elif registry is not None:
                 counts["ready_registry_blocked_count"] += 1
-        elif registry is not None:
-            counts["ready_registry_blocked_count"] += 1
-            counts["ready_manifest_blocked_count"] += 1
+                counts["ready_manifest_blocked_count"] += 1
 
     return {
         "result": "read_only_preflight_complete",
-        "project_private": True,
-        "lifecycle_schema": "valid",
-        **counts,
+        "lifecycle_reconciliation": "complete",
+        "project_private": True, "lifecycle_schema": "valid", **counts,
         "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
         "task_manifest_gate": "validated" if registry is not None else "not_evaluated",
         "registry_eligible_task_count": len(registry["eligible_tasks"]) if registry is not None else None,
-        "execution_authorized": False,
+        "lifecycle_mutations": 0, "execution_authorized": False,
     }
 
 
