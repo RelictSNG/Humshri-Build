@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-canonical-private-main-after-pr-reconciler-20261229-r1",
-  "source_ref": "main",
-  "expected_sha": "2e11cda06485e5a4f0a11aacc9e5c5392738ac67",
+  "request_id": "validate-private-lease-v2-pr-head-sha-20261229-r1",
+  "source_ref": "validation/lease-v2-pr-head-sha",
+  "expected_sha": "515619412c3c02b8d63a603fd2533ea62c106c6e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Restore the canonical private main validation target after completing the Lease v2 PR reconciler branch validation."
+  "reason": "Validate durable Lease v2 PR head SHA binding and lifecycle reconciliation with full offline private suite."
 }
