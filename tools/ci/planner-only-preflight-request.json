@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-projects-sync-20261229-f0cadde",
+  "request_id": "planner-only-lease-v2-sync-20261229",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "f0cadde443451705db86386d9b76dc56c309c026"
+  "source_sha": "5e1f6a7d0440870d87eccc604eb905c0583c8e50"
 }
