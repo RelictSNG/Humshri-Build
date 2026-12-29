@@ -52,7 +52,7 @@ class EngineeringOrchestratorTests(unittest.TestCase):
         ], gates={})
         self.assertEqual(result["waves"], [])
         blocked = {item["task_id"]: item["reason"] for item in result["blocked"]}
-        self.assertEqual(blocked["HUM-A02"], "dependency_not_schedulable")
+        self.assertEqual(blocked["HUM-A02"], "dependency_blocked")
 
     def test_dependency_cycle_rejected(self):
         with self.assertRaisesRegex(OrchestratorError, "cycle"):
