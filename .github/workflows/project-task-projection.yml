@@ -1,6 +1,9 @@
 name: Humshri canonical task Project projection
 
 on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
@@ -15,7 +18,10 @@ concurrency:
 
 jobs:
   project:
-    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -35,6 +41,9 @@ jobs:
           python3 - <<'PY'
           import json, os
           from pathlib import Path
+          event_name = os.environ.get("GITHUB_EVENT_NAME", "")
+          if event_name not in {"push", "schedule", "workflow_dispatch"}:
+              raise SystemExit("PROJECT_TASK_PROJECTION_EVENT_INVALID")
           request = json.loads(Path("tools/ci/project-task-projection-request.json").read_text(encoding="utf-8"))
           expected = {"schema_version": 1, "enabled": False, "owner": "RelictSNG",
               "project_number": 1, "project_title": "Humshri Development",
@@ -50,7 +59,12 @@ jobs:
                   raise SystemExit("PROJECT_TASK_PROJECTION_REQUEST_MISMATCH")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
-          print("PROJECT_TASK_PROJECTION_ENABLED" if request["enabled"] else "PROJECT_TASK_PROJECTION_SKIPPED_DISABLED")
+          if event_name == "schedule":
+              print("PROJECT_TASK_PROJECTION_SCHEDULED_ENABLED" if request["enabled"] else "PROJECT_TASK_PROJECTION_SCHEDULED_SKIPPED_DISABLED")
+          elif event_name == "workflow_dispatch":
+              print("PROJECT_TASK_PROJECTION_MANUAL_ENABLED" if request["enabled"] else "PROJECT_TASK_PROJECTION_MANUAL_SKIPPED_DISABLED")
+          else:
+              print("PROJECT_TASK_PROJECTION_ENABLED" if request["enabled"] else "PROJECT_TASK_PROJECTION_SKIPPED_DISABLED")
           PY
 
       - name: Checkout pinned private registry validator
