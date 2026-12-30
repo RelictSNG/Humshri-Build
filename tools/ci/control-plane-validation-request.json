@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-workflow-specific-finalizer-20261230",
+  "request_id": "validate-workflow-specific-finalizer-tests-20261230",
   "source_ref": "main",
-  "expected_sha": "04992cd5cd967e5afb4144e05c6c7ee9fc22be06",
+  "expected_sha": "d81c329cfeff7cf4018c437af042467651fc2b3c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of exact private PR head for workflow-specific failed-run discovery and bounded transport access."
+  "reason": "Full offline validation of exact private PR head after updating finalizer scan regression fixtures to the workflow-specific endpoint."
 }
