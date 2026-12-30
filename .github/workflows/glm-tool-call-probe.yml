@@ -92,7 +92,7 @@ jobs:
               }],
               "tool_choice": "required",
               "parallel_tool_calls": False,
-              "max_completion_tokens": 64,
+              "max_completion_tokens": 512,
               "temperature": 0.0,
               "store": False,
           }
@@ -147,6 +147,13 @@ jobs:
           text = message.get("content")
           print("CONTENT_TYPE=" + type(text).__name__)
           print("CONTENT_LENGTH=" + str(len(text)) if isinstance(text, str) else "CONTENT_LENGTH=not_string")
+          legacy = message.get("function_call")
+          print("FUNCTION_CALL_TYPE=" + type(legacy).__name__)
+          if isinstance(legacy, dict):
+              print("FUNCTION_CALL_KEYS=" + ",".join(sorted(legacy.keys())[:8]))
+              print("FUNCTION_CALL_NAME=" + str(legacy.get("name")))
+              legacy_args = legacy.get("arguments")
+              print("FUNCTION_CALL_ARGUMENTS_TYPE=" + type(legacy_args).__name__)
           calls = message.get("tool_calls")
           print("TOOL_CALLS_TYPE=" + type(calls).__name__)
           print("TOOL_CALL_COUNT=" + str(len(calls)) if isinstance(calls, list) else "TOOL_CALL_COUNT=not_list")
