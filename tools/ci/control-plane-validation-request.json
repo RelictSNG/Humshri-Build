@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-glm-developer-granite-reviewer-main-20261230",
+  "request_id": "validate-glm-chat-completions-routing-main-20261230",
   "source_ref": "main",
-  "expected_sha": "682175479fb467fa396132d5961e2fdb7be3b100",
+  "expected_sha": "e591ecbb8e35c30957f50fffb131f5dc3faaf4e7",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate split Developer GLM/Reviewer Granite model contracts, strict tool-call controls, and full private runtime suite."
+  "reason": "Validate GLM Developer Chat Completions endpoint routing and Granite native /ai/run role separation."
 }
