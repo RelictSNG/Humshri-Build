@@ -101,7 +101,6 @@ jobs:
         id: credentials
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
-          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -707,7 +706,7 @@ jobs:
               }
           }
           GRADLE_INIT
-          docker run --rm --platform linux/amd64 --network bridge --read-only \
+          if ! docker run --rm --platform linux/amd64 --network bridge --read-only \
             --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --memory 5g --cpus 2 \
             --user 65532:65532 \
             --tmpfs /work:rw,exec,nosuid,nodev,size=4g,uid=65532,gid=65532,mode=0700 \
@@ -722,8 +721,55 @@ jobs:
             --env ANDROID_USER_HOME=/work/home/.android --env TMPDIR=/work/tmp --workdir /work \
             gradle:9.3.1-jdk17@sha256:8d5302fb15e0b8c28d72d99bff4bd9e81fdc4e2a7e49271865ece4c15efd9fcc \
             sh -c 'set -eu; mkdir -p /work/home/.android /work/tmp /work/project; cp -a /source/. /work/project/; cd /work/project; gradle -I /resolve.init.gradle --max-workers=2 --no-parallel -Pkotlin.compiler.execution.strategy=in-process --console=plain --stacktrace --no-daemon :app:processDebugResources resolveHumshriOfflineUnitTestArtifacts' \
-            > "$STATE_DIR/dependency-resolution.log" 2>&1
+            > "$STATE_DIR/dependency-resolution.log" 2>&1; then
+            diagnostic="gradle_dependency_resolution_failed"
+            if grep -Eqi 'UnknownHostException|Could not resolve host|Name or service not known' "$STATE_DIR/dependency-resolution.log"; then diagnostic="dependency_dns_failure"; fi
+            if grep -Eqi 'Could not GET|Could not HEAD|Connection timed out|Connection refused|PKIX path building failed' "$STATE_DIR/dependency-resolution.log"; then diagnostic="dependency_repository_unreachable"; fi
+            if grep -Eqi 'No matching variant|Could not find .*' "$STATE_DIR/dependency-resolution.log"; then diagnostic="dependency_artifact_or_variant_missing"; fi
+            if grep -Eqi 'SDK location not found|Failed to find target|platforms;android' "$STATE_DIR/dependency-resolution.log"; then diagnostic="android_sdk_component_missing"; fi
+            if grep -Eqi 'requires compileSdk|Build Tools revision .* is missing' "$STATE_DIR/dependency-resolution.log"; then diagnostic="android_sdk_version_mismatch"; fi
+            if grep -Eqi 'OutOfMemoryError|Cannot allocate memory|Unable to start the daemon' "$STATE_DIR/dependency-resolution.log"; then diagnostic="gradle_runtime_resource_failure"; fi
+            printf 'test_preparation_failed\n' > "$STATE_DIR/status"
+            echo "::error::Candidate dependency preparation failed (safe_code=$diagnostic)."
+            printf '%s\n' "$diagnostic" > "$STATE_DIR/dependency-diagnostic-code"
+
+            exit 1
+          fi
           echo "Trusted base dependency cache prepared; no secrets were mounted."
+
+      - name: Record safe dependency preparation diagnostic in private checkpoint
+        if: failure() && steps.renew_test.outputs.lease_renewed == 'true'
+        env:
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(cat "$STATE_DIR/dependency-diagnostic-code" 2>/dev/null || true)"
+          case "$code" in
+            gradle_dependency_resolution_failed|dependency_dns_failure|dependency_repository_unreachable|dependency_artifact_or_variant_missing|android_sdk_component_missing|android_sdk_version_mismatch|gradle_runtime_resource_failure) ;;
+            *) exit 0 ;;
+          esac
+          python3 - "$code" <<'PY'
+          import json, os, sys, urllib.request
+          code = sys.argv[1]
+          body = ("## Candidate preparation diagnostic\n\n"
+                  + "- Run: " + os.environ["GITHUB_RUN_ID"] + " (attempt " + os.environ["GITHUB_RUN_ATTEMPT"] + ")\n"
+                  + "- Safe failure code: " + code + "\n"
+                  + "- Stage: isolated Gradle dependency preparation, before unit tests and Reviewer.\n"
+                  + "- Raw logs, candidate patch and model output were not copied.\n")
+          token = os.environ.get("HUMSHRI_PRIVATE_WRITE_TOKEN", "")
+          if not token: raise SystemExit("PRIVATE_CHECKPOINT_TOKEN_MISSING")
+          req = urllib.request.Request(
+              "https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/294/comments",
+              data=json.dumps({"body": body}).encode(),
+              headers={"Authorization":"Bearer "+token,"Accept":"application/vnd.github+json",
+                       "X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json",
+                       "User-Agent":"Humshri-Candidate-Preparation-Diagnostic"},
+              method="POST")
+          with urllib.request.urlopen(req, timeout=15) as response:
+              if response.status not in (200, 201): raise SystemExit("PRIVATE_CHECKPOINT_POST_FAILED")
+          print("Private candidate-preparation diagnostic checkpointed.")
+          PY
 
       - name: Run exact candidate Android unit tests offline (no secrets)
         id: candidate_tests
