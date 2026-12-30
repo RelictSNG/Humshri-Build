@@ -101,7 +101,6 @@ jobs:
         id: credentials
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
-          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -733,14 +732,32 @@ jobs:
             if grep -Eqi 'OutOfMemoryError|Cannot allocate memory|Unable to start the daemon' "$STATE_DIR/dependency-resolution.log"; then diagnostic="gradle_runtime_resource_failure"; fi
             printf 'test_preparation_failed\n' > "$STATE_DIR/status"
             echo "::error::Candidate dependency preparation failed (safe_code=$diagnostic)."
-            python3 - "$diagnostic" <<'PY'
+            printf '%s\n' "$diagnostic" > "$STATE_DIR/dependency-diagnostic-code"
+
+            exit 1
+          fi
+          echo "Trusted base dependency cache prepared; no secrets were mounted."
+
+      - name: Record safe dependency preparation diagnostic in private checkpoint
+        if: failure() && steps.renew_test.outputs.lease_renewed == 'true'
+        env:
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          code="$(cat "$STATE_DIR/dependency-diagnostic-code" 2>/dev/null || true)"
+          case "$code" in
+            gradle_dependency_resolution_failed|dependency_dns_failure|dependency_repository_unreachable|dependency_artifact_or_variant_missing|android_sdk_component_missing|android_sdk_version_mismatch|gradle_runtime_resource_failure) ;;
+            *) exit 0 ;;
+          esac
+          python3 - "$code" <<'PY'
           import json, os, sys, urllib.request
           code = sys.argv[1]
-          body = ("## Candidate preparation diagnostic\n\n"
-                  + "- Run: " + os.environ["GITHUB_RUN_ID"] + " (attempt " + os.environ["GITHUB_RUN_ATTEMPT"] + ")\n"
-                  + "- Safe failure code: " + code + "\n"
-                  + "- Stage: isolated Gradle dependency preparation, before unit tests and Reviewer.\n"
-                  + "- Raw logs, candidate patch and model output were not copied.\n")
+          body = ("## Candidate preparation diagnostic\\n\\n"
+                  + "- Run: " + os.environ["GITHUB_RUN_ID"] + " (attempt " + os.environ["GITHUB_RUN_ATTEMPT"] + ")\\n"
+                  + "- Safe failure code: " + code + "\\n"
+                  + "- Stage: isolated Gradle dependency preparation, before unit tests and Reviewer.\\n"
+                  + "- Raw logs, candidate patch and model output were not copied.\\n")
           token = os.environ.get("HUMSHRI_PRIVATE_WRITE_TOKEN", "")
           if not token: raise SystemExit("PRIVATE_CHECKPOINT_TOKEN_MISSING")
           req = urllib.request.Request(
@@ -754,9 +771,6 @@ jobs:
               if response.status not in (200, 201): raise SystemExit("PRIVATE_CHECKPOINT_POST_FAILED")
           print("Private candidate-preparation diagnostic checkpointed.")
           PY
-            exit 1
-          fi
-          echo "Trusted base dependency cache prepared; no secrets were mounted."
 
       - name: Run exact candidate Android unit tests offline (no secrets)
         id: candidate_tests
