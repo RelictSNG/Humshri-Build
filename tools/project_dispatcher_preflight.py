@@ -148,9 +148,9 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             or task["dependencies_satisfied"] is not True
             or not isinstance(task["write_path_hashes"], list)
             or not 1 <= len(task["write_path_hashes"]) <= 12
-            or len(set(task["write_path_hashes"])) != len(task["write_path_hashes"])
             or any(not isinstance(value, str) or not _SHA256.fullmatch(value)
                    for value in task["write_path_hashes"])
+            or len(set(task["write_path_hashes"])) != len(task["write_path_hashes"])
             or not isinstance(task["worker_lane"], str)
             or not re.fullmatch(r"lane-[0-9a-f]{12}", task["worker_lane"])
         ):
