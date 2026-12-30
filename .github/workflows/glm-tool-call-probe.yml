@@ -69,57 +69,117 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import os
-          from tools.agent_runtime.cloudflare_workers_ai import (
-              CloudflareWorkersAI, DEVELOPER_MODEL_ID, InferenceError,
+          import json, os, urllib.error, urllib.request
+          account = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+          token = os.environ["CLOUDFLARE_API_TOKEN"]
+          model = "@cf/zai-org/glm-4.7-flash"
+          url = f"https://api.cloudflare.com/client/v4/accounts/{account}/ai/v1/chat/completions"
+          payload = {
+              "model": model,
+              "messages": [{"role": "user", "content": "Call submit_probe with an object whose ok field is true. Do not answer with text."}],
+              "tools": [{
+                  "type": "function",
+                  "function": {
+                      "name": "submit_probe",
+                      "description": "Return the required probe object.",
+                      "parameters": {
+                          "type": "object",
+                          "properties": {"ok": {"type": "boolean"}},
+                          "required": ["ok"],
+                          "additionalProperties": False,
+                      },
+                  },
+              }],
+              "tool_choice": "required",
+              "parallel_tool_calls": False,
+              "max_completion_tokens": 64,
+              "temperature": 0.0,
+              "store": False,
+          }
+          request = urllib.request.Request(
+              url,
+              data=json.dumps(payload, separators=(",", ":")).encode(),
+              headers={"Authorization": "Bearer " + token, "Content-Type": "application/json", "Accept": "application/json"},
+              method="POST",
           )
-
-          tool = [{
-              "name": "submit_probe",
-              "description": "Return the required probe object.",
-              "parameters": {
-                  "type": "object",
-                  "properties": {"ok": {"type": "boolean"}},
-                  "required": ["ok"],
-                  "additionalProperties": False,
-              },
-          }]
           try:
-              client = CloudflareWorkersAI.from_env(
-                  max_tokens=64, timeout_seconds=30, model_id=DEVELOPER_MODEL_ID
-              )
-              result = client.generate(
-                  [{"role": "user", "content": "Call submit_probe with an object whose ok field is true. Do not answer with text."}],
-                  tools=tool,
-                  tool_choice="required",
-                  parallel_tool_calls=False,
-              )
-          except InferenceError as exc:
-              print("GLM_PROBE=FAIL")
-              print("SAFE_DIAGNOSTIC_CODE=" + exc.safe_diagnostic_code)
+              with urllib.request.urlopen(request, timeout=30) as response:
+                  status = response.status
+                  raw = response.read(1024 * 1024 + 1)
+          except urllib.error.HTTPError as exc:
+              print("GLM_HTTP_STATUS=" + str(exc.code))
+              try:
+                  body = json.loads(exc.read(16384).decode("utf-8"))
+                  errors = body.get("errors", []) if isinstance(body, dict) else []
+                  codes = [str(x.get("code")) for x in errors if isinstance(x, dict) and isinstance(x.get("code"), int)]
+                  print("CLOUDFLARE_ERROR_CODES=" + (",".join(codes[:3]) if codes else "unavailable"))
+              except Exception:
+                  print("CLOUDFLARE_ERROR_CODES=unavailable")
+              raise SystemExit(1) from None
+          except (urllib.error.URLError, TimeoutError, OSError):
+              print("GLM_TRANSPORT=FAIL")
               raise SystemExit(1) from None
 
-          calls = list(result.tool_calls)
-          if len(calls) != 1 or calls[0].get("name") != "submit_probe":
-              print("GLM_PROBE=FAIL")
-              print("RESULT_SHAPE=unexpected_tool_call_count_or_name")
-              print("TOOL_CALL_COUNT=" + str(len(calls)))
+          print("GLM_HTTP_STATUS=" + str(status))
+          try:
+              data = json.loads(raw.decode("utf-8"))
+          except Exception:
+              print("GLM_RESPONSE_JSON=invalid")
               raise SystemExit(1)
-          arguments = calls[0].get("arguments")
-          if not isinstance(arguments, dict) or arguments != {"ok": True}:
-              print("GLM_PROBE=FAIL")
-              print("RESULT_SHAPE=unexpected_arguments")
+          print("TOP_LEVEL_KEYS=" + ",".join(sorted(data.keys())[:16]) if isinstance(data, dict) else "TOP_LEVEL_TYPE=" + type(data).__name__)
+          if not isinstance(data, dict):
               raise SystemExit(1)
-
-          usage = result.usage if isinstance(result.usage, dict) else {}
-          print("GLM_PROBE=SUCCESS")
-          print("MODEL_ID=" + DEVELOPER_MODEL_ID)
-          print("TOOL_CALL_COUNT=1")
-          print("TOOL_NAME=submit_probe")
-          for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
-              value = usage.get(key)
-              if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-                  print(key.upper() + "=" + str(value))
+          choices = data.get("choices")
+          if not isinstance(choices, list):
+              print("CHOICES_TYPE=" + type(choices).__name__)
+              raise SystemExit(1)
+          print("CHOICES_COUNT=" + str(len(choices)))
+          if len(choices) != 1 or not isinstance(choices[0], dict):
+              raise SystemExit(1)
+          choice = choices[0]
+          print("FINISH_REASON=" + str(choice.get("finish_reason")))
+          message = choice.get("message")
+          if not isinstance(message, dict):
+              print("MESSAGE_TYPE=" + type(message).__name__)
+              raise SystemExit(1)
+          print("MESSAGE_KEYS=" + ",".join(sorted(message.keys())[:12]))
+          print("MESSAGE_ROLE=" + str(message.get("role")))
+          text = message.get("content")
+          print("CONTENT_TYPE=" + type(text).__name__)
+          print("CONTENT_LENGTH=" + str(len(text)) if isinstance(text, str) else "CONTENT_LENGTH=not_string")
+          calls = message.get("tool_calls")
+          print("TOOL_CALLS_TYPE=" + type(calls).__name__)
+          print("TOOL_CALL_COUNT=" + str(len(calls)) if isinstance(calls, list) else "TOOL_CALL_COUNT=not_list")
+          if isinstance(calls, list) and calls and isinstance(calls[0], dict):
+              fn = calls[0].get("function")
+              print("TOOL_NAME=" + str(fn.get("name")) if isinstance(fn, dict) else "TOOL_NAME=missing")
+              args = fn.get("arguments") if isinstance(fn, dict) else None
+              print("ARGUMENTS_TYPE=" + type(args).__name__)
+              if isinstance(args, str):
+                  try:
+                      parsed = json.loads(args)
+                      print("ARGUMENTS_JSON_TYPE=" + type(parsed).__name__)
+                      if isinstance(parsed, dict):
+                          print("ARGUMENT_KEYS=" + ",".join(sorted(parsed.keys())[:8]))
+                  except Exception:
+                      print("ARGUMENTS_JSON=invalid")
+              elif isinstance(args, dict):
+                  print("ARGUMENT_KEYS=" + ",".join(sorted(args.keys())[:8]))
+          usage = data.get("usage")
+          if isinstance(usage, dict):
+              for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                  value = usage.get(key)
+                  if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+                      print(key.upper() + "=" + str(value))
+          ok = (
+              isinstance(calls, list) and len(calls) == 1
+              and isinstance(calls[0], dict)
+              and isinstance(calls[0].get("function"), dict)
+              and calls[0]["function"].get("name") == "submit_probe"
+          )
+          print("GLM_PROBE=" + ("TOOL_CALL_RETURNED" if ok else "NO_TOOL_CALL"))
+          if not ok:
+              raise SystemExit(1)
           PY
 
       - name: Summarize bounded diagnostic
