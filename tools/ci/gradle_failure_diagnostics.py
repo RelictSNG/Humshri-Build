@@ -83,7 +83,7 @@ def summarize(path: Path) -> str:
 
 
 def private_compiler_diagnostics(path: Path) -> list[str]:
-    """Extract only Kotlin error lines for a private issue; never source excerpts."""
+    """Extract bounded Kotlin error messages for a private issue; never source excerpts."""
     try:
         _, text = _read_log(path)
     except (OSError, ValueError):
@@ -91,21 +91,34 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
     found: list[str] = []
     for raw_line in text.splitlines():
         line = re.sub(r"\x1b\[[0-9;]*m", "", raw_line).strip()
-        if not line.startswith("e: file:///"):
+        match = re.match(
+            r"^e: file:///([^:]+):\s*(?:(?:\([0-9]+,\s*[0-9]+\)|[0-9]+:[0-9]+):\s*)?(.*)$",
+            line,
+            re.I,
+        )
+        if not match:
             continue
-        if not re.search(r":\s*(?:\([0-9]+,\s*[0-9]+\):\s*)?(?:error:\s*)?", line, re.I):
+        absolute_path, message = match.groups()
+        if not message or not re.search(
+            r"unresolved reference|type mismatch|overload resolution|overrides nothing|"
+            r"no value passed|cannot infer|not enough information|error:",
+            message,
+            re.I,
+        ):
             continue
-        # Compiler output may contain absolute runner paths. Retain only the
-        # project-relative source path and the diagnostic message.
-        line = re.sub(r"^e: file:///work/project/", "e: ", line)
-        line = line.replace("file:///work/project/", "")
-        line = line.replace("/work/project/", "")
-        line = re.sub(r"[\x00-\x1f\x7f]", " ", line)
-        line = re.sub(r"\s+", " ", line)
-        if len(line) > MAX_DIAGNOSTIC_CHARS:
-            line = line[:MAX_DIAGNOSTIC_CHARS] + "…"
-        if line not in found:
-            found.append(line)
+        # Keep only a repository-relative path; runner usernames/workspace paths
+        # are intentionally discarded. Compiler source excerpts are separate
+        # indented lines and are never considered.
+        relative = absolute_path.rsplit("/Humshri-GPT/", 1)[-1]
+        if relative == absolute_path:
+            relative = absolute_path.rsplit("/", 1)[-1]
+        safe = "Kotlin error: " + relative + ": " + message
+        safe = re.sub(r"[\x00-\x1f\x7f]", " ", safe)
+        safe = re.sub(r"\s+", " ", safe)
+        if len(safe) > MAX_DIAGNOSTIC_CHARS:
+            safe = safe[:MAX_DIAGNOSTIC_CHARS] + "…"
+        if safe not in found:
+            found.append(safe)
         if len(found) >= MAX_PRIVATE_DIAGNOSTICS:
             break
     return found
