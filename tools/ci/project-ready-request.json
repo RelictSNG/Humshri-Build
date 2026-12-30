@@ -1,10 +1,6 @@
 {
-  "schema_version": 1,
-  "repository": "RelictSNG/Humshri-GPT",
   "issue_number": 47,
+  "repository": "RelictSNG/Humshri-GPT",
+  "schema_version": 1,
   "target_status": "Ready"
 }
-
-
-
-
