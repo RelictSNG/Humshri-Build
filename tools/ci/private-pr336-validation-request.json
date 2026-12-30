@@ -1,6 +1,6 @@
 {
-  "request_id": "lease-finalizer-blob-validation-2026-12-30",
+  "request_id": "reviewer-task-manifest-contract-2026-12-30",
   "enabled": true,
   "repository": "RelictSNG/Humshri-GPT",
-  "source_sha": "761475f701c4d4cd40c04de561b57afedc6d7cf2"
+  "source_sha": "ae86d87bfb01ad2f811059c5204ba3b465d5e5c4"
 }
