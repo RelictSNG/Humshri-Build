@@ -733,7 +733,6 @@ jobs:
             if grep -Eqi 'OutOfMemoryError|Cannot allocate memory|Unable to start the daemon' "$STATE_DIR/dependency-resolution.log"; then diagnostic="gradle_runtime_resource_failure"; fi
             printf 'test_preparation_failed\n' > "$STATE_DIR/status"
             echo "::error::Candidate dependency preparation failed (safe_code=$diagnostic)."
-            printf 'Candidate preparation safe diagnostic: %s\n' "$diagnostic" >> "$GITHUB_STEP_SUMMARY"
             python3 - "$diagnostic" <<'PY'
           import json, os, sys, urllib.request
           code = sys.argv[1]
