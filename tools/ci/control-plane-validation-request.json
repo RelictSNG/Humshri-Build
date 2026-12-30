@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-finalizer-allowlist-fix-20261230",
+  "request_id": "validate-reviewer-task-manifest-contract-20261230",
   "source_ref": "main",
-  "expected_sha": "720ff6a68d10c52ac6f656e892cfd5b383027718",
+  "expected_sha": "59ba433e6f40f9f902c4f10ed1874cdc18058caf",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of merged private main commit adding the narrowly scoped pinned GeckoView manifest source read allowlist."
+  "reason": "Full offline validation of merged private main commit aligning Reviewer proposal validation with the canonical eight-field task-manifest context and adding regression coverage."
 }
