@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-transport-regex-20261230",
+  "request_id": "validate-finalizer-run-index-bound-20261230",
   "source_ref": "main",
-  "expected_sha": "71525bb06db4afdc291d43f6a4a2c124f2249211",
+  "expected_sha": "cb963626f5f887ee7a01edb977f8e1fb14958265",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of exact finalizer transport allowlist PR head including bounded Build run-list and private run-index GET paths."
+  "reason": "Full offline validation of exact finalizer transport allowlist PR head with bounded run-index attempt identifiers."
 }
