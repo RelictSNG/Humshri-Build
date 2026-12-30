@@ -28,7 +28,13 @@ def build_orchestrator_report(
 ) -> dict[str, Any]:
     """Plan safe waves; never emit task IDs, issue numbers or source paths."""
     registry = validate_registry_snapshot(registry_snapshot)
-    if not isinstance(project_report, dict):
+    if (
+        not isinstance(project_report, dict)
+        or project_report.get("result") != "read_only_preflight_complete"
+        or project_report.get("project_private") is not True
+        or project_report.get("lifecycle_schema") != "valid"
+        or project_report.get("execution_authorized") is not False
+    ):
         raise DispatcherPreflightError("orchestrator_project_report_invalid")
     tasks = registry["eligible_tasks"]
     task_count = len(tasks)
@@ -111,7 +117,7 @@ def main() -> int:
         registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
         project = json.loads(Path(report_path).read_text(encoding="utf-8"))
         report = build_orchestrator_report(registry, project)
-    except (OSError, UnicodeError, ValueError, json.JSONDecodeError):
+    except (OSError, UnicodeError, ValueError, DispatcherPreflightError, json.JSONDecodeError):
         print(json.dumps({
             "result": "blocked",
             "reason": "orchestrator_input_invalid",
