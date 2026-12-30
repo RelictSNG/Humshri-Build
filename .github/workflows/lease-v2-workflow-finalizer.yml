@@ -45,7 +45,7 @@ jobs:
           set -euo pipefail
           actual="$(git -C private-source rev-parse HEAD)"
           test "$actual" = "$EXPECTED_PRIVATE_SOURCE_SHA"
-          if git -C private-source config --local --get-regexp 'http\\..*\\.extraheader' >/dev/null 2>&1; then
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
             echo "::error::Private checkout credentials persisted unexpectedly."
             exit 1
           fi
