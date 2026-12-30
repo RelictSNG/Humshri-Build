@@ -1,10 +1,14 @@
+import json
 import unittest
+from unittest.mock import patch
 from datetime import datetime, timezone
 
 from tools.repository_guardian import (
     AuditError,
     evaluate_snapshot,
     extract_sync_shas,
+    run_audit,
+    _validation_attestation,
 )
 
 PRIVATE = "a" * 40
@@ -178,6 +182,94 @@ class RepositoryGuardianTests(unittest.TestCase):
         snapshot["private_main"] = "not-a-sha"
         with self.assertRaises(AuditError):
             evaluate_snapshot(**snapshot, now=NOW)
+
+
+    def test_run_audit_reads_files_from_captured_commit_shas(self):
+        private_main = "d" * 40
+        refs = iter([private_main, PUBLIC, BASELINE, private_main, PUBLIC, BASELINE])
+        pipeline = json.dumps({"source_sha": PRIVATE, "application_baseline_sha": BASELINE})
+        validation = json.dumps({"source_ref": "main", "expected_sha": PRIVATE, "application_baseline_sha": BASELINE})
+        project_state = json.dumps({"observedAt": "2026-12-26T12:00:00Z"})
+        read_calls = []
+
+        def read_file(repository, path, ref, token):
+            read_calls.append((repository, path, ref))
+            if path.endswith("public-agent-pipeline-request.json"):
+                return pipeline
+            if path.endswith("control-plane-validation-request.json"):
+                return validation
+            if path.endswith("PROJECT_STATE.json"):
+                return project_state
+            return f"**Current synchronization target:** private main at `{PRIVATE}`; application baseline remains `{BASELINE}`."
+
+        with patch("tools.repository_guardian.os.environ", {"GITHUB_TOKEN": "public", "HUMSHRI_SOURCE_READ_TOKEN": "private"}), \
+             patch("tools.repository_guardian._ref_sha", side_effect=lambda *args: next(refs)), \
+             patch("tools.repository_guardian._read_file", side_effect=read_file), \
+             patch("tools.repository_guardian._open_pr_count", return_value=3), \
+             patch("tools.repository_guardian._private_source_delta", return_value=("ahead", [])), \
+             patch("tools.repository_guardian._validation_attestation", return_value=None) as attest:
+            report = run_audit()
+
+        self.assertEqual([item[2] for item in read_calls], [PUBLIC, PUBLIC, private_main, PUBLIC])
+        attest.assert_called_once_with(json.loads(validation), "public", PUBLIC)
+        self.assertEqual(report["snapshot"]["private_main"], private_main)
+        self.assertEqual(report["snapshot"]["final_refs"]["public_main"], PUBLIC)
+        self.assertNotEqual(report["result"], "snapshot_superseded")
+
+    def test_run_audit_rejects_snapshot_when_any_ref_moves(self):
+        private_main = "d" * 40
+        moved_private = "e" * 40
+        refs = iter([private_main, PUBLIC, BASELINE, moved_private, PUBLIC, BASELINE])
+        pipeline = json.dumps({"source_sha": PRIVATE, "application_baseline_sha": BASELINE})
+        validation = json.dumps({"source_ref": "main", "expected_sha": PRIVATE, "application_baseline_sha": BASELINE})
+        project_state = json.dumps({"observedAt": "2026-12-26T12:00:00Z"})
+
+        def read_file(repository, path, ref, token):
+            if path.endswith("public-agent-pipeline-request.json"):
+                return pipeline
+            if path.endswith("control-plane-validation-request.json"):
+                return validation
+            if path.endswith("PROJECT_STATE.json"):
+                return project_state
+            return f"**Current synchronization target:** private main at `{PRIVATE}`; application baseline remains `{BASELINE}`."
+
+        with patch("tools.repository_guardian.os.environ", {"GITHUB_TOKEN": "public", "HUMSHRI_SOURCE_READ_TOKEN": "private"}), \
+             patch("tools.repository_guardian._ref_sha", side_effect=lambda *args: next(refs)), \
+             patch("tools.repository_guardian._read_file", side_effect=read_file), \
+             patch("tools.repository_guardian._open_pr_count", return_value=3), \
+             patch("tools.repository_guardian._private_source_delta", return_value=("ahead", [])), \
+             patch("tools.repository_guardian._validation_attestation", return_value=None):
+            report = run_audit()
+
+        self.assertEqual(report["result"], "snapshot_superseded")
+        self.assertIn("SNAPSHOT_SUPERSEDED", {item["code"] for item in report["findings"]})
+        self.assertEqual(report["snapshot"]["final_refs"]["private_main"], moved_private)
+
+
+    def test_validation_attestation_rejects_run_from_another_public_snapshot(self):
+        other_public = "f" * 40
+        candidate = {
+            "path": ".github/workflows/private-control-plane-validation.yml",
+            "event": "push",
+            "status": "completed",
+            "conclusion": "success",
+            "head_branch": "main",
+            "head_sha": other_public,
+            "repository": {"full_name": "RelictSNG/Humshri-Build"},
+            "id": 123,
+            "run_number": 7,
+            "created_at": "2026-12-27T00:00:00Z",
+        }
+        request = {
+            "source_ref": "main",
+            "expected_sha": PRIVATE,
+            "application_baseline_sha": BASELINE,
+        }
+        with patch("tools.repository_guardian._api_json", return_value=({"workflow_runs": [candidate]}, {})) as api:
+            result = _validation_attestation(request, "token", PUBLIC, now=NOW)
+
+        self.assertEqual(result, {"valid": False})
+        self.assertIn("head_sha=" + PUBLIC, api.call_args.args[1])
 
 
 if __name__ == "__main__":
