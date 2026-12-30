@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-project-scheduler-snapshot-20261230",
+  "request_id": "validate-private-project-scheduler-snapshot-20261230-r2",
   "source_ref": "validation/project-scheduler-snapshot-20261230",
-  "expected_sha": "287434b41e6aeea85c4b2d0cf9fc017e94049863",
+  "expected_sha": "6cc47637fd2490139f1994fb8baf0fd0f9b61478",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate private opaque scheduler projection and Build-side Project scheduler adapter; production remains disabled."
+  "reason": "Validate private scheduler snapshot with exact write-scope fingerprint tests; production remains disabled."
 }
