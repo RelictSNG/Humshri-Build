@@ -92,7 +92,7 @@ jobs:
               }],
               "tool_choice": "required",
               "parallel_tool_calls": False,
-              "max_completion_tokens": 512,
+              "max_completion_tokens": 512,\n              "chat_template_kwargs": {"enable_thinking": False},
               "temperature": 0.0,
               "store": False,
           }
