@@ -708,7 +708,7 @@ jobs:
               }
           }
           GRADLE_INIT
-          docker run --rm --platform linux/amd64 --network bridge --read-only \
+          if ! docker run --rm --platform linux/amd64 --network bridge --read-only \
             --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 128 --memory 5g --cpus 2 \
             --user 65532:65532 \
             --tmpfs /work:rw,exec,nosuid,nodev,size=4g,uid=65532,gid=65532,mode=0700 \
@@ -723,8 +723,7 @@ jobs:
             --env ANDROID_USER_HOME=/work/home/.android --env TMPDIR=/work/tmp --workdir /work \
             gradle:9.3.1-jdk17@sha256:8d5302fb15e0b8c28d72d99bff4bd9e81fdc4e2a7e49271865ece4c15efd9fcc \
             sh -c 'set -eu; mkdir -p /work/home/.android /work/tmp /work/project; cp -a /source/. /work/project/; cd /work/project; gradle -I /resolve.init.gradle --max-workers=2 --no-parallel -Pkotlin.compiler.execution.strategy=in-process --console=plain --stacktrace --no-daemon :app:processDebugResources resolveHumshriOfflineUnitTestArtifacts' \
-            > "$STATE_DIR/dependency-resolution.log" 2>&1
-          if [[ $? -ne 0 ]]; then
+            > "$STATE_DIR/dependency-resolution.log" 2>&1; then
             diagnostic="gradle_dependency_resolution_failed"
             if grep -Eqi 'UnknownHostException|Could not resolve host|Name or service not known' "$STATE_DIR/dependency-resolution.log"; then diagnostic="dependency_dns_failure"; fi
             if grep -Eqi 'Could not GET|Could not HEAD|Connection timed out|Connection refused|PKIX path building failed' "$STATE_DIR/dependency-resolution.log"; then diagnostic="dependency_repository_unreachable"; fi
