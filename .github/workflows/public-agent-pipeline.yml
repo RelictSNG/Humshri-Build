@@ -861,7 +861,7 @@ jobs:
           HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
           if ! python3 -m tools.agent_runtime.run_reviewer_agent > "$STATE_DIR/reviewer.stdout" 2> "$STATE_DIR/reviewer.stderr"; then
-            safe_line="$(grep -E '^Humshri Reviewer stopped: Reviewer stopped \\((InferenceError|ReviewerError|ValueError|OSError)(; [a-z0-9_]{1,48})?\\)' "$STATE_DIR/reviewer.stderr" | head -n 1 || true)"
+            safe_line="$(grep -E '^Humshri Reviewer stopped: Reviewer stopped \((InferenceError|ReviewerError|ValueError|OSError)(; [a-z0-9_]{1,48})?\)' "$STATE_DIR/reviewer.stderr" | head -n 1 || true)"
             if [[ -n "$safe_line" ]]; then
               echo "::error::${safe_line}"
             else
