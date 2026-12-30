@@ -792,7 +792,7 @@ jobs:
             if ! diagnostic="$(python3 "$GITHUB_WORKSPACE/tools/ci/gradle_failure_diagnostics.py" "$STATE_DIR/candidate-gradle.log")"; then
               diagnostic="Gradle safe diagnostic: category=diagnostic_unavailable; raw_log=withheld"
             fi
-            echo "$diagnostic" >> "$GITHUB_STEP_SUMMARY"
+            echo "$diagnostic" | tee -a "$GITHUB_STEP_SUMMARY"
             echo "::error::Candidate Android unit tests failed; raw logs and source diagnostics withheld."
             exit "$TEST_STATUS"
           fi
