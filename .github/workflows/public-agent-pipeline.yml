@@ -433,7 +433,7 @@ jobs:
             exit 1
           fi
           grep -qx 'lease_acquired=true' "$STATE_DIR/lease-v2.out"
-          printf 'leased_v2\\n' > "$STATE_DIR/status"
+          printf 'leased_v2\n' > "$STATE_DIR/status"
           echo "lease_acquired=true" >> "$GITHUB_OUTPUT"
           echo "Schema-v2 task identity and one-shot Planner grant atomically consumed before Planner."
 
