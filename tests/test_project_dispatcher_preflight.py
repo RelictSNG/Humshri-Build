@@ -67,6 +67,8 @@ def registry_snapshot(issue_number=47):
             "requires_physical_device": True,
             "dependency_count": 0,
             "dependencies_satisfied": True,
+            "write_path_hashes": ["d" * 64, "e" * 64],
+            "worker_lane": "lane-0123456789ab",
         }],
     }
 
