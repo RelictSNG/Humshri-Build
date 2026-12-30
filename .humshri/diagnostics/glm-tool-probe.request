@@ -1,1 +1,1 @@
-one-shot minimal GLM tool-call probe; no production agent pipeline
+one-shot minimal GLM tool-call probe; retry after fixing workflow prompt quoting
