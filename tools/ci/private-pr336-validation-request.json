@@ -1,6 +1,6 @@
 {
-  "request_id": "pr336-offline-validation-v4-2026-12-30",
+  "request_id": "lease-finalizer-blob-validation-2026-12-30",
   "enabled": true,
   "repository": "RelictSNG/Humshri-GPT",
-  "source_sha": "5bc7e9e845f08b6e59b180d2da68172a3b0761c8"
+  "source_sha": "761475f701c4d4cd40c04de561b57afedc6d7cf2"
 }
