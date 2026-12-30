@@ -8,6 +8,7 @@ from tools.repository_guardian import (
     evaluate_snapshot,
     extract_sync_shas,
     run_audit,
+    _validation_attestation,
 )
 
 PRIVATE = "a" * 40
@@ -243,6 +244,32 @@ class RepositoryGuardianTests(unittest.TestCase):
         self.assertEqual(report["result"], "snapshot_superseded")
         self.assertIn("SNAPSHOT_SUPERSEDED", {item["code"] for item in report["findings"]})
         self.assertEqual(report["snapshot"]["final_refs"]["private_main"], moved_private)
+
+
+    def test_validation_attestation_rejects_run_from_another_public_snapshot(self):
+        other_public = "f" * 40
+        candidate = {
+            "path": ".github/workflows/private-control-plane-validation.yml",
+            "event": "push",
+            "status": "completed",
+            "conclusion": "success",
+            "head_branch": "main",
+            "head_sha": other_public,
+            "repository": {"full_name": "RelictSNG/Humshri-Build"},
+            "id": 123,
+            "run_number": 7,
+            "created_at": "2026-12-27T00:00:00Z",
+        }
+        request = {
+            "source_ref": "main",
+            "expected_sha": PRIVATE,
+            "application_baseline_sha": BASELINE,
+        }
+        with patch("tools.repository_guardian._api_json", return_value=({"workflow_runs": [candidate]}, {})) as api:
+            result = _validation_attestation(request, "token", PUBLIC, now=NOW)
+
+        self.assertEqual(result, {"valid": False})
+        self.assertIn("head_sha=" + PUBLIC, api.call_args.args[1])
 
 
 if __name__ == "__main__":
