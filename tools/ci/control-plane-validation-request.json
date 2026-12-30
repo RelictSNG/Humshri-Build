@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-issue-queue-cap-pr346-retry2-20261230",
+  "request_id": "validate-lease-v2-selector-main-20261230",
   "source_ref": "main",
-  "expected_sha": "a249c892a811dfce3543b0fcae083000d5c0ed5a",
+  "expected_sha": "7f9e4add07f466c38d9bbcb1165247978b4b00b7",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Retry full validation after correcting the selector regression-test fixture; exact source commit pinned."
+  "reason": "Validate merged Lease v2 selector cap fix at exact private main SHA before controlled production retry."
 }
