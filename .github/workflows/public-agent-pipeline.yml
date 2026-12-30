@@ -752,11 +752,11 @@ jobs:
           python3 - "$code" <<'PY'
           import json, os, sys, urllib.request
           code = sys.argv[1]
-          body = ("## Candidate preparation diagnostic\\n\\n"
-                  + "- Run: " + os.environ["GITHUB_RUN_ID"] + " (attempt " + os.environ["GITHUB_RUN_ATTEMPT"] + ")\\n"
-                  + "- Safe failure code: " + code + "\\n"
-                  + "- Stage: isolated Gradle dependency preparation, before unit tests and Reviewer.\\n"
-                  + "- Raw logs, candidate patch and model output were not copied.\\n")
+          body = ("## Candidate preparation diagnostic\n\n"
+                  + "- Run: " + os.environ["GITHUB_RUN_ID"] + " (attempt " + os.environ["GITHUB_RUN_ATTEMPT"] + ")\n"
+                  + "- Safe failure code: " + code + "\n"
+                  + "- Stage: isolated Gradle dependency preparation, before unit tests and Reviewer.\n"
+                  + "- Raw logs, candidate patch and model output were not copied.\n")
           token = os.environ.get("HUMSHRI_PRIVATE_WRITE_TOKEN", "")
           if not token: raise SystemExit("PRIVATE_CHECKPOINT_TOKEN_MISSING")
           req = urllib.request.Request(
