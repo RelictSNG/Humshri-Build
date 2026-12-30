@@ -4,6 +4,7 @@ from __future__ import annotations
 import copy
 import unittest
 
+from tools.project_dispatcher_preflight import DispatcherPreflightError
 from tools.project_orchestrator_preflight import build_orchestrator_report
 def registry_snapshot():
     return {
@@ -116,13 +117,13 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
     def test_untrusted_or_incomplete_project_report_fails_closed(self):
         state = project_report()
         state["project_private"] = False
-        with self.assertRaises(ValueError):
+        with self.assertRaises(DispatcherPreflightError):
             build_orchestrator_report(registry_snapshot(), state)
 
     def test_invalid_fingerprint_fails_closed(self):
         registry = registry_snapshot()
         registry["eligible_tasks"][0]["write_path_hashes"] = ["not-a-digest"]
-        with self.assertRaises(ValueError):
+        with self.assertRaises(DispatcherPreflightError):
             build_orchestrator_report(registry, project_report())
 
 
