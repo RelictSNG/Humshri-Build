@@ -285,6 +285,22 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             with self.subTest(entrypoint=entrypoint):
                 self.assertIn(entrypoint, WORKFLOW)
 
+    def test_required_credentials_are_checked_before_private_checkout_and_lease(self):
+        credentials = step_block("Verify required agent credentials are present (never print values)")
+        for name in (
+            "HUMSHRI_SOURCE_READ_TOKEN",
+            "HUMSHRI_PRIVATE_WRITE_TOKEN",
+            "HUMSHRI_PROJECTS_TOKEN",
+            "CLOUDFLARE_ACCOUNT_ID",
+            "CLOUDFLARE_API_TOKEN",
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, credentials)
+        self.assertIn("Required agent credential is missing", credentials)
+        self.assertIn("values were not printed", credentials)
+        self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Checkout trusted public workflow helpers"))
+        self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
+
     def test_project_ready_gate_precedes_lease_acquisition(self):
         project_gate = step_block("Verify canonical Project Ready gate (read-only)")
         lease = step_block("Acquire task-bound schema-v2 lease before Planner")
