@@ -1,0 +1,68 @@
+name: Humshri Lease v2 failed workflow finalizer
+
+on:
+  workflow_run:
+    workflows:
+      - "Humshri private agent pipeline (single-runner, no private artifacts)"
+    types: [completed]
+    branches: [main]
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: humshri-lease-v2-finalizer-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  cancel-in-progress: false
+
+jobs:
+  finalize:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.event.workflow_run.name == 'Humshri private agent pipeline (single-runner, no private artifacts)' &&
+      github.event.workflow_run.head_branch == 'main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Checkout exact private finalizer source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: f499abc6967b250cc05124dc08a9c346c6ae4617
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact private finalizer source and credential hygiene
+        shell: bash
+        env:
+          EXPECTED_PRIVATE_SOURCE_SHA: f499abc6967b250cc05124dc08a9c346c6ae4617
+        run: |
+          set -euo pipefail
+          actual="$(git -C private-source rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_PRIVATE_SOURCE_SHA"
+          if git -C private-source config --local --get-regexp 'http\\..*\\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials persisted unexpectedly."
+            exit 1
+          fi
+          echo "Exact private finalizer source verified."
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: ""
+
+      - name: Re-fetch and reconcile exact failed workflow attempt
+        working-directory: private-source
+        env:
+          HUMSHRI_BUILD_ACTIONS_TOKEN: ${{ github.token }}
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m tools.agent_runtime.run_lease_v2_workflow_finalizer
