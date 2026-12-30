@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-run-list-allowlist-20261230",
+  "request_id": "validate-finalizer-run-index-allowlist-20261230",
   "source_ref": "main",
-  "expected_sha": "65cce542846fb574294b588ce1895e62396d312b",
+  "expected_sha": "56cd6cc5e88e04dfac0f2c5fbc6bf08a6028a673",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline control-plane validation of the exact PR head for the narrowly scoped Build Actions run-list GET allowlist fix."
+  "reason": "Full offline control-plane validation of exact private PR head: allow only the Build main workflow-run listing and the exact private schema-v2 run-index read path required by the trusted finalizer."
 }
