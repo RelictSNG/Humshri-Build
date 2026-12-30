@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-glm-disable-thinking-20261230",
+  "request_id": "validate-glm-disable-thinking-merge-20261230",
   "source_ref": "main",
-  "expected_sha": "1c5a21356868a67896860c4b9226f2cf48ea02e9",
+  "expected_sha": "3b00c58099bce3ea1b08acc55bf298c9a83da5ea",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline Python agent and Project-state validation of PR 326 GLM reasoning-disabled Developer request."
+  "reason": "Attest merged GLM reasoning-disabled Developer change before production agent run."
 }
