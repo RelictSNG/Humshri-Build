@@ -124,3 +124,15 @@ jobs:
           if [ "$status" -ne 0 ]; then
             exit "$status"
           fi
+
+      - name: Build sanitized agent schedule (read-only)
+        if: steps.request.outputs.enabled == 'true'
+        env:
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/registry-snapshot.json
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/project-preflight.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m py_compile tools/project_orchestrator_preflight.py
+          python3 tools/project_orchestrator_preflight.py | tee "$RUNNER_TEMP/project-orchestrator-summary.json"
+          cat "$RUNNER_TEMP/project-orchestrator-summary.json" >> "$GITHUB_STEP_SUMMARY"

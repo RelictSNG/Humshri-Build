@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-finalizer-diagnostics-20261230",
-  "source_ref": "main",
-  "expected_sha": "2c24199cffc2ed096c3e7073d420b76eca60fa6b",
+  "request_id": "validate-private-project-scheduler-snapshot-20261230",
+  "source_ref": "validation/project-scheduler-snapshot-20261230",
+  "expected_sha": "287434b41e6aeea85c4b2d0cf9fc017e94049863",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate canonical private main after finalizer diagnostics and summary writer fix; production remains disabled."
+  "reason": "Validate private opaque scheduler projection and Build-side Project scheduler adapter; production remains disabled."
 }

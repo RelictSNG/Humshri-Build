@@ -13,7 +13,8 @@ def snapshot():
             "target_build": "next", "manifest_sha256": "c" * 64,
             "manifest_source_file_count": 5, "manifest_candidate_write_path_count": 4,
             "requires_physical_device": True, "dependency_count": 0,
-            "dependencies_satisfied": True}]}
+            "dependencies_satisfied": True, "write_path_hashes": ["d" * 64, "e" * 64],
+            "worker_lane": "lane-0123456789ab"}]}
 
 
 def project():
