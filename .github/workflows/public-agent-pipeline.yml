@@ -833,7 +833,7 @@ jobs:
           printf 'review_lease_renewed\n' > "$STATE_DIR/status"
           echo "lease_renewed=true" >> "$GITHUB_OUTPUT"
 
-      - name: Review candidate with independent GLM model via Cloudflare Workers AI
+      - name: Review candidate with independent Granite model via Cloudflare Workers AI
         id: reviewer
         if: steps.renew_review.outputs.lease_renewed == 'true'
         timeout-minutes: 5
@@ -861,7 +861,170 @@ jobs:
           HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
           export HUMSHRI_DEVELOPER_PROPOSAL_B64
           if ! python3 -m tools.agent_runtime.run_reviewer_agent > "$STATE_DIR/reviewer.stdout" 2> "$STATE_DIR/reviewer.stderr"; then
-            echo "::error::Independent review failed; private diagnostics withheld."
+            safe_line="$(grep -E '^Humshri Reviewer stopped: Reviewer stopped \((InferenceError|ReviewerError|ValueError|OSError)(; [a-z0-9_]{1,48})?\)
+          if ! grep -qx 'review_approved=true' "$STATE_DIR/review.out"; then
+            printf 'review_rejected\n' > "$STATE_DIR/status"
+            echo "Independent Reviewer did not approve; no attestation or publication followed."
+            exit 0
+          fi
+          printf 'review_approved\n' > "$STATE_DIR/status"
+          echo "review_approved=true" >> "$GITHUB_OUTPUT"
+
+      - name: Attest exact test and review evidence (private write token only)
+        id: attestor
+        if: steps.reviewer.outputs.review_approved == 'true'
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/attestor.out
+          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/attestor.summary
+          HUMSHRI_TEST_EVIDENCE_PATH: ${{ runner.temp }}/humshri-private-state/test-evidence/test-evidence.json
+        working-directory: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "attested=false" >> "$GITHUB_OUTPUT"
+          if [[ "$(cat "$STATE_DIR/status")" != "review_approved" ]]; then exit 0; fi
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
+          export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
+          export HUMSHRI_DEVELOPER_PROPOSAL_B64
+          HUMSHRI_PLAN_JSON_B64="$(sed -n 's/^plan_json_b64=//p' "$STATE_DIR/plan.out")"
+          export HUMSHRI_PLAN_JSON_B64
+          HUMSHRI_REVIEW_EVIDENCE_B64="$(sed -n 's/^review_evidence_json_b64=//p' "$STATE_DIR/review.out")"
+          export HUMSHRI_REVIEW_EVIDENCE_B64
+          if ! python3 -m tools.agent_runtime.run_agent_attestor > "$STATE_DIR/attestor.stdout" 2> "$STATE_DIR/attestor.stderr"; then
+            echo "::error::Evidence attestation failed; private diagnostics withheld."
+            exit 1
+          fi
+          grep -qx 'lease_reviewed=true' "$STATE_DIR/attestor.out"
+          printf 'attested\n' > "$STATE_DIR/status"
+          echo "attested=true" >> "$GITHUB_OUTPUT"
+
+      - name: Publish only the exact reviewed candidate as a private Draft PR
+        id: publisher
+        if: steps.attestor.outputs.attested == 'true'
+        timeout-minutes: 3
+        env:
+          GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/publisher.out
+          HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/publisher.summary
+        working-directory: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(cat "$STATE_DIR/status")" != "attested" ]]; then exit 0; fi
+          HUMSHRI_ISSUE_NUMBER="$(cat "$STATE_DIR/issue_number")"
+          export HUMSHRI_ISSUE_NUMBER
+          HUMSHRI_PINNED_COMMIT="$(awk -F= '$1=="base_sha"{print $2}' "$STATE_DIR/queue.out")"
+          export HUMSHRI_PINNED_COMMIT
+          export HUMSHRI_BASE_REF=ci/humshri-0045-baseline
+          HUMSHRI_DEVELOPER_PROPOSAL_B64="$(sed -n 's/^proposal_json_b64=//p' "$STATE_DIR/developer.out")"
+          export HUMSHRI_DEVELOPER_PROPOSAL_B64
+          HUMSHRI_TEST_EVIDENCE_SHA256="$(awk -F= '$1=="test_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
+          export HUMSHRI_TEST_EVIDENCE_SHA256
+          HUMSHRI_REVIEW_EVIDENCE_SHA256="$(awk -F= '$1=="review_evidence_sha256"{print $2}' "$STATE_DIR/attestor.out")"
+          export HUMSHRI_REVIEW_EVIDENCE_SHA256
+          if ! python3 -m tools.agent_runtime.run_draft_pr_publisher > "$STATE_DIR/publisher.stdout" 2> "$STATE_DIR/publisher.stderr"; then
+            echo "::error::Draft PR publication failed; private diagnostics withheld."
+            exit 1
+          fi
+          printf 'published\n' > "$STATE_DIR/status"
+          echo "Reviewed candidate published as a Draft PR in the private source repository."
+
+      - name: Remove isolated Gradle dependency volume
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -f "$STATE_DIR/cache-volume" ]]; then
+            volume="$(cat "$STATE_DIR/cache-volume")"
+            docker ps -aq --filter "volume=$volume" | xargs -r docker rm -f >/dev/null 2>&1 || true
+            docker volume rm -f "$volume" >/dev/null 2>&1 || true
+          fi
+
+      - name: Public-safe pipeline summary
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          status="unknown"
+          if [[ -f "$STATE_DIR/status" ]]; then status="$(cat "$STATE_DIR/status")"; fi
+          case "$status" in
+            no_task) echo "No registry-approved task was ready; no model, lease or write stage ran." ;;
+            blocked|lease_blocked|review_rejected) echo "Pipeline stopped at a fail-closed gate; no Draft PR was published." ;;
+            published) echo "Pipeline completed: a reviewed private Draft PR was published." ;;
+            ready|leased_v2|planned|leased|proposal_ready|bundled|test_lease_renewed|tested|review_lease_renewed|review_approved|attested)
+              echo "Pipeline stopped before publication (stage=$status); no Draft PR was published." ;;
+            *) echo "Pipeline did not complete; private diagnostics were withheld." ;;
+          esac
+          if [[ -f "$STATE_DIR/plan.out" ]]; then
+            python3 - "$STATE_DIR/plan.out" <<'PY'
+          import base64, json, sys
+          from pathlib import Path
+          values = {}
+          for line in Path(sys.argv[1]).read_text(encoding="utf-8").splitlines():
+              key, sep, value = line.partition("=")
+              if sep and key in {"decision", "plan_json_b64"}:
+                  values[key] = value
+          try:
+              decision = values["decision"]
+              plan = json.loads(base64.b64decode(values["plan_json_b64"], validate=True).decode("utf-8"))
+          except (KeyError, ValueError, UnicodeError):
+              raise SystemExit("Planner safe diagnostics unavailable: malformed private result.")
+          if not isinstance(decision, str) or decision not in {"READY", "BLOCKED"} or not isinstance(plan, dict) or plan.get("decision") != decision:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid decision.")
+          model_codes = {"none", "insufficient_verified_context", "requirements_ambiguous", "requirements_conflict", "unsafe_scope", "missing_dependency", "external_dependency", "other"}
+          policy_codes = {"empty_write_scope", "empty_source_context", "scope_outside_agent_allowlist", "protected_path_in_scope", "source_path_outside_agent_allowlist", "protected_source_path", "high_risk_requires_infrastructure_gate", "infrastructure_task_requires_dedicated_gate", "model_decision_blocked"}
+          code = plan.get("block_reason_code")
+          reasons = plan.get("block_reasons")
+          if not isinstance(code, str) or code not in model_codes:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid model reason.")
+          if not isinstance(reasons, list) or any(not isinstance(x, str) or x not in policy_codes for x in reasons) or len(set(reasons)) != len(reasons):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid policy reasons.")
+          source_context = plan.get("source_context_diagnostic", "not_available")
+          source_read = plan.get("source_context_read_diagnostic", "not_available")
+          recovery = plan.get("source_context_recovery_diagnostic", "not_available")
+          allowed_source_context = {"not_available", "verified_sources_match", "verified_sources_canonicalized", "no_verified_source_context", "no_eligible_candidates", "candidate_reads_unverified"}
+          allowed_source_read = {"not_available", "path_missing_or_ambiguous", "repository_tree_invalid", "file_blob_invalid", "github_read_failed", "executor_rejected", "context_budget_exceeded", "read_rejected", "mixed_read_failures"}
+          allowed_recovery = {"not_available", "not_needed", "not_started", "no_eligible_candidates", "discovery_pending", "recovered", "selected_file_read_failed", "discovery_selected_no_paths", "discovery_selected_unlisted_path", "discovery_selected_over_budget", "discovery_selected_over_byte_budget", "no_verified_path_selected", "listing_invalid_or_truncated", "listing_failed", "insufficient_read_budget", "not_recoverable_read_failure"}
+          if (not isinstance(source_context, str) or source_context not in allowed_source_context or not isinstance(source_read, str) or source_read not in allowed_source_read or not isinstance(recovery, str) or recovery not in allowed_recovery):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid source-context code.")
+          counts = [plan.get("source_context_candidate_count", 0), plan.get("source_context_attempted_count", 0), plan.get("source_context_recovery_selected_count", 0)]
+          if (any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in counts) or counts[0] > 20 or counts[1] > 20 or counts[2] > 4):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid source-context counts.")
+          recovery_attempted = plan.get("source_context_recovery_attempted", False)
+          root_category = plan.get("source_context_recovery_root_category", "not_available")
+          root_source = plan.get("source_context_recovery_root_source", "not_available")
+          listing_count = plan.get("source_context_recovery_listing_count", 0)
+          scope_match_count = plan.get("source_context_recovery_scope_match_count", 0)
+          allowed_root_categories = {"not_available", "docs", "project_memory", "source_snapshot", "app_main", "app_test"}
+          allowed_root_sources = {"not_available", "scope", "candidate", "task_default"}
+          if (not isinstance(recovery_attempted, bool) or not isinstance(root_category, str) or root_category not in allowed_root_categories or not isinstance(root_source, str) or root_source not in allowed_root_sources):
+              raise SystemExit("Planner safe diagnostics unavailable: invalid recovery metadata.")
+          if any(isinstance(x, bool) or not isinstance(x, int) or x < 0 for x in (listing_count, scope_match_count)) or listing_count > 50 or scope_match_count > 20:
+              raise SystemExit("Planner safe diagnostics unavailable: invalid recovery counts.")
+          print("Planner safe result: decision=" + decision + "; model_reason=" + (code if code != "none" else "not_applicable") + "; policy_reasons=" + (",".join(reasons) if reasons else "none") + "; source_context=" + source_context + "; source_read=" + source_read + "; recovery=" + recovery + "; candidates/attempted/selected=" + "/".join(str(x) for x in counts) + "; recovery_attempted=" + str(recovery_attempted).lower() + "; root=" + root_category + "/" + root_source + "; listing/scope_matches=" + str(listing_count) + "/" + str(scope_match_count))
+          PY
+          fi
+          echo "No private candidate, issue text, plan, test evidence or raw logs were uploaded as Actions artifacts."
+ "$STATE_DIR/reviewer.stderr" | head -n 1 || true)"
+            if [[ -n "$safe_line" ]]; then
+              echo "::error::\${safe_line}"
+            else
+              echo "::error::Independent review failed; private diagnostics withheld."
+            fi
             exit 1
           fi
           if ! grep -qx 'review_approved=true' "$STATE_DIR/review.out"; then
