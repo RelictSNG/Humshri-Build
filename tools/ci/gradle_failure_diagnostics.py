@@ -99,6 +99,9 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
         if not match:
             continue
         absolute_path, message = match.groups()
+        # Some Gradle output embeds escaped newline markers and source excerpts
+        # on the same physical log line. Keep only the compiler diagnostic.
+        message = re.split(r"\\\\n", message, maxsplit=1)[0].strip()
         if not message or not re.search(
             r"unresolved reference|type mismatch|overload resolution|overrides nothing|"
             r"no value passed|cannot infer|not enough information|error:",
@@ -106,10 +109,11 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
             re.I,
         ):
             continue
-        # Keep only a repository-relative path; runner usernames/workspace paths
-        # are intentionally discarded. Compiler source excerpts are separate
-        # indented lines and are never considered.
+        # Preserve a repository-relative path for both hosted runner and
+        # isolated /work/project layouts; never expose runner/workspace roots.
         relative = absolute_path.rsplit("/Humshri-GPT/", 1)[-1]
+        if relative == absolute_path:
+            relative = absolute_path.rsplit("/project/", 1)[-1]
         if relative == absolute_path:
             relative = absolute_path.rsplit("/", 1)[-1]
         safe = "Kotlin error: " + relative + ": " + message
