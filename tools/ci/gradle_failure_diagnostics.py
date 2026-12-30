@@ -20,9 +20,22 @@ RULES = (
         r"sdk location not found", r"failed to find target with hash string",
         r"android sdk not found", r"platforms;android-[0-9]+",
     )),
+    # These subcategories are based only on fixed compiler diagnostic phrases.
+    # Never include paths, source excerpts, symbol names, or compiler output.
+    ("kotlin_unresolved_reference", (r"unresolved reference",)),
+    ("kotlin_type_mismatch", (r"type mismatch:", r"argument type mismatch")),
+    ("kotlin_overload_resolution", (
+        r"overload resolution ambiguity", r"none of the following functions",
+    )),
+    ("kotlin_missing_override", (r"overrides nothing",)),
+    ("kotlin_missing_argument", (r"no value passed for parameter",)),
+    ("kotlin_type_inference", (
+        r"not enough information to infer type variable",
+        r"cannot infer a type for this parameter",
+        r"cannot infer type",
+    )),
     ("kotlin_compilation_failure", (
-        r"compilation error", r"unresolved reference", r"compilation failed",
-        r"e: file:///",
+        r"compilation error", r"compilation failed", r"e: file:///",
     )),
     ("unit_test_failure", (
         r"there were failing tests", r"tests failed", r"assertionerror",
