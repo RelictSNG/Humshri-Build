@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-completion-finalizer-20261230-r2",
-  "source_ref": "feat/lease-v2-completion-finalizer",
-  "expected_sha": "85dceaeac4cf82af5f11ba81ccd89ce3c51be4e4",
+  "request_id": "validate-private-main-lease-index-v2-20261230",
+  "source_ref": "main",
+  "expected_sha": "925618087b7495c8813c23982e920cc0b31a2a76",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate exact Lease v2 finalizer head after strict workflow completion identifier type checks."
+  "reason": "Restore canonical private-main exact-source validation after Lease v2 run-index merge; keep production execution disabled."
 }
