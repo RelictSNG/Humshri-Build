@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-issue-queue-cap-pr346-20261230",
+  "request_id": "validate-issue-queue-cap-pr346-retry2-20261230",
   "source_ref": "main",
-  "expected_sha": "3579df9aa1243fd8a32c9d754f123dae2d44929b",
+  "expected_sha": "a249c892a811dfce3543b0fcae083000d5c0ed5a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact PR 346 private source SHA with the full networkless agent and Project-state test suite before merge."
+  "reason": "Retry full validation after correcting the selector regression-test fixture; exact source commit pinned."
 }
