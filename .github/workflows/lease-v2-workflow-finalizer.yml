@@ -1,26 +1,23 @@
 name: Humshri Lease v2 failed workflow finalizer
 
 on:
-  workflow_run:
-    workflows:
-      - "Humshri private agent pipeline (single-runner, no private artifacts)"
-    types: [completed]
-    branches: [main]
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
 
 permissions:
   actions: read
   contents: read
 
 concurrency:
-  group: humshri-lease-v2-finalizer-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: humshri-lease-v2-finalizer-scheduled
   cancel-in-progress: false
 
 jobs:
   finalize:
     if: >-
       github.repository == 'RelictSNG/Humshri-Build' &&
-      github.event.workflow_run.name == 'Humshri private agent pipeline (single-runner, no private artifacts)' &&
-      github.event.workflow_run.head_branch == 'main'
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
