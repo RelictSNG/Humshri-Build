@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-failed-lease-retry-sync-20261230",
+  "request_id": "planner-only-source-sync-20261230",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "71ed066ad4a5213221c5184a16714dc39a6ad5b0"
+  "source_sha": "ce907914673eaeb294ba815a96352dfa74ca4652"
 }
