@@ -122,6 +122,7 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             "task_id", "issue_number", "priority", "target_build", "manifest_sha256",
             "manifest_source_file_count", "manifest_candidate_write_path_count",
             "requires_physical_device", "dependency_count", "dependencies_satisfied",
+            "write_path_hashes", "worker_lane",
         }
         if not isinstance(task, dict) or set(task) != expected_task_keys:
             raise DispatcherPreflightError("registry_task_shape_invalid")
@@ -145,6 +146,13 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             or type(task["dependency_count"]) is not int
             or not 0 <= task["dependency_count"] <= 100
             or task["dependencies_satisfied"] is not True
+            or not isinstance(task["write_path_hashes"], list)
+            or not 1 <= len(task["write_path_hashes"]) <= 12
+            or len(set(task["write_path_hashes"])) != len(task["write_path_hashes"])
+            or any(not isinstance(value, str) or not _SHA256.fullmatch(value)
+                   for value in task["write_path_hashes"])
+            or not isinstance(task["worker_lane"], str)
+            or not re.fullmatch(r"lane-[0-9a-f]{12}", task["worker_lane"])
         ):
             raise DispatcherPreflightError("registry_task_eligibility_invalid")
         seen_ids.add(task_id)
@@ -160,6 +168,8 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             "requires_physical_device": task["requires_physical_device"],
             "dependency_count": task["dependency_count"],
             "dependencies_satisfied": True,
+            "write_path_hashes": list(task["write_path_hashes"]),
+            "worker_lane": task["worker_lane"],
         })
     return {
         "schema_version": 1,
@@ -238,6 +248,9 @@ def build_preflight_report(
         "source_issue_open_count": 0, "source_issue_closed_count": 0,
         "source_issue_unavailable_count": 0, "closed_issue_not_done_count": 0,
         "open_issue_marked_done_count": 0, "lifecycle_conflict_count": 0,
+        "backlog_card_count": 0, "in_progress_card_count": 0,
+        "review_card_count": 0, "testing_card_count": 0,
+        "done_card_count": 0, "release_card_count": 0,
     }
     rows: list[tuple[int, str, str | None]] = []
     for item in items:
@@ -269,6 +282,16 @@ def build_preflight_report(
             counts["ready_card_count"] += 1
         else:
             counts["non_ready_card_count"] += 1
+            lifecycle_counter = {
+                "Backlog": "backlog_card_count",
+                "In Progress": "in_progress_card_count",
+                "Review": "review_card_count",
+                "Testing": "testing_card_count",
+                "Done": "done_card_count",
+                "Release": "release_card_count",
+            }.get(status)
+            if lifecycle_counter is not None:
+                counts[lifecycle_counter] += 1
         rows.append((issue_number, pointer, status))
 
     pointer_counts: dict[int, int] = {}
