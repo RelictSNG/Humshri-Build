@@ -1,7 +1,7 @@
 {
-  "request_id": "validate-geckoview-manifest-read-merge-20261230",
+  "request_id": "validate-lease-finalizer-allowlist-fix-20261230",
   "source_ref": "main",
-  "expected_sha": "06658e1c2c4cca78a9f6dc68e377c4ca9fce5857",
+  "expected_sha": "720ff6a68d10c52ac6f656e892cfd5b383027718",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
