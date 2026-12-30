@@ -67,6 +67,8 @@ def registry_snapshot(issue_number=47):
             "requires_physical_device": True,
             "dependency_count": 0,
             "dependencies_satisfied": True,
+            "write_path_hashes": ["d" * 64, "e" * 64],
+            "worker_lane": "lane-0123456789ab",
         }],
     }
 
@@ -205,6 +207,26 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["duplicate_project_pointer_count"], 2)
         self.assertEqual(calls, [])
         self.assertEqual(report["source_issue_open_count"], 0)
+
+    def test_lifecycle_distribution_is_reported_as_aggregate_counts(self):
+        report = build_preflight_report(
+            project(),
+            [
+                draft_item("item-1", "RelictSNG/Humshri-GPT#47", "Backlog"),
+                draft_item("item-2", "RelictSNG/Humshri-GPT#48", "In Progress"),
+                draft_item("item-3", "RelictSNG/Humshri-GPT#49", "Review"),
+                draft_item("item-4", "RelictSNG/Humshri-GPT#50", "Testing"),
+                draft_item("item-5", "RelictSNG/Humshri-GPT#51", "Done"),
+                draft_item("item-6", "RelictSNG/Humshri-GPT#52", "Release"),
+            ],
+            lambda _number: "open",
+        )
+        self.assertEqual(report["backlog_card_count"], 1)
+        self.assertEqual(report["in_progress_card_count"], 1)
+        self.assertEqual(report["review_card_count"], 1)
+        self.assertEqual(report["testing_card_count"], 1)
+        self.assertEqual(report["done_card_count"], 1)
+        self.assertEqual(report["release_card_count"], 1)
 
     def test_unknown_lifecycle_option_is_counted_and_never_mutated(self):
         item = draft_item("item-1", "RelictSNG/Humshri-GPT#47", "Backlog")
