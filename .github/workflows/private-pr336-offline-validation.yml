@@ -1,0 +1,160 @@
+name: Private PR 336 offline validation on public runner
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/private-pr336-validation-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-pr336-offline-validation
+  cancel-in-progress: false
+
+jobs:
+  offline-tests:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact one-shot private source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/private-pr336-validation-request.json").read_text(encoding="utf-8"))
+          expected = {"request_id", "enabled", "repository", "source_sha"}
+          if not isinstance(request, dict) or set(request) != expected:
+              raise SystemExit("Invalid request shape.")
+          if request["request_id"] != "pr336-offline-validation-2026-12-30":
+              raise SystemExit("Unexpected request identifier.")
+          if request["enabled"] is not True or request["repository"] != "RelictSNG/Humshri-GPT":
+              raise SystemExit("Request is disabled or targets an unexpected repository.")
+          if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Invalid exact source commit.")
+          if request["source_sha"] != "f6828bfcb553df48fd20aaf9c62aae7f0207712a":
+              raise SystemExit("Source commit differs from reviewed PR 336 head.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + request["source_sha"] + "\n")
+          print("Exact PR 336 source request verified.")
+
+      - name: Checkout exact private PR commit read-only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify private source identity
+        working-directory: private-source
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          if git config --local --get-regexp 'http\\..*\\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials persisted unexpectedly."
+            exit 1
+          fi
+          echo "Exact private PR commit verified; checkout credentials are not persisted."
+
+      - name: Compile agent runtime and run offline regression suite
+        id: tests
+        working-directory: private-source
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONNOUSERSITE: "1"
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import contextlib, io, pathlib, re, sys, unittest
+          compile_paths = [
+              "tools/agent_runtime",
+              "tools/agent_protocol",
+              "tests/agent_runtime",
+          ]
+          for root in compile_paths:
+              for path in pathlib.Path(root).rglob("*.py"):
+                  compile(path.read_text(encoding="utf-8"), str(path), "exec")
+          modules = [
+              "tests.agent_runtime.test_run_infrastructure_planner",
+              "tests.agent_runtime.test_infrastructure_developer",
+              "tests.agent_runtime.test_infrastructure_developer_sandbox",
+              "tests.agent_runtime.test_task_registry",
+              "tests.agent_runtime.test_run_lease_v2_pr_reconciler",
+              "tests.agent_runtime.test_lease_run_index_v2",
+              "tests.agent_runtime.test_run_issue_lease_v2",
+              "tests.agent_runtime.test_run_lease_v2_workflow_finalizer",
+              "tests.agent_runtime.test_actions_context",
+              "tests.agent_runtime.test_run_reviewer_agent",
+              "tests.agent_runtime.test_run_lease_v2_workflow_finalizer_scan",
+              "tests.agent_runtime.test_project_dispatch_registry",
+          ]
+          loader = unittest.TestLoader()
+          suite = unittest.TestSuite()
+          for module in modules:
+              suite.addTests(loader.loadTestsFromName(module))
+          output = io.StringIO()
+          with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+              result = unittest.TextTestRunner(stream=output, verbosity=2).run(suite)
+          print("OFFLINE_TESTS_RUN=" + str(result.testsRun))
+          print("OFFLINE_FAILURES=" + str(len(result.failures)))
+          print("OFFLINE_ERRORS=" + str(len(result.errors)))
+          print("OFFLINE_SKIPPED=" + str(len(result.skipped)))
+          def safe_name(test):
+              return getattr(test, "_testMethodName", type(test).__name__)
+          for label, rows in (("FAILED", result.failures), ("ERROR", result.errors)):
+              for test, trace in rows:
+                  print(label + "_TEST=" + safe_name(test))
+                  lines = [line for line in trace.splitlines() if line.strip()]
+                  if lines:
+                      match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1].strip())
+                      if match:
+                          print(label + "_TYPE=" + match.group(1))
+                  for line in lines:
+                      frame = re.search(r'File "([^"]+)", line ([0-9]+), in ([A-Za-z0-9_<>]+)', line)
+                      if frame:
+                          print(label + "_FRAME=" + pathlib.Path(frame.group(1)).name + ":" + frame.group(2) + ":" + frame.group(3))
+          if not result.wasSuccessful() or result.testsRun == 0:
+              print("OFFLINE_TEST_RESULT=FAIL")
+              raise SystemExit(1)
+          print("OFFLINE_TEST_RESULT=PASS")
+          PY
+
+      - name: Publish sanitized summary only
+        if: always()
+        env:
+          SOURCE_SHA: ${{ steps.request.outputs.source_sha || 'not_verified' }}
+          TEST_OUTCOME: ${{ steps.tests.outcome || 'not_started' }}
+        shell: bash
+        run: |
+          {
+            echo "## Private PR 336 offline validation"
+            echo
+            echo "- Exact private source: ${SOURCE_SHA}"
+            echo "- Offline test outcome: ${TEST_OUTCOME}"
+            echo "- Runner: public GitHub-hosted runner in RelictSNG/Humshri-Build"
+            echo "- Private checkout was read-only; no inference, lease mutation, repository write, APK build, or artifact publication."
+            echo "- Raw private test output and source excerpts were not published."
+          } >> "$GITHUB_STEP_SUMMARY"
