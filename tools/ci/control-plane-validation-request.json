@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-publisher-path-validation-merged-20261231",
-  "source_ref": "main",
-  "expected_sha": "b1592fe99a5fc5ac54aeac15b8fdb8702c8e9f78",
+  "request_id": "validate-reviewed-lease-pr-absence-20261231",
+  "source_ref": "validation/reconcile-reviewed-lease-without-pr",
+  "expected_sha": "7b5e3fe92d9e4a757b98bfbeb6106cd582125695",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged Publisher path-list validation and regression tests at exact private main SHA."
+  "reason": "Validate safe recovery of REVIEWED leases after exact deterministic PR absence proof."
 }
