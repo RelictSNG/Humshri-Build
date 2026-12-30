@@ -1,42 +1,32 @@
 name: Observe Humshri Lease v2 finalizer
 
 on:
-  workflow_run:
-    workflows:
-      - Humshri Lease v2 failed workflow finalizer
-    types: [completed]
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/lease-v2-finalizer-observer.yml"
 
 permissions:
   actions: read
 
 concurrency:
-  group: humshri-lease-v2-finalizer-observer-${{ github.event.workflow_run.id }}-${{ github.event.workflow_run.run_attempt }}
+  group: humshri-lease-v2-finalizer-observer
   cancel-in-progress: false
 
 jobs:
   observe:
-    if: >-
-      github.repository == 'RelictSNG/Humshri-Build' &&
-      github.event.workflow_run.workflow_id == 473834716 &&
-      github.event.workflow_run.path == '.github/workflows/lease-v2-workflow-finalizer.yml' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      (github.event.workflow_run.event == 'schedule' || github.event.workflow_run.event == 'workflow_dispatch')
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     permissions:
       actions: read
     steps:
-      - name: Independently verify completed finalizer run
+      - name: Poll and verify latest scheduled finalizer run
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_RUN_ID: ${{ github.event.workflow_run.id }}
-          EVENT_RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-          EVENT_WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
-          EVENT_PATH: ${{ github.event.workflow_run.path }}
-          EVENT_BRANCH: ${{ github.event.workflow_run.head_branch }}
-          EVENT_NAME: ${{ github.event.workflow_run.event }}
-          EVENT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
-          EVENT_STATUS: ${{ github.event.workflow_run.status }}
         shell: bash
         run: |
           set -euo pipefail
@@ -44,20 +34,12 @@ jobs:
           import json
           import os
           import urllib.error
+          import urllib.parse
           import urllib.request
 
           repo = "RelictSNG/Humshri-Build"
-          run_id = os.environ["EVENT_RUN_ID"]
-          attempt = os.environ["EVENT_RUN_ATTEMPT"]
-          if not run_id.isdigit() or not attempt.isdigit():
-              raise SystemExit("FINALIZER_OBSERVER_EVENT_ID_INVALID")
-          if (os.environ["EVENT_WORKFLOW_ID"] != "473834716"
-              or os.environ["EVENT_PATH"] != ".github/workflows/lease-v2-workflow-finalizer.yml"
-              or os.environ["EVENT_BRANCH"] != "main"
-              or os.environ["EVENT_NAME"] not in {"schedule", "workflow_dispatch"}
-              or os.environ["EVENT_STATUS"] != "completed"):
-              raise SystemExit("FINALIZER_OBSERVER_EVENT_MISMATCH")
-
+          workflow_id = 473834716
+          workflow_path = ".github/workflows/lease-v2-workflow-finalizer.yml"
           token = os.environ.get("GH_TOKEN", "")
           if not token:
               raise SystemExit("FINALIZER_OBSERVER_TOKEN_MISSING")
@@ -88,47 +70,93 @@ jobs:
                   raise SystemExit("FINALIZER_OBSERVER_API_SHAPE_INVALID")
               return value
 
+          query = urllib.parse.urlencode({
+              "branch": "main",
+              "event": "schedule",
+              "per_page": "10",
+          })
+          listing = get_json(f"/repos/{repo}/actions/workflows/{workflow_id}/runs?{query}")
+          runs = listing.get("workflow_runs")
+          if not isinstance(runs, list) or len(runs) > 10:
+              raise SystemExit("FINALIZER_OBSERVER_RUN_LIST_INVALID")
+          trusted = [
+              run for run in runs
+              if isinstance(run, dict)
+              and run.get("workflow_id") == workflow_id
+              and run.get("path") == workflow_path
+              and run.get("head_branch") == "main"
+              and run.get("event") == "schedule"
+          ]
+          trusted.sort(key=lambda run: str(run.get("created_at", "")), reverse=True)
+
+          if not trusted:
+              lines = [
+                  "## Lease v2 finalizer observation",
+                  "",
+                  "- No scheduled finalizer run is currently visible in the latest ten workflow records.",
+                  "- The observer is read-only; it does not dispatch the finalizer or mutate any state.",
+                  "",
+              ]
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("\n".join(lines))
+              print("FINALIZER_OBSERVER_RUN_FOUND=0")
+              raise SystemExit(0)
+
+          candidate = trusted[0]
+          run_id = candidate.get("id")
+          if type(run_id) is not int or run_id < 1:
+              raise SystemExit("FINALIZER_OBSERVER_RUN_ID_INVALID")
           run = get_json(f"/repos/{repo}/actions/runs/{run_id}")
           expected = {
-              "id": int(run_id),
-              "run_attempt": int(attempt),
-              "workflow_id": 473834716,
-              "path": ".github/workflows/lease-v2-workflow-finalizer.yml",
+              "id": run_id,
+              "workflow_id": workflow_id,
+              "path": workflow_path,
               "head_branch": "main",
-              "event": os.environ["EVENT_NAME"],
-              "status": "completed",
-              "conclusion": os.environ["EVENT_CONCLUSION"],
+              "event": "schedule",
           }
           if any(run.get(key) != value for key, value in expected.items()):
               raise SystemExit("FINALIZER_OBSERVER_RUN_IDENTITY_MISMATCH")
           if run.get("repository", {}).get("full_name") != repo:
               raise SystemExit("FINALIZER_OBSERVER_REPOSITORY_MISMATCH")
+          if run.get("status") not in {"queued", "in_progress", "completed"}:
+              raise SystemExit("FINALIZER_OBSERVER_RUN_STATUS_INVALID")
 
-          jobs = get_json(f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
-          job_rows = jobs.get("jobs")
-          if not isinstance(job_rows, list) or len(job_rows) > 100:
-              raise SystemExit("FINALIZER_OBSERVER_JOBS_INVALID")
-          finalize = [job for job in job_rows if isinstance(job, dict) and job.get("name") == "finalize"]
-          if len(finalize) != 1 or finalize[0].get("status") != "completed":
-              raise SystemExit("FINALIZER_OBSERVER_FINALIZE_JOB_INVALID")
-          job_conclusion = finalize[0].get("conclusion")
-          if not isinstance(job_conclusion, str):
-              raise SystemExit("FINALIZER_OBSERVER_JOB_CONCLUSION_INVALID")
+          job_conclusion = "pending"
+          if run.get("status") == "completed":
+              jobs = get_json(f"/repos/{repo}/actions/runs/{run_id}/jobs?per_page=100")
+              job_rows = jobs.get("jobs")
+              if not isinstance(job_rows, list) or len(job_rows) > 100:
+                  raise SystemExit("FINALIZER_OBSERVER_JOBS_INVALID")
+              finalize = [
+                  job for job in job_rows
+                  if isinstance(job, dict) and job.get("name") == "finalize"
+              ]
+              if len(finalize) != 1 or finalize[0].get("status") != "completed":
+                  raise SystemExit("FINALIZER_OBSERVER_FINALIZE_JOB_INVALID")
+              job_conclusion = finalize[0].get("conclusion")
+              if not isinstance(job_conclusion, str):
+                  raise SystemExit("FINALIZER_OBSERVER_JOB_CONCLUSION_INVALID")
 
+          conclusion = run.get("conclusion") or "pending"
+          created = run.get("created_at")
+          head_sha = run.get("head_sha")
+          if not isinstance(created, str) or not isinstance(head_sha, str):
+              raise SystemExit("FINALIZER_OBSERVER_RUN_METADATA_INVALID")
           lines = [
               "## Lease v2 finalizer observation",
               "",
-              f"- Run: [#{run_id}](https://github.com/{repo}/actions/runs/{run_id}), attempt {attempt}",
-              f"- Trigger: {expected['event']}",
-              f"- Workflow conclusion: {expected['conclusion']}",
+              f"- Run: [#{run_id}](https://github.com/{repo}/actions/runs/{run_id}), attempt {run.get('run_attempt')}",
+              f"- Created: {created}",
+              f"- Build source commit: `{head_sha}`",
+              f"- Workflow status/conclusion: {run.get('status')} / {conclusion}",
               f"- Finalize job conclusion: {job_conclusion}",
-              "- Identity: independently re-fetched from GitHub Actions API and matched to the workflow-run event.",
-              "- Scope: read-only observer; no lease, Project, repository, or agent state was changed.",
+              "- Identity: re-fetched from GitHub Actions API and matched to the exact workflow ID, path, branch, and scheduled event.",
+              "- Scope: read-only observer; no dispatch, lease, Project, repository, or agent state mutation.",
               "",
           ]
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("\n".join(lines))
-          print("FINALIZER_OBSERVER_VERIFIED=1")
-          print("FINALIZER_OBSERVER_WORKFLOW_CONCLUSION=" + expected["conclusion"])
+          print("FINALIZER_OBSERVER_RUN_FOUND=1")
+          print("FINALIZER_OBSERVER_WORKFLOW_CONCLUSION=" + conclusion)
           print("FINALIZER_OBSERVER_JOB_CONCLUSION=" + job_conclusion)
           PY
