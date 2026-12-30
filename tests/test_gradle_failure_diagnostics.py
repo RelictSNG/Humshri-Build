@@ -59,6 +59,22 @@ class GradleFailureDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("privateSourceSnippet", "\n".join(output))
         self.assertNotIn("/work/project/", output[0])
 
+    def test_private_diagnostics_parse_hosted_runner_file_uri(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gradle.log"
+            path.write_text(
+                "e: file:///home/runner/work/Humshri-GPT/Humshri-GPT/app/src/main/java/Foo.kt: (12, 4): Unresolved reference 'missingSymbol'.\\n"
+                "    val secretValue = privateSourceSnippet\\n"
+                "    ^\\n",
+                encoding="utf-8",
+            )
+            output = private_compiler_diagnostics(path)
+        self.assertEqual(len(output), 1)
+        self.assertIn("app/src/main/java/Foo.kt", output[0])
+        self.assertIn("Unresolved reference 'missingSymbol'", output[0])
+        self.assertNotIn("/home/runner/", output[0])
+        self.assertNotIn("privateSourceSnippet", output[0])
+
     def test_private_diagnostics_are_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "gradle.log"
