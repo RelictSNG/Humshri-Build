@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-lookup-status-diagnostics-r2-20261231",
-  "source_ref": "validation/finalizer-lookup-status-diagnostics",
-  "expected_sha": "8b93a7b25d8798b3a76ab146c8cb51fd3001188a",
+  "request_id": "validate-finalizer-diagnostics-merged-20261231",
+  "source_ref": "main",
+  "expected_sha": "d11737d6d2d4ebf41796856baf12002ed0a47fd8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Revalidate finalizer lookup status classification and corrected legacy 401 expectation."
+  "reason": "Validate merged finalizer lookup diagnostics at exact private main SHA."
 }
