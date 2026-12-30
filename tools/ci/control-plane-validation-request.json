@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-finalizer-stage-diagnostics-20261230-r2",
-  "source_ref": "validation/finalizer-stage-diagnostics-20261230",
-  "expected_sha": "3855b9112bc4bfa9b29bb75b31cc7af1a7315940",
+  "request_id": "validate-private-main-finalizer-diagnostics-20261230",
+  "source_ref": "main",
+  "expected_sha": "2c24199cffc2ed096c3e7073d420b76eca60fa6b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate safe finalizer stage diagnostics and corrected Actions summary output; production remains disabled."
+  "reason": "Validate canonical private main after finalizer diagnostics and summary writer fix; production remains disabled."
 }
