@@ -2,15 +2,14 @@ from __future__ import annotations
 
 import json
 import os
+import sys
+from pathlib import Path
 import urllib.error
 import urllib.request
 
-try:
-    from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
-except ModuleNotFoundError as exc:
-    if exc.name != "tools":
-        raise
-    from projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
 
 OWNER = "RelictSNG"
 PROJECT_NUMBER = 1
