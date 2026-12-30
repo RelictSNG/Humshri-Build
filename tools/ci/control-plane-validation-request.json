@@ -1,6 +1,6 @@
 {
-  "request_id": "validate-reviewer-task-context-contract-20261230",
-  "source_ref": "fix/reviewer-task-context-contract",
+  "request_id": "validate-reviewer-task-context-contract-20261230b",
+  "source_ref": "validation/reviewer-task-context-contract",
   "expected_sha": "13154f6e02071c83d55b61722d660974580bdc72",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
