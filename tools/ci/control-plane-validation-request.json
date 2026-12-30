@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-lease-index-v2-20261230",
+  "request_id": "validate-private-main-lease-v2-finalizer-20261230",
   "source_ref": "main",
-  "expected_sha": "925618087b7495c8813c23982e920cc0b31a2a76",
+  "expected_sha": "df4e8eb9b7adb6fd63865a469b7e97c8c9ca9512",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Restore canonical private-main exact-source validation after Lease v2 run-index merge; keep production execution disabled."
+  "reason": "Validate exact canonical private main after merging the Lease v2 failed-workflow finalizer; keep production execution disabled."
 }
