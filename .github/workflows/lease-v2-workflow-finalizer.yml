@@ -2,7 +2,7 @@ name: Humshri Lease v2 failed workflow finalizer
 
 on:
   schedule:
-    - cron: "*/5 * * * *"
+    - cron: "3/5 * * * *"
   workflow_dispatch:
 
 permissions:
