@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-completion-finalizer-20261230-r1",
+  "request_id": "validate-lease-v2-completion-finalizer-20261230-r2",
   "source_ref": "feat/lease-v2-completion-finalizer",
-  "expected_sha": "ea24ab9d0166a3ae523cbf179e51cf6bd6a4505d",
+  "expected_sha": "85dceaeac4cf82af5f11ba81ccd89ce3c51be4e4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Lease v2 finalizer manager contract and adversarial tests; no production workflow execution."
+  "reason": "Revalidate exact Lease v2 finalizer head after strict workflow completion identifier type checks."
 }
