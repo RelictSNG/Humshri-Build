@@ -1,1 +1,1 @@
-one-shot minimal GLM tool-call probe; retry after fixing workflow prompt quoting
+one-shot GLM response-structure inspection; sanitized metadata only
