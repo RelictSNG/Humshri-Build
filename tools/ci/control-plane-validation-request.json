@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-reviewed-lease-recovery-merged-20261231",
-  "source_ref": "main",
-  "expected_sha": "83d81082dd07b50b6682a193b2d75ae682e56c35",
+  "request_id": "validate-finalizer-pr-head-filter-20261231",
+  "source_ref": "validation/finalizer-pr-head-filter",
+  "expected_sha": "fdb8db96cddf528161ad01f30b87e9a95df115f5",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged reviewed-lease recovery and deterministic PR-absence reconciliation at exact private main SHA."
+  "reason": "Validate corrected owner:branch PR query and safe diagnostic classification for reviewed-lease recovery."
 }
