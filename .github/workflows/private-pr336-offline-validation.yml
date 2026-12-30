@@ -43,7 +43,7 @@ jobs:
           expected = {"request_id", "enabled", "repository", "source_sha"}
           if not isinstance(request, dict) or set(request) != expected:
               raise SystemExit("Invalid request shape.")
-          if request["request_id"] != "pr336-offline-validation-2026-12-30":
+          if request["request_id"] != "pr336-offline-validation-v3-2026-12-30":
               raise SystemExit("Unexpected request identifier.")
           if request["enabled"] is not True or request["repository"] != "RelictSNG/Humshri-GPT":
               raise SystemExit("Request is disabled or targets an unexpected repository.")
@@ -54,6 +54,7 @@ jobs:
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + request["source_sha"] + "\n")
           print("Exact PR 336 source request verified.")
+          PY
 
       - name: Checkout exact private PR commit read-only
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
