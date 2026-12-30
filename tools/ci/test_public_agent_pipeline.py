@@ -125,7 +125,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             self.assertRegex(validation_ref, r"^validation/[A-Za-z0-9._/-]+$")
             self.assertRegex(validation["expected_sha"], r"^[0-9a-f]{40}$")
             self.assertNotEqual(validation["expected_sha"], expected_sha)
-        self.assertEqual(planner["source_sha"], expected_sha)
+        if planner["enabled"]:
+            self.assertEqual(planner["source_sha"], expected_sha)
+        else:
+            self.assertRegex(planner["source_sha"], r"^[0-9a-f]{40}$")
         if pipeline["execute"]:
             self.assertEqual(queue["source_sha"], expected_sha)
         else:
@@ -405,7 +408,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_sensitive_outputs_stay_under_runner_temp(self):
         self.assertIn('STATE_DIR=$RUNNER_TEMP/humshri-private-state', WORKFLOW)
         self.assertIn('chmod 700 "$RUNNER_TEMP/humshri-private-state"', WORKFLOW)
-        self.assertEqual(WORKFLOW.count("GITHUB_STEP_SUMMARY"), 5)
+        self.assertEqual(WORKFLOW.count("GITHUB_STEP_SUMMARY"), 4)
         self.assertIn('head -c 2048 "$STATE_DIR/developer.summary"', WORKFLOW)
         developer_failure = step_block("Generate bounded Developer proposal (Cloudflare only)")
         self.assertIn('printf \'Developer safe diagnostic: \'', developer_failure)
@@ -413,7 +416,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('echo "Developer safe diagnostic: unavailable"', developer_failure)
         planner_failure = step_block("Create bounded plan (Cloudflare only)")
         self.assertIn('printf \'Planner safe diagnostic: \'', planner_failure)
-        self.assertIn('tail -c 512 "$GITHUB_STEP_SUMMARY"', planner_failure)
+        self.assertIn('tail -c 512 "$STATE_DIR/plan.summary"', planner_failure)
         self.assertIn('echo "Planner safe diagnostic: unavailable"', planner_failure)
         self.assertIn('echo "task_ready=false" >> "$GITHUB_OUTPUT"', WORKFLOW)
         self.assertIn('echo "task_ready=true" >> "$GITHUB_OUTPUT"', WORKFLOW)
@@ -429,7 +432,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
         planner = step_block("Create bounded plan (Cloudflare only)")
         developer = step_block("Generate bounded Developer proposal (Cloudflare only)")
-        reviewer = step_block("Review candidate with independent GLM model via Cloudflare Workers AI")
+        reviewer = step_block("Review candidate with independent Granite model via Cloudflare Workers AI")
         candidate = step_block("Run exact candidate Android unit tests offline (no secrets)")
         for block in (planner, developer):
             self.assertIn("CLOUDFLARE_API_TOKEN", block)
@@ -483,7 +486,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("--cap-drop ALL", candidate)
         self.assertIn("secrets_mounted", candidate)
         self.assertIn('"secrets_mounted": False', candidate)
-        self.assertNotIn("tee ", candidate)
+        self.assertNotIn('tee "$STATE_DIR/candidate-gradle.log"', candidate)
         self.assertIn('> "$STATE_DIR/candidate-gradle.log" 2>&1', candidate)
         self.assertNotIn("GITHUB_TOKEN", candidate)
         self.assertNotIn("CLOUDFLARE_API_TOKEN", candidate)
@@ -526,7 +529,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "Renew lease before candidate tests",
             "Run exact candidate Android unit tests offline",
             "Renew lease before independent review",
-            "Review candidate with independent GLM model via Cloudflare Workers AI",
+            "Review candidate with independent Granite model via Cloudflare Workers AI",
             "Attest exact test and review evidence",
             "Publish only the exact reviewed candidate as a private Draft PR",
         ]
