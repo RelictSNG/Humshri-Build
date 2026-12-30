@@ -32,6 +32,10 @@ def registry_snapshot():
 
 def project_report(*, candidates=1, manifest_validated=1):
     return {
+        "result": "read_only_preflight_complete",
+        "project_private": True,
+        "lifecycle_schema": "valid",
+        "execution_authorized": False,
         "registry_eligible_task_count": 1,
         "ready_registry_candidate_count": candidates,
         "ready_manifest_validated_count": manifest_validated,
@@ -108,6 +112,12 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         report = build_orchestrator_report(registry, state)
         self.assertEqual(report["wave_sizes"], [2])
         self.assertEqual(report["scheduled_count"], 2)
+
+    def test_untrusted_or_incomplete_project_report_fails_closed(self):
+        state = project_report()
+        state["project_private"] = False
+        with self.assertRaises(ValueError):
+            build_orchestrator_report(registry_snapshot(), state)
 
     def test_invalid_fingerprint_fails_closed(self):
         registry = registry_snapshot()
