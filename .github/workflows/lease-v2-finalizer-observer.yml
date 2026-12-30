@@ -11,6 +11,7 @@ on:
 
 permissions:
   actions: read
+  contents: read
 
 concurrency:
   group: humshri-lease-v2-finalizer-observer
@@ -23,6 +24,7 @@ jobs:
     timeout-minutes: 3
     permissions:
       actions: read
+      contents: read
     steps:
       - name: Poll and verify latest scheduled finalizer run
         env:
@@ -70,6 +72,11 @@ jobs:
                   raise SystemExit("FINALIZER_OBSERVER_API_SHAPE_INVALID")
               return value
 
+          current_workflow = get_json(f"/repos/{repo}/contents/{workflow_path}?ref=main")
+          current_workflow_blob = current_workflow.get("sha")
+          if not isinstance(current_workflow_blob, str) or len(current_workflow_blob) != 40:
+              raise SystemExit("FINALIZER_OBSERVER_TRUSTED_WORKFLOW_BLOB_INVALID")
+
           query = urllib.parse.urlencode({
               "branch": "main",
               "event": "schedule",
@@ -79,7 +86,7 @@ jobs:
           runs = listing.get("workflow_runs")
           if not isinstance(runs, list) or len(runs) > 10:
               raise SystemExit("FINALIZER_OBSERVER_RUN_LIST_INVALID")
-          trusted = [
+          candidates = [
               run for run in runs
               if isinstance(run, dict)
               and run.get("workflow_id") == workflow_id
@@ -87,13 +94,23 @@ jobs:
               and run.get("head_branch") == "main"
               and run.get("event") == "schedule"
           ]
-          trusted.sort(key=lambda run: str(run.get("created_at", "")), reverse=True)
+          candidates.sort(key=lambda run: str(run.get("created_at", "")), reverse=True)
+          trusted = []
+          for candidate in candidates:
+              run_head = candidate.get("head_sha")
+              if not isinstance(run_head, str) or len(run_head) != 40:
+                  continue
+              historical_workflow = get_json(
+                  f"/repos/{repo}/contents/{workflow_path}?ref={run_head}"
+              )
+              if historical_workflow.get("sha") == current_workflow_blob:
+                  trusted.append(candidate)
 
           if not trusted:
               lines = [
                   "## Lease v2 finalizer observation",
                   "",
-                  "- No scheduled finalizer run is currently visible in the latest ten workflow records.",
+                  "- No scheduled finalizer run using the current trusted workflow definition is visible in the latest ten records.",
                   "- The observer is read-only; it does not dispatch the finalizer or mutate any state.",
                   "",
               ]
@@ -150,7 +167,7 @@ jobs:
               f"- Build source commit: `{head_sha}`",
               f"- Workflow status/conclusion: {run.get('status')} / {conclusion}",
               f"- Finalize job conclusion: {job_conclusion}",
-              "- Identity: re-fetched from GitHub Actions API and matched to the exact workflow ID, path, branch, and scheduled event.",
+              "- Identity: re-fetched from GitHub Actions API; exact workflow ID, path, branch, event, and workflow-definition blob matched the current trusted main definition.",
               "- Scope: read-only observer; no dispatch, lease, Project, repository, or agent state mutation.",
               "",
           ]
