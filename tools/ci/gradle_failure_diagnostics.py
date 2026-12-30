@@ -101,7 +101,7 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
         absolute_path, message = match.groups()
         # Some Gradle output embeds escaped newline markers and source excerpts
         # on the same physical log line. Keep only the compiler diagnostic.
-        message = re.split(r"\\\\n", message, maxsplit=1)[0].strip()
+        message = re.split(r"\\n", message, maxsplit=1)[0].strip()
         if not message or not re.search(
             r"unresolved reference|type mismatch|overload resolution|overrides nothing|"
             r"no value passed|cannot infer|not enough information|error:",
