@@ -89,7 +89,7 @@ jobs:
                   max_tokens=64, timeout_seconds=30, model_id=DEVELOPER_MODEL_ID
               )
               result = client.generate(
-                  [{"role": "user", "content": "Call submit_probe with {\\"ok\\":true}. Do not answer with text."}],
+                  [{"role": "user", "content": "Call submit_probe with an object whose ok field is true. Do not answer with text."}],
                   tools=tool,
                   tool_choice="required",
                   parallel_tool_calls=False,
