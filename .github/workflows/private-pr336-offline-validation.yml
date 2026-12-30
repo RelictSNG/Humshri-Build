@@ -43,13 +43,13 @@ jobs:
           expected = {"request_id", "enabled", "repository", "source_sha"}
           if not isinstance(request, dict) or set(request) != expected:
               raise SystemExit("Invalid request shape.")
-          if request["request_id"] != "pr336-offline-validation-v4-2026-12-30":
+          if request["request_id"] != "lease-finalizer-blob-validation-2026-12-30":
               raise SystemExit("Unexpected request identifier.")
           if request["enabled"] is not True or request["repository"] != "RelictSNG/Humshri-GPT":
               raise SystemExit("Request is disabled or targets an unexpected repository.")
           if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Invalid exact source commit.")
-          if request["source_sha"] != "5bc7e9e845f08b6e59b180d2da68172a3b0761c8":
+          if request["source_sha"] != "761475f701c4d4cd40c04de561b57afedc6d7cf2":
               raise SystemExit("Source commit differs from reviewed PR 336 head.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + request["source_sha"] + "\n")
