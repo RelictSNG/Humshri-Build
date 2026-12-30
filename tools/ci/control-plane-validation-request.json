@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-bounded-triple-tool-args-main-20261230",
+  "request_id": "validate-developer-bounded-timeout-main-20261230",
   "source_ref": "main",
-  "expected_sha": "738836bdc2f5b89e380b1a02227bf1f4d2d0ad0b",
+  "expected_sha": "ed416d6dd0a72244a87e966f6b0f5b4282d2ec35",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged bounded triple-encoded Cloudflare tool argument normalization and full private agent runtime suite."
+  "reason": "Validate merged 45-second bounded Developer inference timeout and complete private agent runtime suite."
 }
