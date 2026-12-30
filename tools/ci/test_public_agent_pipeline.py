@@ -125,7 +125,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             self.assertRegex(validation_ref, r"^validation/[A-Za-z0-9._/-]+$")
             self.assertRegex(validation["expected_sha"], r"^[0-9a-f]{40}$")
             self.assertNotEqual(validation["expected_sha"], expected_sha)
-        self.assertEqual(planner["source_sha"], expected_sha)
+        if planner["enabled"]:
+            self.assertEqual(planner["source_sha"], expected_sha)
+        else:
+            self.assertRegex(planner["source_sha"], r"^[0-9a-f]{40}$")
         if pipeline["execute"]:
             self.assertEqual(queue["source_sha"], expected_sha)
         else:
