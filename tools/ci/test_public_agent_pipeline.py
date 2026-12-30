@@ -273,6 +273,18 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(pull_request|pull_request_target|issues):")
 
 
+    def test_v2_pipeline_stages_no_longer_require_migration_flag(self):
+        self.assertNotIn("HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED", WORKFLOW)
+        for entrypoint in (
+            "run_issue_lease_v2",
+            "run_issue_lease_renew",
+            "run_developer_agent",
+            "run_agent_attestor",
+            "run_draft_pr_publisher",
+        ):
+            with self.subTest(entrypoint=entrypoint):
+                self.assertIn(entrypoint, WORKFLOW)
+
     def test_project_ready_gate_precedes_lease_acquisition(self):
         project_gate = step_block("Verify canonical Project Ready gate (read-only)")
         lease = step_block("Acquire task-bound schema-v2 lease before Planner")
