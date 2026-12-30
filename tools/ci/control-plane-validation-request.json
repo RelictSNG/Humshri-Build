@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-lease-v2-scheduled-finalizer-20261230",
+  "request_id": "validate-private-main-lease-v2-scheduled-finalizer-handoff-20261230",
   "source_ref": "main",
-  "expected_sha": "30035a0dce15829872c3d5e49d9c1e5784c93161",
+  "expected_sha": "682fb097cf350a177f18bd3c3a21a51798ac2368",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact canonical private main after merging index-first acquisition and scheduled failed-workflow reconciliation; keep production execution disabled."
+  "reason": "Validate exact canonical private main after merging PR-reconciler handoff for scheduled finalization; keep production execution disabled."
 }
