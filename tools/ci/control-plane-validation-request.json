@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-publisher-path-validation-20261231",
-  "source_ref": "validation/publisher-path-list-validation",
-  "expected_sha": "589fa248e213974cacaa1affd17824d6340b9936",
+  "request_id": "validate-hum047-publisher-path-validation-merged-20261231",
+  "source_ref": "main",
+  "expected_sha": "b1592fe99a5fc5ac54aeac15b8fdb8702c8e9f78",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Publisher path-list type checks and regression tests at exact private candidate SHA."
+  "reason": "Validate merged Publisher path-list validation and regression tests at exact private main SHA."
 }
