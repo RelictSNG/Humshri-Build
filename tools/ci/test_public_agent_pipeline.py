@@ -283,6 +283,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('report["project_gate_open"] is True', project_gate)
         self.assertIn("HUMSHRI_PROJECTS_TOKEN", project_gate)
         self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", project_gate)
+        self.assertIn("if: steps.queue.outputs.task_ready == 'true'", project_gate)
+        self.assertNotIn("steps.project_gate.outputs.project_ready", project_gate)
         self.assertIn("steps.project_gate.outputs.project_ready == 'true'", lease)
         self.assertLess(WORKFLOW.index("Verify canonical Project Ready gate"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
