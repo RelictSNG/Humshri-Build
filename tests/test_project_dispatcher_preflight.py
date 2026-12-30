@@ -256,6 +256,11 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         with self.assertRaises(DispatcherPreflightError):
             validate_registry_snapshot(invalid)
 
+        invalid = registry_snapshot()
+        invalid["eligible_tasks"][0]["write_path_hashes"] = [{}]
+        with self.assertRaises(DispatcherPreflightError):
+            validate_registry_snapshot(invalid)
+
     def test_manifest_gate_does_not_authorize_execution_or_waive_device_test(self):
         report = build_preflight_report(
             project(),
