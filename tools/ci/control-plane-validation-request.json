@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-reviewed-pr-transport-20261231",
+  "request_id": "validate-finalizer-reviewed-pr-transport-scope-20261231",
   "source_ref": "main",
-  "expected_sha": "28c9cff4037a823061c524c73e49b37008bd8811",
+  "expected_sha": "82ba98d5ecf31a0b8d477c3aeb0e057414bc1cf3",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate reviewed PR lookup transport allowlist at exact private main SHA."
+  "reason": "Validate repository-scoped reviewed PR lookup transport allowlist at exact private main SHA."
 }
