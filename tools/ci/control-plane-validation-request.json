@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-pr-head-filter-v2-20261231",
-  "source_ref": "validation/finalizer-pr-head-filter-v2",
-  "expected_sha": "8a8a944724794fb525a3871af993c35ccdca2202",
+  "request_id": "validate-finalizer-pr-head-filter-v3-20261231",
+  "source_ref": "validation/finalizer-pr-head-filter-v3",
+  "expected_sha": "53a997a42207badb856acca69c5ffa60cca5d5b6",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate owner:branch PR query, safe failure classification, and scheduled finalizer scan regression expectations."
+  "reason": "Validate corrected PR head query, safe lookup failure handling, and finalizer scan regression counter tests."
 }
