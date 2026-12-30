@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-glm-chat-completions-routing-main-20261230",
+  "request_id": "validate-glm-disable-thinking-20261230",
   "source_ref": "main",
-  "expected_sha": "e591ecbb8e35c30957f50fffb131f5dc3faaf4e7",
+  "expected_sha": "1c5a21356868a67896860c4b9226f2cf48ea02e9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate GLM Developer Chat Completions endpoint routing and Granite native /ai/run role separation."
+  "reason": "Full offline Python agent and Project-state validation of PR 326 GLM reasoning-disabled Developer request."
 }
