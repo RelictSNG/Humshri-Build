@@ -2,7 +2,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tools.ci.gradle_failure_diagnostics import classify, summarize
+from tools.ci.gradle_failure_diagnostics import (
+    classify,
+    private_compiler_diagnostics,
+    summarize,
+)
 
 
 class GradleFailureDiagnosticsTests(unittest.TestCase):
@@ -38,6 +42,36 @@ class GradleFailureDiagnosticsTests(unittest.TestCase):
         self.assertIn("raw_log=withheld", output)
         self.assertNotIn(secret, output)
         self.assertNotIn("do-not-print", output)
+
+    def test_private_diagnostics_include_error_but_not_source_excerpt(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gradle.log"
+            path.write_text(
+                "e: file:///work/project/app/src/main/java/Foo.kt: (12, 4): error: unresolved reference: missingSymbol\n"
+                "    val secretValue = privateSourceSnippet\n"
+                "    ^\n",
+                encoding="utf-8",
+            )
+            output = private_compiler_diagnostics(path)
+        self.assertEqual(len(output), 1)
+        self.assertIn("app/src/main/java/Foo.kt", output[0])
+        self.assertIn("unresolved reference: missingSymbol", output[0])
+        self.assertNotIn("privateSourceSnippet", "\n".join(output))
+        self.assertNotIn("/work/project/", output[0])
+
+    def test_private_diagnostics_are_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gradle.log"
+            path.write_text(
+                "".join(
+                    f"e: file:///work/project/src/F{i}.kt: ({i}, 1): error: unresolved reference: symbol{i}\n"
+                    for i in range(30)
+                ),
+                encoding="utf-8",
+            )
+            output = private_compiler_diagnostics(path)
+        self.assertEqual(len(output), 20)
+        self.assertTrue(all(len(line) <= 500 for line in output))
 
     def test_large_logs_are_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
