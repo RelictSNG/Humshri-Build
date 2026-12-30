@@ -135,7 +135,7 @@ def _private_source_delta(source_sha: str, private_main: str, token: str) -> tup
 
 
 
-def _validation_attestation(validation_request: dict[str, Any], token: str, now: datetime | None = None) -> dict[str, Any]:
+def _validation_attestation(validation_request: dict[str, Any], token: str, public_main_sha: str, now: datetime | None = None) -> dict[str, Any]:
     """Return exact-source evidence from a fresh successful metadata-only validation artifact."""
     expected_source = validation_request.get("expected_sha")
     expected_baseline = validation_request.get("application_baseline_sha")
@@ -148,7 +148,8 @@ def _validation_attestation(validation_request: dict[str, Any], token: str, now:
 
     runs_payload, _ = _api_json(
         PUBLIC_REPOSITORY,
-        "actions/workflows/private-control-plane-validation.yml/runs?branch=main&status=success&per_page=20",
+        "actions/workflows/private-control-plane-validation.yml/runs?"
+        + urllib.parse.urlencode({"branch": "main", "head_sha": public_main_sha, "status": "success", "per_page": 20}),
         token,
     )
     runs = runs_payload.get("workflow_runs") if isinstance(runs_payload, dict) else None
@@ -165,6 +166,7 @@ def _validation_attestation(validation_request: dict[str, Any], token: str, now:
             or run.get("status") != "completed"
             or run.get("conclusion") != "success"
             or run.get("head_branch") != "main"
+            or run.get("head_sha") != public_main_sha
             or (run.get("repository") or {}).get("full_name") != PUBLIC_REPOSITORY
             or not isinstance(run.get("head_sha"), str)
             or not SHA40.fullmatch(run["head_sha"])
@@ -386,19 +388,28 @@ def run_audit() -> dict[str, Any]:
     if not private_token:
         raise AuditError("HUMSHRI_SOURCE_READ_TOKEN is not configured")
 
-    private_main = _ref_sha(PRIVATE_REPOSITORY, "main", private_token)
-    public_main = _ref_sha(PUBLIC_REPOSITORY, "main", public_token)
-    baseline_head = _ref_sha(PRIVATE_REPOSITORY, BASELINE_REF, private_token)
-    pipeline_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/public-agent-pipeline-request.json", "main", public_token), "public agent pipeline request")
-    validation_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/control-plane-validation-request.json", "main", public_token), "control-plane validation request")
-    project_state = _json_object(_read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/PROJECT_STATE.json", "main", private_token), "private project-state snapshot")
-    public_readme = _read_file(PUBLIC_REPOSITORY, "README.md", "main", public_token)
+    # Capture immutable commit identities before reading any repository content.
+    snapshot = {
+        "private_main": _ref_sha(PRIVATE_REPOSITORY, "main", private_token),
+        "public_main": _ref_sha(PUBLIC_REPOSITORY, "main", public_token),
+        "application_baseline": _ref_sha(PRIVATE_REPOSITORY, BASELINE_REF, private_token),
+        "captured_at": datetime.now(timezone.utc).isoformat(),
+    }
+    private_main = snapshot["private_main"]
+    public_main = snapshot["public_main"]
+    baseline_head = snapshot["application_baseline"]
+
+    # Every file read is pinned to the captured commit, never to a moving branch.
+    pipeline_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/public-agent-pipeline-request.json", public_main, public_token), "public agent pipeline request")
+    validation_request = _json_object(_read_file(PUBLIC_REPOSITORY, "tools/ci/control-plane-validation-request.json", public_main, public_token), "control-plane validation request")
+    project_state = _json_object(_read_file(PRIVATE_REPOSITORY, "PROJECT_MEMORY/PROJECT_STATE.json", private_main, private_token), "private project-state snapshot")
+    public_readme = _read_file(PUBLIC_REPOSITORY, "README.md", public_main, public_token)
     private_open_prs = _open_pr_count(PRIVATE_REPOSITORY, private_token)
 
     source_relation, source_changed_paths = _private_source_delta(
         pipeline_request.get("source_sha"), private_main, private_token
     )
-    validation_attestation = _validation_attestation(validation_request, public_token)
+    validation_attestation = _validation_attestation(validation_request, public_token, public_main)
     findings = evaluate_snapshot(
         private_main=private_main,
         public_main=public_main,
@@ -412,16 +423,39 @@ def run_audit() -> dict[str, Any]:
         private_source_changed_paths=source_changed_paths,
         validation_attestation=validation_attestation,
     )
+
+    # Reject a report if any branch moved while evidence was being collected.
+    final_refs = {
+        "private_main": _ref_sha(PRIVATE_REPOSITORY, "main", private_token),
+        "public_main": _ref_sha(PUBLIC_REPOSITORY, "main", public_token),
+        "application_baseline": _ref_sha(PRIVATE_REPOSITORY, BASELINE_REF, private_token),
+    }
+    superseded = any(final_refs[key] != snapshot[key] for key in final_refs)
+    snapshot["verified_at"] = datetime.now(timezone.utc).isoformat()
+    snapshot["final_refs"] = final_refs
+    if superseded:
+        changed = [key for key in final_refs if final_refs[key] != snapshot[key]]
+        findings.append(_finding(
+            "SNAPSHOT_SUPERSEDED",
+            "one or more repository refs moved during the audit; captured evidence is not published as a current snapshot: " + ", ".join(changed),
+        ))
+
+    result = (
+        "snapshot_superseded" if superseded
+        else ("drift_detected" if any(item["severity"] == "error" for item in findings)
+              else ("warnings" if findings else "clean"))
+    )
     return {
         "schema_version": 1,
         "kind": "humshri_repository_guardian_report",
-        "observed_at": datetime.now(timezone.utc).isoformat(),
+        "observed_at": snapshot["verified_at"],
+        "snapshot": snapshot,
         "repositories": {
             "private": {"name": PRIVATE_REPOSITORY, "main": private_main, "approved_source": pipeline_request.get("source_sha"), "source_relation": source_relation, "post_pin_changed_paths": source_changed_paths, "validation_attestation": validation_attestation, "application_baseline": baseline_head, "open_prs": private_open_prs},
             "public": {"name": PUBLIC_REPOSITORY, "main": public_main},
         },
         "findings": findings,
-        "result": ("drift_detected" if any(item["severity"] == "error" for item in findings) else ("warnings" if findings else "clean")),
+        "result": result,
     }
 
 
@@ -460,7 +494,7 @@ def main() -> int:
     args.summary.parent.mkdir(parents=True, exist_ok=True)
     args.summary.write_text("\n".join(lines) + "\n", encoding="utf-8")
     print("\n".join(lines))
-    return 1 if any(item.get("severity") == "error" for item in report.get("findings", [])) or report["result"] == "audit_incomplete" else 0
+    return 1 if any(item.get("severity") == "error" for item in report.get("findings", [])) or report["result"] in {"audit_incomplete", "snapshot_superseded"} else 0
 
 
 if __name__ == "__main__":
