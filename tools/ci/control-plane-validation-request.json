@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-exception-class-20261230",
+  "request_id": "validate-finalizer-exception-class-merge-20261230",
   "source_ref": "main",
-  "expected_sha": "3574f6b78524794d32a94ccd260543242f714eaf",
+  "expected_sha": "6b27c9c42dd313743c19683c786f8e69fb1cb339",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of exact private PR #332 head adding bounded normalized exception-class diagnostics without changing fail-closed finalization."
+  "reason": "Full offline validation of merged private main commit adding safe normalized exception-class diagnostics to the Lease v2 finalizer."
 }
