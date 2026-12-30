@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-pr-head-filter-v3-20261231",
-  "source_ref": "validation/finalizer-pr-head-filter-v3",
-  "expected_sha": "53a997a42207badb856acca69c5ffa60cca5d5b6",
+  "request_id": "validate-finalizer-pr-head-filter-v4-20261231",
+  "source_ref": "validation/finalizer-pr-head-filter-v4",
+  "expected_sha": "c92d02363d9b7eb3d8d89f0f5e96da834504164e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected PR head query, safe lookup failure handling, and finalizer scan regression counter tests."
+  "reason": "Validate reviewed lease recovery including exact GitHub PR query and allowlisted safe lookup failure code."
 }
