@@ -111,6 +111,7 @@ jobs:
           compile_paths = [
               "tools/agent_runtime/infrastructure_patch_validator.py",
               "tools/agent_runtime/infrastructure_developer.py",
+              "tools/agent_runtime/cloudflare_workers_ai.py",
               "tools/agent_runtime/infrastructure_developer_sandbox.py",
               "tools/agent_runtime/run_infrastructure_developer.py",
               "tools/agent_runtime/infrastructure_issue_intake.py",
@@ -119,6 +120,7 @@ jobs:
               "tools/agent_protocol/tool_executor.py",
               "tests/agent_runtime/test_infrastructure_developer.py",
               "tests/agent_runtime/test_infrastructure_developer_sandbox.py",
+              "tests/agent_runtime/test_cloudflare_workers_ai.py",
           ]
           quiet = io.StringIO()
           try:
@@ -126,10 +128,15 @@ jobs:
                   for name in compile_paths:
                       source = pathlib.Path(name).read_text(encoding="utf-8")
                       compile(source, name, "exec")
-                  suite = unittest.defaultTestLoader.discover(
+                  developer_suite = unittest.defaultTestLoader.discover(
                       "tests/agent_runtime",
                       pattern="test_infrastructure_developer*.py",
                   )
+                  client_suite = unittest.defaultTestLoader.discover(
+                      "tests/agent_runtime",
+                      pattern="test_cloudflare_workers_ai.py",
+                  )
+                  suite = unittest.TestSuite([developer_suite, client_suite])
                   result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(suite)
           except BaseException as exc:
               print("INFRA_DEVELOPER_TEST_RESULT=ERROR")
