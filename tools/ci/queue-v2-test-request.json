@@ -1,5 +1,5 @@
 {
-  "request_id": "queue-v2-tests-finalizer-build-paths-20261230",
+  "request_id": "queue-v2-tests-workflow-specific-finalizer-20261230",
   "enabled": true,
-  "source_sha": "90dbad2f8b0905edb799bf68010d1ea9feef2326"
+  "source_sha": "04992cd5cd967e5afb4144e05c6c7ee9fc22be06"
 }
