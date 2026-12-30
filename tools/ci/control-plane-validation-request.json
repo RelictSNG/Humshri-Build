@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-planner-task-manifest-output-contract-main-20261230",
+  "request_id": "validate-bounded-triple-tool-args-main-20261230",
   "source_ref": "main",
-  "expected_sha": "72320e307f649ac6839aad4fbee0f1dafedc9ac4",
+  "expected_sha": "738836bdc2f5b89e380b1a02227bf1f4d2d0ad0b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged Planner canonical task-manifest output contract and complete private agent runtime suite."
+  "reason": "Validate merged bounded triple-encoded Cloudflare tool argument normalization and full private agent runtime suite."
 }
