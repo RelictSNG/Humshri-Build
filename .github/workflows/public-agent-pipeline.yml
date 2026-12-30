@@ -864,11 +864,15 @@ jobs:
                   if response.status not in (200, 201):
                       raise SystemExit("PRIVATE_DIAGNOSTIC_POST_UNEXPECTED_STATUS")
           except urllib.error.HTTPError as exc:
-              raise SystemExit("PRIVATE_DIAGNOSTIC_POST_REJECTED_" + str(exc.code)) from None
+              # Diagnostics are best-effort: do not mask the original candidate failure.
+              print("PRIVATE_GRADLE_DIAGNOSTIC_POST_FAILED=HTTP_" + str(exc.code))
+              print("PRIVATE_GRADLE_DIAGNOSTIC_LINES=" + str(len(diagnostics)))
           except (urllib.error.URLError, TimeoutError):
-              raise SystemExit("PRIVATE_DIAGNOSTIC_POST_API_UNAVAILABLE") from None
-          print("PRIVATE_GRADLE_DIAGNOSTIC_POSTED=1")
-          print("PRIVATE_GRADLE_DIAGNOSTIC_LINES=" + str(len(diagnostics)))
+              print("PRIVATE_GRADLE_DIAGNOSTIC_POST_FAILED=API_UNAVAILABLE")
+              print("PRIVATE_GRADLE_DIAGNOSTIC_LINES=" + str(len(diagnostics)))
+          else:
+              print("PRIVATE_GRADLE_DIAGNOSTIC_POSTED=1")
+              print("PRIVATE_GRADLE_DIAGNOSTIC_LINES=" + str(len(diagnostics)))
           PY
 
       - name: Renew lease before independent review
