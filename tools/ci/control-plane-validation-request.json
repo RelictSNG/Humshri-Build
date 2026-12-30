@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-developer-api-contract-pr347-20261230",
+  "request_id": "validate-hum047-developer-api-contract-pr347-retry-20261230",
   "source_ref": "main",
-  "expected_sha": "2f5cc32bd4d97048d0b5151d5332be256397be42",
+  "expected_sha": "de6212843119c73f38a25295cca553f477cd7dda",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate task-scoped GeckoView 163 API constraints and regression test in PR 347 before merge."
+  "reason": "Retry full validation after fixing JSON-escaped literal assertion in the new Developer context regression test."
 }
