@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-reviewer-task-manifest-contract-20261230",
+  "request_id": "validate-reviewer-diagnostic-mapping-20261230",
   "source_ref": "main",
-  "expected_sha": "ece6e5ad324046bb928ec5cc8d8ff1d602ab0e4f",
+  "expected_sha": "a726eddaaf3bcabee5903c80115c8bbaeabe3220",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of private main: reviewer proposal failure classification, finalizer allowlist for the exact current public pipeline blob, and regression coverage."
+  "reason": "Full offline validation of private source revision containing corrected safe Reviewer proposal failure classification."
 }
