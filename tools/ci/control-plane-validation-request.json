@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-build-paths-20261230",
+  "request_id": "validate-finalizer-transport-merge-20261230",
   "source_ref": "main",
-  "expected_sha": "90dbad2f8b0905edb799bf68010d1ea9feef2326",
+  "expected_sha": "e81cc5607a7e657a00aa6d7de488a94fc7d3561e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of exact finalizer transport PR head with narrowly scoped Build run-list, pipeline-definition/request, and private run-index reads."
+  "reason": "Full offline validation of the merged private main commit containing the exact bounded GitHub Actions run-list, pipeline attestation, and private run-index read allowlists."
 }
