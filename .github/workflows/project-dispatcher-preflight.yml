@@ -74,7 +74,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 2c24199cffc2ed096c3e7073d420b76eca60fa6b
+          ref: b9a700e3eb5be87e7a2c4b76c30c09fb01d0e217
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 1
@@ -85,7 +85,7 @@ jobs:
         working-directory: private-source
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
-          EXPECTED_PRIVATE_SOURCE_SHA: 2c24199cffc2ed096c3e7073d420b76eca60fa6b
+          EXPECTED_PRIVATE_SOURCE_SHA: b9a700e3eb5be87e7a2c4b76c30c09fb01d0e217
         shell: bash
         run: |
           set -euo pipefail
