@@ -800,6 +800,77 @@ jobs:
           echo "tests_passed=true" >> "$GITHUB_OUTPUT"
           echo "Exact candidate passed offline Android unit tests; raw diagnostics remain private."
 
+      - name: Preserve bounded Kotlin compiler diagnostics in the private checkpoint
+        if: always() && steps.candidate_tests.outcome == 'failure'
+        timeout-minutes: 2
+        env:
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          PYTHONPATH: ${{ github.workspace }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import urllib.error
+          import urllib.request
+          from pathlib import Path
+          from tools.ci.gradle_failure_diagnostics import classify, private_compiler_diagnostics
+
+          log_path = Path(os.environ["STATE_DIR"]) / "candidate-gradle.log"
+          if not log_path.is_file():
+              diagnostics = []
+              category = "diagnostic_unavailable"
+          else:
+              try:
+                  text = log_path.read_text(encoding="utf-8", errors="replace")
+                  category = classify(text)
+                  diagnostics = private_compiler_diagnostics(log_path)
+              except OSError:
+                  category = "diagnostic_unavailable"
+                  diagnostics = []
+
+          lines = [
+              "## Private Kotlin compiler diagnostics",
+              "",
+              f"- Run: {os.environ['GITHUB_RUN_ID']} (attempt {os.environ['GITHUB_RUN_ATTEMPT']})",
+              f"- Safe category: `{category}`",
+              "- Raw Gradle log and source excerpts were not uploaded.",
+              "",
+          ]
+          if diagnostics:
+              lines.extend(["### Compiler error lines", ""])
+              lines.extend("- `" + item.replace("`", "'") + "`" for item in diagnostics)
+          else:
+              lines.append("No bounded Kotlin diagnostic line was available; inspect the private run workspace only if it is retained.")
+          body = "\n".join(lines)
+          token = os.environ.get("HUMSHRI_PRIVATE_WRITE_TOKEN", "")
+          if not token:
+              raise SystemExit("PRIVATE_DIAGNOSTIC_TOKEN_MISSING")
+          request = urllib.request.Request(
+              "https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/294/comments",
+              data=json.dumps({"body": body}).encode("utf-8"),
+              headers={
+                  "Authorization": "Bearer " + token,
+                  "Accept": "application/vnd.github+json",
+                  "X-GitHub-Api-Version": "2022-11-28",
+                  "Content-Type": "application/json",
+                  "User-Agent": "Humshri-Private-Gradle-Diagnostic-Recorder",
+              },
+              method="POST",
+          )
+          try:
+              with urllib.request.urlopen(request, timeout=15) as response:
+                  if response.status not in (200, 201):
+                      raise SystemExit("PRIVATE_DIAGNOSTIC_POST_UNEXPECTED_STATUS")
+          except urllib.error.HTTPError as exc:
+              raise SystemExit("PRIVATE_DIAGNOSTIC_POST_REJECTED_" + str(exc.code)) from None
+          except (urllib.error.URLError, TimeoutError):
+              raise SystemExit("PRIVATE_DIAGNOSTIC_POST_API_UNAVAILABLE") from None
+          print("PRIVATE_GRADLE_DIAGNOSTIC_POSTED=1")
+          print("PRIVATE_GRADLE_DIAGNOSTIC_LINES=" + str(len(diagnostics)))
+          PY
+
       - name: Renew lease before independent review
         id: renew_review
         if: steps.candidate_tests.outputs.tests_passed == 'true'
