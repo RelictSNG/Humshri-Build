@@ -6,8 +6,14 @@ import re
 from collections import Counter
 from typing import Any, Mapping
 
-from tools.engineering_orchestrator import build_schedule
-from tools.project_dispatcher_preflight import DispatcherPreflightError, validate_registry_snapshot
+try:
+    from tools.engineering_orchestrator import build_schedule
+    from tools.project_dispatcher_preflight import DispatcherPreflightError, validate_registry_snapshot
+except ModuleNotFoundError as exc:
+    if exc.name != "tools":
+        raise
+    from engineering_orchestrator import build_schedule
+    from project_dispatcher_preflight import DispatcherPreflightError, validate_registry_snapshot
 
 _REPOSITORY = "RelictSNG/Humshri-GPT"
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
