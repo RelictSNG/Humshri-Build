@@ -50,7 +50,7 @@ jobs:
           if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Invalid exact source commit.")
           if request["source_sha"] != "2b14560a63b90b15db2ec1779686beddec79e6ac":
-              raise SystemExit("Source commit differs from reviewed PR 336 head.")
+              raise SystemExit("Source commit differs from reviewed private PR 345 head.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + request["source_sha"] + "\n")
           print("Exact HUM-047 Lease v2 source request verified.")
