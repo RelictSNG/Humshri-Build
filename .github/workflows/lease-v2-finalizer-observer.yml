@@ -2,7 +2,7 @@ name: Observe Humshri Lease v2 finalizer
 
 on:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "7/15 * * * *"
   workflow_dispatch:
   push:
     branches: [main]
