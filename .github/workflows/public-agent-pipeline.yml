@@ -97,6 +97,31 @@ jobs:
           mkdir -p "$RUNNER_TEMP/humshri-private-state"
           chmod 700 "$RUNNER_TEMP/humshri-private-state"
 
+      - name: Verify required agent credentials are present (never print values)
+        id: credentials
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in HUMSHRI_SOURCE_READ_TOKEN HUMSHRI_PRIVATE_WRITE_TOKEN HUMSHRI_PROJECTS_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required agent credential is missing: ${name}"
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            echo "Agent execution stopped before private checkout, lease or model inference."
+            exit 1
+          fi
+          echo "credentials_ready=true" >> "$GITHUB_OUTPUT"
+          echo "Required credential presence verified; values were not printed."
+
       - name: Checkout trusted public workflow helpers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
