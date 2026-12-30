@@ -72,7 +72,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
-          if git config --local --get-regexp 'http\\..*\\.extraheader' >/dev/null 2>&1; then
+          if git config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
             echo "::error::Private checkout credentials persisted unexpectedly."
             exit 1
           fi
