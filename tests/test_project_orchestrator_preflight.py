@@ -56,6 +56,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         report = build_orchestrator_report(registry_snapshot(), project_report())
         self.assertEqual(report["wave_sizes"], [1])
         self.assertEqual(report["scheduled_count"], 1)
+        self.assertEqual(report["physical_device_acceptance_required_count"], 1)
         self.assertEqual(report["blocked_count"], 0)
         self.assertTrue(report["project_gate_open"])
         self.assertFalse(report["execution_authorized"])
