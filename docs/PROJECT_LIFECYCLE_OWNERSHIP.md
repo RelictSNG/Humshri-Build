@@ -14,7 +14,7 @@
 5. `Ready` is queue intent, not human approval. Once marked Ready, the autonomous dispatcher may attempt the task after independently validating all machine policy gates; no second click or Environment approval is required.
 6. Every execution-stage transition requires authoritative lease/PR/test evidence and read-after-write verification. Enabling one stage does not enable another.
 7. Human edits to planning state are preserved. Automation never overwrites an existing `Ready`, `Backlog` or `Release` value.
-7. A merged PR, successful CI run, or closed Issue alone never proves acceptance when the task requires physical-device testing.
+8. A merged PR, successful CI run, or closed Issue alone never proves acceptance when the task requires physical-device testing.
 
 ## Lifecycle ownership and evidence
 
@@ -25,8 +25,36 @@
 | `In Progress` | A validated agent stage owns an active task lease | Trusted dispatcher only, behind a separate disabled-by-default write gate | Exact canonical task identity; validated manifest and source/baseline pins; approved write scope; satisfied dependencies; active non-expired lease; stage authorization. |
 | `Review` | A candidate PR is awaiting independent review | Trusted coordinator projection; reviewer evidence is authoritative | Candidate PR linked to the canonical task; required CI evidence; independent review requested or pending. A PR merely existing is not acceptance. |
 | `Testing` | Review is accepted and required verification is running or pending | Trusted coordinator projection | Review acceptance and candidate integration state; automated test evidence; explicit physical-device test requirement and result where applicable. |
-| `Done` | Acceptance criteria and all required verification are complete | Human/attestor acceptance; never inferred from merge alone | Required tests passed; physical-device acceptance recorded when required; no unresolved blocking evidence; canonical task acceptance recorded. |
+| `Done` | Acceptance criteria and all required verification are complete | Trusted Attestor projection; no human reviewer or per-run approval gate | Required tests passed; physical-device acceptance recorded when required; no unresolved blocking evidence; canonical task acceptance recorded. |
 | `Release` | Explicitly accepted release milestone | Human only | Explicit release decision and verified release artifact/version. |
+
+## Mapping from authoritative Lease v2 phases
+
+The Project lifecycle is a projection of the durable private Lease v2 record and independently verified PR/test/device evidence. It is not a copy of the lease phase.
+
+| Lease v2 phase | Project lifecycle projection | Required additional checks |
+|---|---|---|
+| `PLANNING` | `In Progress` | Lease is active and unexpired; exact Issue, task fingerprint, run/attempt, source SHA, baseline SHA and write-scope identity match the current canonical task. |
+| `PATCH_PROPOSED` | `In Progress` | Same active-lease identity checks; patch digest is present and bound to the task. |
+| `TESTED` | `In Progress` | Same active-lease identity checks; test-evidence digest is present. Tests do not mean the candidate is published or accepted. |
+| `REVIEWED` | `In Progress` | Same active-lease identity checks; independent review evidence is present. This phase alone does not prove that a PR was published. |
+| `PR_OPEN` | `Review` | Re-fetch the PR; verify same-repository identity, canonical Issue marker, deterministic branch, task fingerprint, immutable PR head SHA and required evidence. PR must still be open. |
+| `MERGED` | `Testing` | Re-fetch and verify exact merged PR identity and merge commit. Keep the task in Testing until all post-merge acceptance checks, including physical-device evidence when required, are recorded. |
+| `FAILED` | No automatic forward transition | Preserve the current human lifecycle value; report a sanitized recovery/blocked reason. Do not infer Backlog, Ready, Done or Release from failure. |
+
+Important consequences:
+
+- `REVIEWED` is an agent/lease phase, not the Project `Review` state. The Project moves to `Review` only after a separately verified `PR_OPEN` record.
+- `MERGED` never maps directly to `Done`. It maps to `Testing` until the canonical acceptance record proves all required criteria.
+- For tasks requiring a physical device, `Testing → Done` requires a task-bound device acceptance record. A successful emulator run, CI job or merged PR cannot substitute for it.
+- Expired, superseded, fingerprint-mismatched or unavailable lease/PR evidence blocks projection. It must not be interpreted as a successful stage.
+- These mappings are a read-only policy contract. The automated lifecycle write gate remains disabled; no Project status is changed by this document or by the read-only reconciler.
+
+## Reviewer and acceptance are machine stages
+
+The `Review` lifecycle is not a human reviewer or approval gate. It represents the candidate waiting for the trusted independent Reviewer stage. The Reviewer must evaluate the exact task-bound candidate and evidence; a missing, failed or mismatched review blocks progression.
+
+Likewise, `Done` is established by the trusted Attestor/acceptance evidence after all required verification. No human reviewer click, required-reviewer Environment, or per-run manual approval is part of the agent pipeline. `Release` remains a separate explicit human release decision and must not be inferred from `Done`.
 
 ## Allowed transition model
 
