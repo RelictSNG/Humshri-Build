@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-workflow-specific-finalizer-merge-20261230",
+  "request_id": "validate-run82-workflow-blob-20261230",
   "source_ref": "main",
-  "expected_sha": "d3fc5dfdd7358423402bfd3a4a8bb2d41a028308",
+  "expected_sha": "44acfdf42915179fea90503630a23e016253ba44",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of merged private main commit containing exact workflow-specific finalizer discovery and bounded transport access."
+  "reason": "Full offline validation of exact private PR head adding only the reviewed historical workflow blob SHA for failed pipeline run #82."
 }
