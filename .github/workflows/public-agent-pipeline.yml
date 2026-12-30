@@ -948,6 +948,40 @@ jobs:
           printf 'review_approved\n' > "$STATE_DIR/status"
           echo "review_approved=true" >> "$GITHUB_OUTPUT"
 
+      - name: Record safe Reviewer failure code in private checkpoint
+        if: always() && steps.reviewer.outcome == 'failure'
+        timeout-minutes: 2
+        env:
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          issue_number="$(cat "$STATE_DIR/issue_number")"
+          code="$(sed -n 's/^Humshri Reviewer stopped: Reviewer stopped (ValueError; \([a-z0-9_]*\))$/\1/p' "$STATE_DIR/reviewer.stderr" | head -n 1)"
+          if [[ ! "$code" =~ ^reviewer_[a-z0-9_]{1,64}$ ]]; then code="reviewer_failure_code_unavailable"; fi
+          python3 - "$issue_number" "$code" <<'PY'
+          import json, os, sys, urllib.request
+          issue_number, code = sys.argv[1], sys.argv[2]
+          body = (
+              "## Reviewer validation diagnostic\n\n"
+              + "- Run: " + os.environ["GITHUB_RUN_ID"] + " (attempt " + os.environ["GITHUB_RUN_ATTEMPT"] + ")\n"
+              + "- Safe failure code: `" + code + "`\n"
+              + "- Raw proposal, patch, model response and exception text were not copied.\n"
+          )
+          token = os.environ.get("HUMSHRI_PRIVATE_WRITE_TOKEN", "")
+          if not token:
+              raise SystemExit("PRIVATE_CHECKPOINT_TOKEN_MISSING")
+          request = urllib.request.Request(
+              "https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/294/comments",
+              data=json.dumps({"body": body}).encode(),
+              headers={"Authorization": "Bearer " + token, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json", "User-Agent": "Humshri-Reviewer-Diagnostic"},
+              method="POST",
+          )
+          with urllib.request.urlopen(request, timeout=15) as response:
+              if response.status not in (200, 201): raise SystemExit("PRIVATE_CHECKPOINT_POST_FAILED")
+          print("PRIVATE_REVIEWER_DIAGNOSTIC_POSTED=1")
+          print("PRIVATE_REVIEWER_DIAGNOSTIC_CODE=" + code)
+          PY
       - name: Attest exact test and review evidence (private write token only)
         id: attestor
         if: steps.reviewer.outputs.review_approved == 'true'
