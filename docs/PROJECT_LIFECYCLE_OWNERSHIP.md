@@ -25,7 +25,7 @@
 | `In Progress` | A validated agent stage owns an active task lease | Trusted dispatcher only, behind a separate disabled-by-default write gate | Exact canonical task identity; validated manifest and source/baseline pins; approved write scope; satisfied dependencies; active non-expired lease; stage authorization. |
 | `Review` | A candidate PR is awaiting independent review | Trusted coordinator projection; reviewer evidence is authoritative | Candidate PR linked to the canonical task; required CI evidence; independent review requested or pending. A PR merely existing is not acceptance. |
 | `Testing` | Review is accepted and required verification is running or pending | Trusted coordinator projection | Review acceptance and candidate integration state; automated test evidence; explicit physical-device test requirement and result where applicable. |
-| `Done` | Acceptance criteria and all required verification are complete | Human/attestor acceptance; never inferred from merge alone | Required tests passed; physical-device acceptance recorded when required; no unresolved blocking evidence; canonical task acceptance recorded. |
+| `Done` | Acceptance criteria and all required verification are complete | Trusted Attestor projection; no human reviewer or per-run approval gate | Required tests passed; physical-device acceptance recorded when required; no unresolved blocking evidence; canonical task acceptance recorded. |
 | `Release` | Explicitly accepted release milestone | Human only | Explicit release decision and verified release artifact/version. |
 
 ## Mapping from authoritative Lease v2 phases
