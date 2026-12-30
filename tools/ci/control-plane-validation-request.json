@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-developer-timeout-75s-20261230",
-  "source_ref": "validation/developer-timeout-75s",
-  "expected_sha": "9886cf02b6447906ee3e0ed183effab0c82b0b17",
+  "request_id": "validate-developer-timeout-main-20261230",
+  "source_ref": "main",
+  "expected_sha": "ce907914673eaeb294ba815a96352dfa74ca4652",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the bounded Developer timeout and safe timeout diagnostics on the free public runner."
+  "reason": "Validate the merged bounded Developer timeout fix at exact main SHA before the next production agent retry."
 }
