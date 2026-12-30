@@ -1,6 +1,6 @@
 {
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
-  "source_sha": "720ff6a68d10c52ac6f656e892cfd5b383027718",
+  "source_sha": "59ba433e6f40f9f902c4f10ed1874cdc18058caf",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "source_ref": "main",
   "execute": true
