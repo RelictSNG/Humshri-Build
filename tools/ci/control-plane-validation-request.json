@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-finalizer-ignore-untrusted-pipeline-versions-20261230",
-  "source_ref": "validation/finalizer-ignore-untrusted-pipeline-versions-20261230",
-  "expected_sha": "b048c33644fd0e8cc3886f4238f9d5f79e94b3c6",
+  "request_id": "validate-private-finalizer-ignore-untrusted-pipeline-versions-main-20261230",
+  "source_ref": "main",
+  "expected_sha": "71ed066ad4a5213221c5184a16714dc39a6ad5b0",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate safe skip of historical untrusted pipeline workflow definitions; no production execution."
+  "reason": "Validate merged finalizer historical workflow-version skip on canonical main; production remains disabled."
 }
