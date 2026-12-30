@@ -5,7 +5,7 @@ import os
 import urllib.error
 import urllib.request
 
-from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
+try:\n    from tools.projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer\nexcept ModuleNotFoundError as exc:\n    if exc.name != "tools":\n        raise\n    from projects_v2 import GitHubProjectsError, ProjectsV2Client, parse_source_issue_pointer
 
 OWNER = "RelictSNG"
 PROJECT_NUMBER = 1
