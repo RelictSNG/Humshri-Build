@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-lease-v2-scheduled-finalizer-handoff-20261230",
-  "source_ref": "main",
-  "expected_sha": "682fb097cf350a177f18bd3c3a21a51798ac2368",
+  "request_id": "validate-private-finalizer-stage-diagnostics-20261230",
+  "source_ref": "validation/finalizer-stage-diagnostics-20261230",
+  "expected_sha": "4cd6663bd3ab92973b83802cb146467708f4591a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact canonical private main after merging PR-reconciler handoff for scheduled finalization; keep production execution disabled."
+  "reason": "Validate safe scheduled Lease v2 finalizer stage diagnostics and aggregate counters; production remains disabled."
 }
