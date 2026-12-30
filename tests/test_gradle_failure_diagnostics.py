@@ -11,7 +11,14 @@ class GradleFailureDiagnosticsTests(unittest.TestCase):
             "Could not resolve all files for configuration ':app:debugRuntimeClasspath'": "dependency_resolution",
             "No cached version of org.example:missing:1.0 available for offline mode": "offline_dependency_missing",
             "SDK location not found. Define a valid SDK location": "android_sdk_configuration",
-            "e: file:///private/project/Secret.kt: unresolved reference: SECRET_VALUE": "kotlin_compilation_failure",
+            "e: file:///private/project/Secret.kt: unresolved reference: SECRET_VALUE": "kotlin_unresolved_reference",
+            "e: file:///private/project/Secret.kt: type mismatch: inferred type is X": "kotlin_type_mismatch",
+            "overload resolution ambiguity": "kotlin_overload_resolution",
+            "none of the following functions can be called": "kotlin_overload_resolution",
+            "overrides nothing": "kotlin_missing_override",
+            "no value passed for parameter 'secret'": "kotlin_missing_argument",
+            "not enough information to infer type variable": "kotlin_type_inference",
+            "Compilation failed": "kotlin_compilation_failure",
             "There were failing tests. See the report": "unit_test_failure",
             "No matching toolchains found for requested specification": "java_toolchain_configuration",
             "Execution failed for task ':app:testDebugUnitTest'": "gradle_task_failure",
@@ -25,9 +32,9 @@ class GradleFailureDiagnosticsTests(unittest.TestCase):
         secret = "PRIVATE_SOURCE_SENTINEL api_key=do-not-print"
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "gradle.log"
-            path.write_text("e: file:///private/" + secret, encoding="utf-8")
+            path.write_text("e: file:///private/" + secret + ": unresolved reference", encoding="utf-8")
             output = summarize(path)
-        self.assertIn("category=kotlin_compilation_failure", output)
+        self.assertIn("category=kotlin_unresolved_reference", output)
         self.assertIn("raw_log=withheld", output)
         self.assertNotIn(secret, output)
         self.assertNotIn("do-not-print", output)
