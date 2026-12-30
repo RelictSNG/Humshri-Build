@@ -654,7 +654,6 @@ jobs:
         timeout-minutes: 20
         env:
           EXPECTED_BASELINE_SHA: ${{ steps.request.outputs.application_baseline_sha }}
-          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
