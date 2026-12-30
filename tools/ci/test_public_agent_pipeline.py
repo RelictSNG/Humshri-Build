@@ -273,6 +273,19 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(pull_request|pull_request_target|issues):")
 
 
+    def test_project_ready_gate_precedes_lease_acquisition(self):
+        project_gate = step_block("Verify canonical Project Ready gate (read-only)")
+        lease = step_block("Acquire task-bound schema-v2 lease before Planner")
+        self.assertIn("project_dispatch_registry", project_gate)
+        self.assertIn("project_dispatcher_preflight.py", project_gate)
+        self.assertIn("project_orchestrator_preflight", project_gate)
+        self.assertIn('report.get("execution_authorized") is not False', project_gate)
+        self.assertIn('report["project_gate_open"] is True', project_gate)
+        self.assertIn("HUMSHRI_PROJECTS_TOKEN", project_gate)
+        self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", project_gate)
+        self.assertIn("steps.project_gate.outputs.project_ready == 'true'", lease)
+        self.assertLess(WORKFLOW.index("Verify canonical Project Ready gate"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
+
     def test_live_agent_pipeline_requires_fixture_acceptance(self):
         self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
         self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", WORKFLOW)
