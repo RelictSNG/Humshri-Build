@@ -1,0 +1,110 @@
+name: Humshri schema-v2 queue lease tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/queue-v2-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-queue-v2-tests
+  cancel-in-progress: false
+
+jobs:
+  queue-tests:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact private source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/queue-v2-test-request.json").read_text())
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("Invalid request schema.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"queue-v2-tests-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Invalid request ID.")
+          if request["enabled"] is not True or not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Invalid or disabled source pin.")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("source_sha=" + request["source_sha"] + "\n")
+          print("Validated one-shot exact-source test request.")
+
+      - name: Checkout exact private source (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify source pin and run queue tests
+        id: tests
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONNOUSERSITE: "1"
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          cd private-source
+          actual="$(git rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SOURCE_SHA"
+          python3 - <<'PY'
+          import contextlib, io, pathlib, unittest
+          paths = [
+              "tools/agent_runtime/issue_queue.py",
+              "tools/agent_runtime/lease_v2_manager.py",
+              "tools/agent_runtime/lease_record_v2.py",
+              "tests/agent_runtime/test_issue_queue.py",
+          ]
+          quiet = io.StringIO()
+          with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+              for path in paths:
+                  source = pathlib.Path(path).read_text(encoding="utf-8")
+                  compile(source, path, "exec")
+              suite = unittest.defaultTestLoader.discover(
+                  "tests/agent_runtime", pattern="test_issue_queue.py"
+              )
+              result = unittest.TextTestRunner(stream=quiet, verbosity=1).run(suite)
+          print("QUEUE_TESTS=" + str(result.testsRun))
+          print("QUEUE_FAILURES=" + str(len(result.failures)))
+          print("QUEUE_ERRORS=" + str(len(result.errors)))
+          print("QUEUE_SKIPPED=" + str(len(result.skipped)))
+          if result.testsRun == 0 or not result.wasSuccessful():
+              print("QUEUE_TEST_RESULT=FAIL")
+              raise SystemExit(1)
+          print("QUEUE_TEST_RESULT=PASS")
+          PY
+
+      - name: Sanitized summary
+        if: always()
+        env:
+          SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        run: |
+          {
+            echo "## Schema-v2 queue validation"
+            echo "- Exact private source SHA: ${SOURCE_SHA:-not checked out}"
+            echo "- Test outcome: ${TEST_OUTCOME:-not started}"
+            echo "- Scope: Python queue-selector regression suite only."
+            echo "- No model inference, lease mutation, private logs, artifacts, Android build, or APK."
+          } >> "$GITHUB_STEP_SUMMARY"
