@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-developer-timeout-main-20261230",
-  "source_ref": "main",
-  "expected_sha": "ce907914673eaeb294ba815a96352dfa74ca4652",
+  "request_id": "validate-publisher-diagnostics-20261230",
+  "source_ref": "validation/hum-047-publisher-safe-diagnostics",
+  "expected_sha": "9ebadd4b0b2fd31df47c4b4a2532fadd6e4cabb5",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate the merged bounded Developer timeout fix at exact main SHA before the next production agent retry."
+  "reason": "Validate fixed-code publisher diagnostics and regression tests before merging the private source PR; no production pipeline retry."
 }
