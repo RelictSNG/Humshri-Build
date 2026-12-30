@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-trusted-run82-workflow-merge-20261230",
-  "source_ref": "main",
-  "expected_sha": "5fd24a65ffaa279f0ef5320309810486cd4fd9a5",
+  "request_id": "validate-finalizer-identity-reasons-20261230",
+  "source_ref": "fix/finalizer-identity-block-diagnostics",
+  "expected_sha": "626b7b4fe8eded2018f152bd47ec8fc78ab75f09",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of merged private main commit adding only exact trusted pipeline workflow blob hashes for failed run #82 and current Build pipeline."
+  "reason": "Full offline validation of exact PR #331 head adding sanitized reason codes for finalizer identity blockers without changing fail-closed decisions."
 }
