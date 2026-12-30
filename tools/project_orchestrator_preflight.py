@@ -96,6 +96,9 @@ def build_orchestrator_report(
     return {
         "result": "read_only_schedule_complete",
         "eligible_task_count": task_count,
+        "physical_device_acceptance_required_count": sum(
+            1 for task in tasks if task["requires_physical_device"] is True
+        ),
         "project_gate_open": project_gate_open,
         "wave_sizes": [len(wave) for wave in schedule["waves"]],
         "scheduled_count": schedule["scheduled_count"],
