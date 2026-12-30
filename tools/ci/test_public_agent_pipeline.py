@@ -273,6 +273,49 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertNotRegex(WORKFLOW, r"(?m)^\s+(pull_request|pull_request_target|issues):")
 
 
+    def test_v2_pipeline_stages_no_longer_require_migration_flag(self):
+        self.assertNotIn("HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED", WORKFLOW)
+        for entrypoint in (
+            "run_issue_lease_v2",
+            "run_issue_lease_renew",
+            "run_developer_agent",
+            "run_agent_attestor",
+            "run_draft_pr_publisher",
+        ):
+            with self.subTest(entrypoint=entrypoint):
+                self.assertIn(entrypoint, WORKFLOW)
+
+    def test_required_credentials_are_checked_before_private_checkout_and_lease(self):
+        credentials = step_block("Verify required agent credentials are present (never print values)")
+        for name in (
+            "HUMSHRI_SOURCE_READ_TOKEN",
+            "HUMSHRI_PRIVATE_WRITE_TOKEN",
+            "HUMSHRI_PROJECTS_TOKEN",
+            "CLOUDFLARE_ACCOUNT_ID",
+            "CLOUDFLARE_API_TOKEN",
+        ):
+            with self.subTest(name=name):
+                self.assertIn(name, credentials)
+        self.assertIn("Required agent credential is missing", credentials)
+        self.assertIn("values were not printed", credentials)
+        self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Checkout trusted public workflow helpers"))
+        self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
+
+    def test_project_ready_gate_precedes_lease_acquisition(self):
+        project_gate = step_block("Verify canonical Project Ready gate (read-only)")
+        lease = step_block("Acquire task-bound schema-v2 lease before Planner")
+        self.assertIn("project_dispatch_registry", project_gate)
+        self.assertIn("project_dispatcher_preflight.py", project_gate)
+        self.assertIn("project_orchestrator_preflight", project_gate)
+        self.assertIn('report.get("execution_authorized") is not False', project_gate)
+        self.assertIn('report["project_gate_open"] is True', project_gate)
+        self.assertIn("HUMSHRI_PROJECTS_TOKEN", project_gate)
+        self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", project_gate)
+        self.assertIn("if: steps.queue.outputs.task_ready == 'true'", project_gate)
+        self.assertNotIn("steps.project_gate.outputs.project_ready", project_gate)
+        self.assertIn("steps.project_gate.outputs.project_ready == 'true'", lease)
+        self.assertLess(WORKFLOW.index("Verify canonical Project Ready gate"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
+
     def test_live_agent_pipeline_requires_fixture_acceptance(self):
         self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
         self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", WORKFLOW)
@@ -380,7 +423,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state", WORKFLOW)
 
     def test_provider_and_write_credentials_are_stage_scoped(self):
-        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 3)
+        self.assertEqual(WORKFLOW.count("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}"), 4)
         self.assertNotIn("GEMINI_API_KEY", WORKFLOW)
         self.assertEqual(WORKFLOW.count("GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}"), 6)
         self.assertIn("GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}", WORKFLOW)
@@ -417,7 +460,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
     def test_secret_bearing_stages_are_skipped_when_upstream_gate_is_false(self):
         required_gates = (
             "if: steps.queue.outputs.task_ready == 'true'",
-            "if: steps.plan.outputs.plan_ready == 'true' && vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'",
+            "if: steps.queue.outputs.task_ready == 'true' && steps.project_gate.outputs.project_ready == 'true'",
+            "if: steps.plan.outputs.plan_ready == 'true'",
             "if: steps.lease.outputs.lease_acquired == 'true'",
             "if: steps.developer.outputs.proposal_ready == 'true'",
             "if: steps.bundle.outputs.bundle_ready == 'true'",
@@ -452,7 +496,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("python3 -m tools.agent_runtime.run_issue_lease_v2", lease_v2)
         self.assertIn("HUMSHRI_PRIVATE_WRITE_TOKEN", lease_v2)
         self.assertLess(WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"), WORKFLOW.index("Create bounded plan (Cloudflare only)"))
-        self.assertIn("vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'", WORKFLOW)
+        self.assertNotIn("HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED", WORKFLOW)
         self.assertIn("if: steps.lease.outputs.lease_acquired == 'true'", planner)
         self.assertIn('!= "leased_v2"', planner)
         self.assertIn("leased_v2", planner)
@@ -467,9 +511,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("printf 'planned\\n' > \"$STATE_DIR/status\"", planner)
         self.assertIn('if [[ "$(cat "$STATE_DIR/status")" != "planned" ]]; then exit 0; fi', developer)
         self.assertNotIn('!= "leased"', developer)
-        # Downstream remains fail-closed until all Lease v2 consumers and
-        # lifecycle transitions have passed the exact-source validation suite.
-        self.assertIn("vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'", developer)
+        # Lease v2 renewal, attestation and publication are now integrated;
+        # Developer follows a READY plan under the global execution gates.
+        self.assertNotIn("HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED", developer)
 
     def test_ordered_stages_and_draft_only_publication(self):
         stages = [

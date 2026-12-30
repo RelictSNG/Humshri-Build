@@ -27,7 +27,6 @@ jobs:
       zero_cost: ${{ steps.intent.outputs.zero_cost }}
       fixture_accepted: ${{ steps.intent.outputs.fixture_accepted }}
       pipeline_enabled: ${{ steps.intent.outputs.pipeline_enabled }}
-      lease_v2_downstream_enabled: ${{ steps.intent.outputs.lease_v2_downstream_enabled }}
     steps:
       - name: Checkout public request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,7 +40,6 @@ jobs:
           HUMSHRI_ZERO_COST_CONFIRMED: ${{ vars.HUMSHRI_ZERO_COST_CONFIRMED }}
           HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}
           HUMSHRI_AGENT_PIPELINE_ENABLED: ${{ vars.HUMSHRI_AGENT_PIPELINE_ENABLED }}
-          HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED: ${{ vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -54,7 +52,6 @@ jobs:
               "zero_cost": os.environ.get("HUMSHRI_ZERO_COST_CONFIRMED") == "true",
               "fixture_accepted": os.environ.get("HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED") == "true",
               "pipeline_enabled": os.environ.get("HUMSHRI_AGENT_PIPELINE_ENABLED") == "true",
-              "lease_v2_downstream_enabled": os.environ.get("HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED") == "true",
           }
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("execute=" + ("true" if execute else "false") + "\n")
@@ -99,6 +96,31 @@ jobs:
           echo "STATE_DIR=$RUNNER_TEMP/humshri-private-state" >> "$GITHUB_ENV"
           mkdir -p "$RUNNER_TEMP/humshri-private-state"
           chmod 700 "$RUNNER_TEMP/humshri-private-state"
+
+      - name: Verify required agent credentials are present (never print values)
+        id: credentials
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in HUMSHRI_SOURCE_READ_TOKEN HUMSHRI_PRIVATE_WRITE_TOKEN HUMSHRI_PROJECTS_TOKEN CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Required agent credential is missing: ${name}"
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            echo "Agent execution stopped before private checkout, lease or model inference."
+            exit 1
+          fi
+          echo "credentials_ready=true" >> "$GITHUB_OUTPUT"
+          echo "Required credential presence verified; values were not printed."
 
       - name: Checkout trusted public workflow helpers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -324,9 +346,61 @@ jobs:
           echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One registry-approved task selected; private task metadata withheld."
 
+      - name: Verify canonical Project Ready gate (read-only)
+        id: project_gate
+        if: steps.queue.outputs.task_ready == 'true'
+        timeout-minutes: 5
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/registry-snapshot.json
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "project_ready=false" >> "$GITHUB_OUTPUT"
+          if ! (cd private-source && python3 -m tools.agent_runtime.project_dispatch_registry) > "$STATE_DIR/registry-snapshot.json"; then
+            echo "::error::Canonical Project registry snapshot failed; no lease or model stage ran."
+            exit 1
+          fi
+          if ! python3 tools/project_dispatcher_preflight.py > "$STATE_DIR/project-preflight.json"; then
+            echo "::error::Read-only Project lifecycle preflight failed; no lease or model stage ran."
+            exit 1
+          fi
+          if ! python3 -m tools.project_orchestrator_preflight > "$STATE_DIR/project-schedule.json"; then
+            echo "::error::Project scheduler preflight failed; no lease or model stage ran."
+            exit 1
+          fi
+          python3 - "$STATE_DIR/project-schedule.json" "$GITHUB_OUTPUT" "$STATE_DIR/status" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          if (not isinstance(report, dict)
+                  or report.get("result") != "read_only_schedule_complete"
+                  or report.get("execution_authorized") is not False
+                  or type(report.get("project_gate_open")) is not bool
+                  or type(report.get("eligible_task_count")) is not int
+                  or type(report.get("scheduled_count")) is not int
+                  or type(report.get("blocked_count")) is not int):
+              raise SystemExit("PROJECT_SCHEDULER_REPORT_INVALID")
+          ready = (
+              report["project_gate_open"] is True
+              and report["eligible_task_count"] > 0
+              and report["scheduled_count"] == report["eligible_task_count"]
+              and report["blocked_count"] == 0
+          )
+          with open(sys.argv[2], "a", encoding="utf-8") as output:
+              output.write("project_ready=" + ("true" if ready else "false") + "\n")
+          if not ready:
+              Path(sys.argv[3]).write_text("blocked\n", encoding="utf-8")
+              print("Project lifecycle gate is closed; no lease, model, Developer or write stage ran.")
+          else:
+              print("Canonical Project Ready gate passed; selected registry task may proceed to the separate execution gates.")
+          PY
+
       - name: Acquire task-bound schema-v2 lease before Planner
         id: lease
-        if: steps.queue.outputs.task_ready == 'true'
+        if: steps.queue.outputs.task_ready == 'true' && steps.project_gate.outputs.project_ready == 'true'
         timeout-minutes: 3
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
@@ -420,7 +494,7 @@ jobs:
 
       - name: Generate bounded Developer proposal (Cloudflare only)
         id: developer
-        if: steps.plan.outputs.plan_ready == 'true' && vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED == 'true'
+        if: steps.plan.outputs.plan_ready == 'true'
         timeout-minutes: 5
         env:
           GITHUB_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
