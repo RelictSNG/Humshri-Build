@@ -56,7 +56,7 @@ jobs:
           request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
           expected = {
               "source_ref": "main",
-              "source_sha": "925618087b7495c8813c23982e920cc0b31a2a76",
+              "source_sha": "df4e8eb9b7adb6fd63865a469b7e97c8c9ca9512",
               "application_baseline_ref": "ci/humshri-0045-baseline",
               "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
               "execute": False,
