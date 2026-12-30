@@ -2,6 +2,12 @@
 from __future__ import annotations
 
 import copy
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
 
 from tools.project_dispatcher_preflight import DispatcherPreflightError
@@ -52,6 +58,29 @@ def project_report(*, candidates=1, manifest_validated=1):
 
 
 class ProjectOrchestratorPreflightTests(unittest.TestCase):
+    def test_direct_cli_execution_resolves_local_module_imports(self):
+        with tempfile.TemporaryDirectory() as directory:
+            registry_path = Path(directory) / "registry.json"
+            project_path = Path(directory) / "project.json"
+            registry_path.write_text(json.dumps(registry_snapshot()), encoding="utf-8")
+            project_path.write_text(json.dumps(project_report()), encoding="utf-8")
+            environment = os.environ.copy()
+            environment.pop("PYTHONPATH", None)
+            environment["HUMSHRI_REGISTRY_SNAPSHOT_PATH"] = str(registry_path)
+            environment["HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH"] = str(project_path)
+            script = Path(__file__).resolve().parents[1] / "tools" / "project_orchestrator_preflight.py"
+            result = subprocess.run(
+                [sys.executable, str(script)],
+                cwd=directory,
+                env=environment,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            self.assertIn('"result":"read_only_schedule_complete"', result.stdout)
+            self.assertNotIn("ModuleNotFoundError", result.stderr)
+
     def test_ready_project_candidate_is_scheduled_but_not_authorized(self):
         report = build_orchestrator_report(registry_snapshot(), project_report())
         self.assertEqual(report["wave_sizes"], [1])
