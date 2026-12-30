@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-canonical-main-after-failed-lease-retry-20261230",
-  "source_ref": "main",
-  "expected_sha": "9f24a74da2c3f3fd707f6920205a1a79c6d835a8",
+  "request_id": "validate-lease-v2-run-index-20261230-r1",
+  "source_ref": "feat/lease-v2-run-index",
+  "expected_sha": "a986733b786bfcb0fbbbd9bee8815ec6bd807a44",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate canonical private main after merging failed Lease v2 retry support."
+  "reason": "Validate exact Lease v2 workflow run index implementation and acquisition integration without production execution."
 }
