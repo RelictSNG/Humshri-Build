@@ -81,18 +81,22 @@ jobs:
               for path in paths:
                   source = pathlib.Path(path).read_text(encoding="utf-8")
                   compile(source, path, "exec")
-              suite = unittest.defaultTestLoader.discover(
+              suites = unittest.TestSuite()
+              suites.addTests(unittest.defaultTestLoader.discover(
                   "tests/agent_runtime", pattern="test_issue_queue.py"
-              )
-              result = unittest.TextTestRunner(stream=quiet, verbosity=1).run(suite)
-          print("QUEUE_TESTS=" + str(result.testsRun))
-          print("QUEUE_FAILURES=" + str(len(result.failures)))
-          print("QUEUE_ERRORS=" + str(len(result.errors)))
-          print("QUEUE_SKIPPED=" + str(len(result.skipped)))
+              ))
+              suites.addTests(unittest.defaultTestLoader.discover(
+                  "tests/agent_protocol", pattern="test_github_http.py"
+              ))
+              result = unittest.TextTestRunner(stream=quiet, verbosity=1).run(suites)
+          print("QUEUE_AND_TRANSPORT_TESTS=" + str(result.testsRun))
+          print("QUEUE_AND_TRANSPORT_FAILURES=" + str(len(result.failures)))
+          print("QUEUE_AND_TRANSPORT_ERRORS=" + str(len(result.errors)))
+          print("QUEUE_AND_TRANSPORT_SKIPPED=" + str(len(result.skipped)))
           if result.testsRun == 0 or not result.wasSuccessful():
-              print("QUEUE_TEST_RESULT=FAIL")
+              print("QUEUE_AND_TRANSPORT_TEST_RESULT=FAIL")
               raise SystemExit(1)
-          print("QUEUE_TEST_RESULT=PASS")
+          print("QUEUE_AND_TRANSPORT_TEST_RESULT=PASS")
           PY
 
       - name: Sanitized summary
