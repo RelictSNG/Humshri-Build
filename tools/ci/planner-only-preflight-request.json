@@ -2,5 +2,5 @@
   "request_id": "planner-only-failed-lease-retry-sync-20261230",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "f499abc6967b250cc05124dc08a9c346c6ae4617"
+  "source_sha": "30035a0dce15829872c3d5e49d9c1e5784c93161"
 }
