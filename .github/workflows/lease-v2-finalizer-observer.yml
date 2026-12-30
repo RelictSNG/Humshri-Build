@@ -37,7 +37,6 @@ jobs:
           EVENT_NAME: ${{ github.event.workflow_run.event }}
           EVENT_CONCLUSION: ${{ github.event.workflow_run.conclusion }}
           EVENT_STATUS: ${{ github.event.workflow_run.status }}
-          SUMMARY_FILE: ${{ github.step_summary }}
         shell: bash
         run: |
           set -euo pipefail
@@ -127,7 +126,7 @@ jobs:
               "- Scope: read-only observer; no lease, Project, repository, or agent state was changed.",
               "",
           ]
-          with open(os.environ["SUMMARY_FILE"], "a", encoding="utf-8") as summary:
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
               summary.write("\n".join(lines))
           print("FINALIZER_OBSERVER_VERIFIED=1")
           print("FINALIZER_OBSERVER_WORKFLOW_CONCLUSION=" + expected["conclusion"])
