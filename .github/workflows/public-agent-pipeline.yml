@@ -24,6 +24,10 @@ jobs:
       contents: read
     outputs:
       execute: ${{ steps.intent.outputs.execute }}
+      zero_cost: ${{ steps.intent.outputs.zero_cost }}
+      fixture_accepted: ${{ steps.intent.outputs.fixture_accepted }}
+      pipeline_enabled: ${{ steps.intent.outputs.pipeline_enabled }}
+      lease_v2_downstream_enabled: ${{ steps.intent.outputs.lease_v2_downstream_enabled }}
     steps:
       - name: Checkout public request
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,16 +39,37 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json, os
-          from pathlib import Path
-          from tools.ci.agent_request import validate_request
-          request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
-          execute = validate_request(request)
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("execute=" + ("true" if execute else "false") + "\n")
-          print("Agent execution authorized." if execute else "Pin/validation-only run: agent execution is disabled.")
-          PY
+          env:
+            HUMSHRI_ZERO_COST_CONFIRMED: ${{ vars.HUMSHRI_ZERO_COST_CONFIRMED }}
+            HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED: ${{ vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED }}
+            HUMSHRI_AGENT_PIPELINE_ENABLED: ${{ vars.HUMSHRI_AGENT_PIPELINE_ENABLED }}
+            HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED: ${{ vars.HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED }}
+          run: |
+            set -euo pipefail
+            python3 - <<'PY'
+            import json, os
+            from pathlib import Path
+            from tools.ci.agent_request import validate_request
+            request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+            execute = validate_request(request)
+            gates = {
+                "zero_cost": os.environ.get("HUMSHRI_ZERO_COST_CONFIRMED") == "true",
+                "fixture_accepted": os.environ.get("HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED") == "true",
+                "pipeline_enabled": os.environ.get("HUMSHRI_AGENT_PIPELINE_ENABLED") == "true",
+                "lease_v2_downstream_enabled": os.environ.get("HUMSHRI_LEASE_V2_DOWNSTREAM_ENABLED") == "true",
+            }
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                output.write("execute=" + ("true" if execute else "false") + "\\n")
+                for name, enabled in gates.items():
+                    output.write(name + "=" + ("true" if enabled else "false") + "\\n")
+            with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                summary.write("## Agent activation preflight\\n\\n")
+                summary.write("- Execution request: " + ("enabled" if execute else "disabled") + "\\n")
+                for name, enabled in gates.items():
+                    summary.write("- " + name + ": " + ("enabled" if enabled else "disabled") + "\\n")
+                summary.write("\\nNo agent stage ran in this gate job.\\n")
+            print("Agent activation gate evaluated; only boolean states were exposed.")
+            PY
 
   agent:
     needs: gate
