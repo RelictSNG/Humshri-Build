@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-diagnostics-merged-20261231",
+  "request_id": "validate-finalizer-reviewed-pr-transport-20261231",
   "source_ref": "main",
-  "expected_sha": "d11737d6d2d4ebf41796856baf12002ed0a47fd8",
+  "expected_sha": "28c9cff4037a823061c524c73e49b37008bd8811",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate merged finalizer lookup diagnostics at exact private main SHA."
+  "reason": "Validate reviewed PR lookup transport allowlist at exact private main SHA."
 }
