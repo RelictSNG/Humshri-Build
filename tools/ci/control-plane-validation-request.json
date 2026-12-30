@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-lease-v2-run-index-20261230-r1",
+  "request_id": "validate-lease-v2-run-index-20261230-r2",
   "source_ref": "feat/lease-v2-run-index",
-  "expected_sha": "a986733b786bfcb0fbbbd9bee8815ec6bd807a44",
+  "expected_sha": "c883e26081a14854dbc90ebed6b5583fb4e89c4c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact Lease v2 workflow run index implementation and acquisition integration without production execution."
+  "reason": "Revalidate run-index schema and acquisition integration after correcting strict baseline validation and GitHub Contents base64 line wrapping."
 }
