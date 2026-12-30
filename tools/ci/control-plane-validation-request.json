@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-reviewed-lease-pr-absence-20261231",
-  "source_ref": "validation/reconcile-reviewed-lease-without-pr",
-  "expected_sha": "7b5e3fe92d9e4a757b98bfbeb6106cd582125695",
+  "request_id": "validate-reviewed-lease-pr-absence-v2-20261231",
+  "source_ref": "validation/reconcile-reviewed-lease-without-pr-v2",
+  "expected_sha": "b488b08e4037a2cd533323a1be54ad63ee362b32",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate safe recovery of REVIEWED leases after exact deterministic PR absence proof."
+  "reason": "Validate reviewed lease recovery with direct deterministic PR lookup tests and exact failure-origin checks."
 }
