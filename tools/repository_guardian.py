@@ -485,6 +485,20 @@ def main() -> int:
             lines.append(f"- **{item['name']}** main: `{item['main']}`")
             if key == "private":
                 lines.append(f"  - Application baseline: `{item['application_baseline']}`; open PRs: {item['open_prs']}")
+    snapshot = report.get("snapshot")
+    if isinstance(snapshot, dict):
+        lines.extend([
+            "",
+            "## Immutable snapshot",
+            f"- Captured: `{snapshot.get('captured_at', 'unknown')}`; verified: `{snapshot.get('verified_at', 'unknown')}`",
+            f"- Captured private main: `{snapshot.get('private_main', 'unknown')}`",
+            f"- Captured public main: `{snapshot.get('public_main', 'unknown')}`",
+            f"- Captured application baseline: `{snapshot.get('application_baseline', 'unknown')}`",
+        ])
+        final_refs = snapshot.get("final_refs")
+        if isinstance(final_refs, dict):
+            for key in ("private_main", "public_main", "application_baseline"):
+                lines.append(f"- Final {key}: `{final_refs.get(key, 'unknown')}`")
     lines.extend(["", "## Findings", ""])
     findings = report.get("findings", [])
     if not findings:
