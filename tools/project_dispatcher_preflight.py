@@ -248,6 +248,9 @@ def build_preflight_report(
         "source_issue_open_count": 0, "source_issue_closed_count": 0,
         "source_issue_unavailable_count": 0, "closed_issue_not_done_count": 0,
         "open_issue_marked_done_count": 0, "lifecycle_conflict_count": 0,
+        "backlog_card_count": 0, "in_progress_card_count": 0,
+        "review_card_count": 0, "testing_card_count": 0,
+        "done_card_count": 0, "release_card_count": 0,
     }
     rows: list[tuple[int, str, str | None]] = []
     for item in items:
@@ -279,6 +282,16 @@ def build_preflight_report(
             counts["ready_card_count"] += 1
         else:
             counts["non_ready_card_count"] += 1
+            lifecycle_counter = {
+                "Backlog": "backlog_card_count",
+                "In Progress": "in_progress_card_count",
+                "Review": "review_card_count",
+                "Testing": "testing_card_count",
+                "Done": "done_card_count",
+                "Release": "release_card_count",
+            }.get(status)
+            if lifecycle_counter is not None:
+                counts[lifecycle_counter] += 1
         rows.append((issue_number, pointer, status))
 
     pointer_counts: dict[int, int] = {}
