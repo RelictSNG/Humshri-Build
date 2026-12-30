@@ -326,7 +326,7 @@ jobs:
 
       - name: Verify canonical Project Ready gate (read-only)
         id: project_gate
-        if: steps.queue.outputs.task_ready == 'true' && steps.project_gate.outputs.project_ready == 'true'
+        if: steps.queue.outputs.task_ready == 'true'
         timeout-minutes: 5
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
