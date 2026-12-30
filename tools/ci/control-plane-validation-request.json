@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-glm-disable-thinking-merge-20261230",
-  "source_ref": "main",
-  "expected_sha": "3b00c58099bce3ea1b08acc55bf298c9a83da5ea",
+  "request_id": "validate-queue-schema-v2-lease-20261230",
+  "source_ref": "fix/queue-schema-v2-lease",
+  "expected_sha": "b3797b44b37ca530695d82438b33ad0964eaacc8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Attest merged GLM reasoning-disabled Developer change before production agent run."
+  "reason": "Validate schema-v2 queue lease selection and retry regression coverage before any production retry."
 }
