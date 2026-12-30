@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-identity-reasons-fixtures-20261230",
+  "request_id": "validate-finalizer-identity-diagnostics-merge-20261230",
   "source_ref": "main",
-  "expected_sha": "563b48dd7e87228fd972b7162d4cbec7a22aa179",
+  "expected_sha": "0516599fbd6c6ddb546fdd121ca41d89c480e334",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of exact private PR #331 head after updating finalizer summary-count regression fixtures for fixed identity blocker reason counters."
+  "reason": "Full offline validation of merged private main commit containing sanitized identity blocker diagnostics for the Lease v2 finalizer."
 }
