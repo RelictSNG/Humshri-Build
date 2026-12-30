@@ -1,6 +1,6 @@
 {
   "request_id": "validate-private-finalizer-stage-diagnostics-20261230",
-  "source_ref": "fix/finalizer-stage-diagnostics-20261230",
+  "source_ref": "validation/finalizer-stage-diagnostics-20261230",
   "expected_sha": "b699bbc4427aafc762e1502b0ae2da3c8465c231",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
