@@ -134,5 +134,5 @@ jobs:
         run: |
           set -euo pipefail
           python3 -m py_compile tools/project_orchestrator_preflight.py
-          python3 tools/project_orchestrator_preflight.py | tee "$RUNNER_TEMP/project-orchestrator-summary.json"
+          python3 -m tools.project_orchestrator_preflight | tee "$RUNNER_TEMP/project-orchestrator-summary.json"
           cat "$RUNNER_TEMP/project-orchestrator-summary.json" >> "$GITHUB_STEP_SUMMARY"
