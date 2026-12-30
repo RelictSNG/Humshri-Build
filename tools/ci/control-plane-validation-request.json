@@ -1,7 +1,7 @@
 {
-  "request_id": "validate-private-project-scheduler-snapshot-main-20261230",
+  "request_id": "validate-private-project-scheduler-snapshot-main-r2-20261230",
   "source_ref": "main",
-  "expected_sha": "6cc47637fd2490139f1994fb8baf0fd0f9b61478",
+  "expected_sha": "b9a700e3eb5be87e7a2c4b76c30c09fb01d0e217",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
