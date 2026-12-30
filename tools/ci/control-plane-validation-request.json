@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum-047-reviewer-diagnostics-20261230",
-  "source_ref": "validation/hum-047-reviewer-diagnostics",
-  "expected_sha": "b9cc871b19b71490485922ac4bd92ca0040c3151",
+  "request_id": "validate-hum-047-merged-20261230",
+  "source_ref": "main",
+  "expected_sha": "b94eb5837a3c4b4b7c6b689823b925574c7dcbac",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of HUM-047 Reviewer diagnostic allowlist regression tests on the zero-cost public runner."
+  "reason": "Revalidate the merged HUM-047 Reviewer diagnostic fix at the exact main commit before resuming the autonomous agent pipeline."
 }
