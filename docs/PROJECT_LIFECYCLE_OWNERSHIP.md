@@ -50,6 +50,12 @@ Important consequences:
 - Expired, superseded, fingerprint-mismatched or unavailable lease/PR evidence blocks projection. It must not be interpreted as a successful stage.
 - These mappings are a read-only policy contract. The automated lifecycle write gate remains disabled; no Project status is changed by this document or by the read-only reconciler.
 
+## Reviewer and acceptance are machine stages
+
+The `Review` lifecycle is not a human reviewer or approval gate. It represents the candidate waiting for the trusted independent Reviewer stage. The Reviewer must evaluate the exact task-bound candidate and evidence; a missing, failed or mismatched review blocks progression.
+
+Likewise, `Done` is established by the trusted Attestor/acceptance evidence after all required verification. No human reviewer click, required-reviewer Environment, or per-run manual approval is part of the agent pipeline. `Release` remains a separate explicit human release decision and must not be inferred from `Done`.
+
 ## Allowed transition model
 
 - Human planning: `Backlog ↔ Ready`. These states remain human-owned.
