@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-exception-class-merge-20261230",
+  "request_id": "validate-geckoview-manifest-read-allowlist-20261230",
   "source_ref": "main",
-  "expected_sha": "6b27c9c42dd313743c19683c786f8e69fb1cb339",
+  "expected_sha": "cc3553d2e27831a19f6e4732e25713ba247e7476",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Full offline validation of merged private main commit adding safe normalized exception-class diagnostics to the Lease v2 finalizer."
+  "reason": "Full offline validation of exact private PR #333 head adding a narrow GET-only allowlist for pinned GeckoView manifest source reads and adversarial path tests."
 }
