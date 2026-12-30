@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-finalizer-pr-head-filter-20261231",
-  "source_ref": "validation/finalizer-pr-head-filter",
-  "expected_sha": "fdb8db96cddf528161ad01f30b87e9a95df115f5",
+  "request_id": "validate-finalizer-pr-head-filter-v2-20261231",
+  "source_ref": "validation/finalizer-pr-head-filter-v2",
+  "expected_sha": "8a8a944724794fb525a3871af993c35ccdca2202",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate corrected owner:branch PR query and safe diagnostic classification for reviewed-lease recovery."
+  "reason": "Validate owner:branch PR query, safe failure classification, and scheduled finalizer scan regression expectations."
 }
