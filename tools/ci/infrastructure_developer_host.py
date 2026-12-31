@@ -927,7 +927,7 @@ _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
-_SANDBOX_WORKER_BLOB_SHA = "6ac198a676f5ea7055b384f568775912d57ed4d6"
+_SANDBOX_WORKER_BLOB_SHA = "2046dd07d7eeb13c0a9f668ac0652aa7d2d015bf"
 _REVIEWER_RUNTIME_BLOBS = {
     "tools/agent_runtime/infrastructure_attestor.py": "4f6c8ab08a0bd6f64df33bfe5a8bbf65783d9ca4",
     "tools/agent_runtime/infrastructure_draft_publisher.py": "a6390c584d6c6c49be3620a9772fe8f14292e66f",
@@ -1621,9 +1621,8 @@ def run_checked_out_source_pipeline(
                         "host task cannot be projected to the canonical Attestor manifest",
                         safe_diagnostic_code="attestor_task_projection_invalid",
                     )
-                envelope = {
+                common_envelope = {
                     "schema_version": 1,
-                    "phase": "attest-publish",
                     "task": {key: current_task[key] for key in sorted(set(current_task) & attestor_task_fields)},
                     "proposal": dict(proposal),
                     "reviewer_input_envelope": dict(reviewer_receipt["reviewer_input_envelope"]),
@@ -1632,23 +1631,53 @@ def run_checked_out_source_pipeline(
                     "external_gate_receipts": [],
                 }
                 try:
-                    result = _sandbox_result(sandbox(envelope), phase="attest-publish")
+                    attested = _sandbox_result(
+                        sandbox(dict(common_envelope, phase="attest")), phase="attest",
+                    )
                 except HostBoundaryError:
                     raise
                 except Exception as exc:
-                    raise HostBoundaryError("Attestor and Draft Publisher sandbox phase failed",
-                                            safe_diagnostic_code="attestor_publisher_sandbox_failed") from exc
-                if (set(result) != {"schema_version", "phase", "attestation", "publication"}
-                        or type(result.get("schema_version")) is not int or result["schema_version"] != 1
-                        or result.get("phase") != "attest-publish"
-                        or not isinstance(result.get("attestation"), Mapping)
-                        or not isinstance(result.get("publication"), Mapping)
-                        or result["publication"].get("attestation_sha256") != result["attestation"].get("attestation_sha256")
-                        or result["publication"].get("draft") is not True
-                        or result["publication"].get("auto_merge") is not False):
-                    raise HostBoundaryError("Attestor and Draft Publisher result is malformed or unbound",
-                                            safe_diagnostic_code="attestor_publisher_result_invalid")
-                return dict(result["publication"])
+                    raise HostBoundaryError("Attestor sandbox phase failed",
+                                            safe_diagnostic_code="attestor_sandbox_failed") from exc
+                attestation = attested.get("attestation")
+                if (set(attested) != {"schema_version", "phase", "attestation"}
+                        or type(attested.get("schema_version")) is not int
+                        or attested["schema_version"] != 1
+                        or not isinstance(attestation, Mapping)
+                        or not isinstance(attestation.get("attestation_sha256"), str)
+                        or not _SHA256.fullmatch(attestation["attestation_sha256"])):
+                    raise HostBoundaryError("Attestor result is malformed or unbound",
+                                            safe_diagnostic_code="attestor_result_invalid")
+
+                # Attestation is deterministic, but the issue can still change
+                # between pure Attestor and Draft Publisher phases. Re-fetch the
+                # exact original issue before constructing the publication.
+                _require_fresh_task(
+                    revalidate, current_task, current_plan,
+                    stage="between Attestor and Draft Publisher",
+                )
+                try:
+                    published = _sandbox_result(
+                        sandbox(dict(common_envelope, phase="publish", attestation=dict(attestation))),
+                        phase="publish",
+                    )
+                except HostBoundaryError:
+                    raise
+                except Exception as exc:
+                    raise HostBoundaryError("Draft Publisher sandbox phase failed",
+                                            safe_diagnostic_code="draft_publisher_sandbox_failed") from exc
+                publication = published.get("publication")
+                if (set(published) != {"schema_version", "phase", "publication"}
+                        or type(published.get("schema_version")) is not int
+                        or published["schema_version"] != 1
+                        or not isinstance(publication, Mapping)
+                        or publication.get("attestation_sha256") != attestation.get("attestation_sha256")
+                        or publication.get("draft") is not True
+                        or publication.get("auto_merge") is not False
+                        or publication.get("task_acceptance_complete") is not False):
+                    raise HostBoundaryError("Draft Publisher result is malformed or unbound",
+                                            safe_diagnostic_code="draft_publisher_result_invalid")
+                return dict(publication)
         return run_proposal_pipeline(
             task, plan, worker_input, sandbox=sandbox, infer=infer,
             revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
