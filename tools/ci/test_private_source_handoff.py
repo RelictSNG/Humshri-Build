@@ -270,6 +270,8 @@ def main():
     runtime_paths = [
         "tools/agent_runtime/infrastructure_developer_sandbox.py",
         "tools/agent_runtime/infrastructure_reviewer_contract.py",
+        "tools/agent_runtime/infrastructure_attestor.py",
+        "tools/agent_runtime/infrastructure_draft_publisher.py",
         *reviewer_sources,
     ]
     staged_rows = []
