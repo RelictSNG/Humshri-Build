@@ -1342,14 +1342,14 @@ def run_candidate_test_suite(
             "candidate_snapshot_sha256": candidate_snapshot_sha256,
             "test_command": list(entry["command"]),
             "test_command_sha256": _sha256(list(entry["command"])),
-            "source_closure": [
-                {"path": row["path"], "blob_sha": row["blob_sha"]}
-                for row in base_rows
-            ],
-            "source_closure_sha256": _sha256([
-                {"path": row["path"], "blob_sha": row["blob_sha"]}
-                for row in base_rows
-            ]),
+            "source_closure": sorted(
+                [{"path": row["path"], "blob_sha": row["blob_sha"]} for row in base_rows],
+                key=lambda row: row["path"],
+            ),
+            "source_closure_sha256": _sha256(sorted(
+                [{"path": row["path"], "blob_sha": row["blob_sha"]} for row in base_rows],
+                key=lambda row: row["path"],
+            )),
         }
 
 
@@ -1418,6 +1418,8 @@ def build_infrastructure_reviewer_envelope(
             or any(not isinstance(row, Mapping) or set(row) != {"path", "blob_sha"}
                    or not isinstance(row.get("path"), str) or not _SHA40.fullmatch(row.get("blob_sha", ""))
                    for row in test_result["source_closure"])
+            or [row["path"] for row in test_result["source_closure"]] != sorted({row["path"] for row in test_result["source_closure"]})
+            or any(_source_path(row["path"]) != row["path"] for row in test_result["source_closure"])
             or test_result.get("source_closure_sha256") != _sha256(test_result["source_closure"])
             or test_result.get("network_disabled") is not True
             or test_result.get("secrets_mounted") is not False
