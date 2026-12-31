@@ -171,6 +171,12 @@ jobs:
                       match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1].strip())
                       if match:
                           print(kind + "_TYPE=" + match.group(1))
+                  if kind == "FAILED":
+                      for line in lines:
+                          assertion = re.search(r"AssertionError: ['\\\"]([a-z][a-z0-9_]{0,100})['\\\"] != ['\\\"]([a-z][a-z0-9_]{0,100})['\\\"]", line)
+                          if assertion:
+                              print("FAILED_EXPECTED_CODE=" + assertion.group(1))
+                              print("FAILED_ACTUAL_CODE=" + assertion.group(2))
                   for line in lines:
                       frame = re.search(r'File "([^"]+)", line ([0-9]+), in ([A-Za-z0-9_<>]+)', line)
                       if frame:
