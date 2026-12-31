@@ -1037,6 +1037,42 @@ class ProposalPipelineTests(unittest.TestCase):
         self.assertFalse(result["task_acceptance_complete"])
         self.assertNotIn("patch", result)
 
+    def test_draft_publisher_runs_after_review_and_prevents_sink(self):
+        events = []
+        def reviewer_gate(task, plan, proposal, candidate_rows):
+            events.append("reviewer")
+            return {
+                "status": "candidate_review_approved", "reviewer_envelope_sha256": "a" * 64,
+                "review_sha256": "b" * 64, "criterion_coverage": [],
+                "candidate_tests_run": 21,
+                "reviewer_input_envelope": {"candidate_snapshot_sha256": "c" * 64},
+                "reviewer_result": {"phase": "reviewer-result"},
+                "test_evidence": {"exit_code": 0},
+            }
+        def publish(task, plan, proposal, receipt):
+            events.append("attest-publish")
+            self.assertEqual(receipt["reviewer_result"]["phase"], "reviewer-result")
+            return {
+                "title": "Infrastructure: synthetic", "body": "Draft only",
+                "draft": True, "auto_merge": False,
+                "task_acceptance_complete": False, "attestation_sha256": "d" * 64,
+            }
+        result = run_proposal_pipeline(
+            self.task, self.plan, self.files, sandbox=self._sandbox(events),
+            infer=lambda request: {
+                "schema_version": 1, "request_sha256": request["request_sha256"],
+                "tool_calls": [{"name": "submit_edits"}],
+            },
+            revalidate=lambda *_: True,
+            store=lambda proposal: events.append("store"),
+            reviewer_gate=reviewer_gate, draft_publisher=publish,
+        )
+        self.assertEqual(result["status"], "draft_ready")
+        self.assertTrue(result["publication"]["draft"])
+        self.assertFalse(result["publication"]["auto_merge"])
+        self.assertNotIn("store", events)
+        self.assertEqual(events[-1], "attest-publish")
+
     def test_missing_reviewer_gate_fails_closed_before_private_sink(self):
         events = []
         with self.assertRaises(HostBoundaryError) as caught:
