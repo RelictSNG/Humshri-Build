@@ -941,11 +941,11 @@ _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
 _SANDBOX_WORKER_BLOB_SHA = "2046dd07d7eeb13c0a9f668ac0652aa7d2d015bf"
 _REVIEWER_RUNTIME_BLOBS = {
-    "tools/agent_runtime/infrastructure_attestor.py": "4f6c8ab08a0bd6f64df33bfe5a8bbf65783d9ca4",
+    "tools/agent_runtime/infrastructure_attestor.py": "7cf7d0a9e944a9abfe749900008fa0a2c4b5006c",
     "tools/agent_runtime/infrastructure_draft_publisher.py": "a6390c584d6c6c49be3620a9772fe8f14292e66f",
     "tools/agent_runtime/infrastructure_developer.py": "306d7599d931821285c030a1af4c20af2841226a",
     "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
-    "tools/agent_runtime/infrastructure_reviewer_contract.py": "183bcc9489fab6918a83b188b830a77bb8a27d55",
+    "tools/agent_runtime/infrastructure_reviewer_contract.py": "ee66b9eda7423d5213b06bbce046f0c6aa691572",
     "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
     "tools/agent_runtime/secret_scanner.py": "ae27ad86c32e386dfaa6cf31acbd79230d6ab7e9",
 }
@@ -1128,9 +1128,55 @@ _CANDIDATE_TEST_REGISTRY = {
             "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         ),
     },
+    "infra-task-manifest-v1": {
+        "command": (
+            "python3", "-m", "unittest",
+            "tests.agent_runtime.test_infrastructure_task", "-v",
+        ),
+        "paths": (
+            "tools/agent_runtime/infrastructure_task.py",
+            "tests/agent_runtime/test_infrastructure_task.py",
+        ),
+        "candidate_paths": (
+            "tools/agent_runtime/infrastructure_task.py",
+            "tests/agent_runtime/test_infrastructure_task.py",
+        ),
+        "pinned_blobs": {
+            "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
+            "tests/agent_runtime/test_infrastructure_task.py": "ac776f3d2634de59fbf065046608fb1a1609ef8a",
+        },
+    },
 }
 _CANDIDATE_TEST_TIMEOUT_SECONDS = 120
 _CANDIDATE_TEST_MAX_LOG_BYTES = 1024 * 1024
+
+
+def select_candidate_test_registry(candidate_paths: list[str]) -> str:
+    """Select exactly one host-owned registry from canonical candidate paths."""
+    if not isinstance(candidate_paths, list) or not 1 <= len(candidate_paths) <= 20:
+        raise HostBoundaryError("candidate path set is invalid", safe_diagnostic_code="candidate_snapshot_invalid")
+    normalized = [_source_path(path) for path in candidate_paths]
+    if len(set(normalized)) != len(normalized):
+        raise HostBoundaryError("candidate paths contain duplicates", safe_diagnostic_code="candidate_snapshot_duplicate_path")
+    touched = {
+        registry_id
+        for registry_id, entry in _CANDIDATE_TEST_REGISTRY.items()
+        if set(normalized) & set(entry["candidate_paths"])
+    }
+    matches = [
+        registry_id for registry_id, entry in _CANDIDATE_TEST_REGISTRY.items()
+        if set(normalized).issubset(set(entry["candidate_paths"]))
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1 or len(touched) > 1:
+        raise HostBoundaryError("candidate spans incompatible fixed test registries",
+                                safe_diagnostic_code="candidate_test_registry_mixed")
+    if len(touched) == 1:
+        raise HostBoundaryError("candidate includes paths outside its fixed test registry",
+                                safe_diagnostic_code="candidate_snapshot_registry_mismatch")
+    raise HostBoundaryError("candidate paths match no fixed test registry",
+                            safe_diagnostic_code="candidate_test_registry_unknown")
 
 
 def run_candidate_test_suite(
@@ -1139,8 +1185,8 @@ def run_candidate_test_suite(
     candidate_files: list[Mapping[str, Any]],
     candidate_snapshot_sha256: str,
     *,
-    registry_id: str,
     image: str,
+    registry_id: str | None = None,
     runner: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Run one fixed infrastructure test suite against a staged candidate tree.
@@ -1153,9 +1199,6 @@ def run_candidate_test_suite(
         raise HostBoundaryError("candidate source pin is invalid", safe_diagnostic_code="candidate_source_invalid")
     if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
         raise HostBoundaryError("candidate test image must be digest-pinned", safe_diagnostic_code="candidate_test_image_unpinned")
-    entry = _CANDIDATE_TEST_REGISTRY.get(registry_id) if isinstance(registry_id, str) else None
-    if not isinstance(entry, Mapping):
-        raise HostBoundaryError("candidate test registry ID is not allowlisted", safe_diagnostic_code="candidate_test_registry_unknown")
     if not isinstance(candidate_files, list) or not 1 <= len(candidate_files) <= 20:
         raise HostBoundaryError("candidate file list is invalid", safe_diagnostic_code="candidate_snapshot_invalid")
 
@@ -1183,8 +1226,13 @@ def run_candidate_test_suite(
         candidate_paths.append(path)
         candidate_rows.append({"path": path, "content": row["content"], "size": len(raw), "sha256": digest})
         candidate_manifest.append({"path": path, "size": len(raw), "sha256": digest})
-    if (candidate_paths != sorted(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths)
-            or set(candidate_paths) - set(entry["candidate_paths"])
+    selected_registry_id = select_candidate_test_registry(candidate_paths)
+    if registry_id is not None and registry_id != selected_registry_id:
+        raise HostBoundaryError("caller registry does not match host path selection",
+                                safe_diagnostic_code="candidate_test_registry_mismatch")
+    registry_id = selected_registry_id
+    entry = _CANDIDATE_TEST_REGISTRY[registry_id]
+    if (candidate_paths != sorted(candidate_paths)
             or hashlib.sha256(_canonical_bytes(candidate_manifest)).hexdigest() != candidate_snapshot_sha256):
         raise HostBoundaryError("candidate snapshot is not covered by the fixed test registry or digest",
                                 safe_diagnostic_code="candidate_snapshot_registry_mismatch")
@@ -1204,7 +1252,9 @@ def run_candidate_test_suite(
     base_rows = []
     for relative in entry["paths"]:
         raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
-        expected_blob = _REVIEWER_RUNTIME_BLOBS.get(relative)
+        expected_blob = (_REVIEWER_RUNTIME_BLOBS.get(relative)
+                         if registry_id == "infra-reviewer-contract-v1"
+                         else entry["pinned_blobs"].get(relative))
         if expected_blob is not None and blob_sha != expected_blob:
             raise HostBoundaryError("candidate test dependency differs from the reviewed runtime pin",
                                     safe_diagnostic_code="candidate_test_dependency_pin_mismatch")
@@ -1290,6 +1340,16 @@ def run_candidate_test_suite(
             "secrets_mounted": False,
             "candidate_mount_read_only": True,
             "candidate_snapshot_sha256": candidate_snapshot_sha256,
+            "test_command": list(entry["command"]),
+            "test_command_sha256": _sha256(list(entry["command"])),
+            "source_closure": sorted(
+                [{"path": row["path"], "blob_sha": row["blob_sha"]} for row in base_rows],
+                key=lambda row: row["path"],
+            ),
+            "source_closure_sha256": _sha256(sorted(
+                [{"path": row["path"], "blob_sha": row["blob_sha"]} for row in base_rows],
+                key=lambda row: row["path"],
+            )),
         }
 
 
@@ -1338,6 +1398,7 @@ def build_infrastructure_reviewer_envelope(
         "schema_version", "test_registry_id", "container_image_digest", "exit_code",
         "tests_run", "log_sha256", "network_disabled", "secrets_mounted",
         "candidate_mount_read_only", "candidate_snapshot_sha256",
+        "test_command", "test_command_sha256", "source_closure", "source_closure_sha256",
     }
     registry_id = test_result.get("test_registry_id")
     if (set(test_result) != expected_test_fields
@@ -1350,6 +1411,16 @@ def build_infrastructure_reviewer_envelope(
             or not isinstance(test_result.get("log_sha256"), str) or not _SHA256.fullmatch(test_result["log_sha256"])
             or not isinstance(expected_candidate_digest, str) or not _SHA256.fullmatch(expected_candidate_digest)
             or test_result.get("candidate_snapshot_sha256") != expected_candidate_digest
+            or test_result.get("test_command") != list(_CANDIDATE_TEST_REGISTRY[registry_id]["command"])
+            or test_result.get("test_command_sha256") != _sha256(list(_CANDIDATE_TEST_REGISTRY[registry_id]["command"]))
+            or not isinstance(test_result.get("source_closure"), list)
+            or not 1 <= len(test_result["source_closure"]) <= 20
+            or any(not isinstance(row, Mapping) or set(row) != {"path", "blob_sha"}
+                   or not isinstance(row.get("path"), str) or not _SHA40.fullmatch(row.get("blob_sha", ""))
+                   for row in test_result["source_closure"])
+            or [row["path"] for row in test_result["source_closure"]] != sorted({row["path"] for row in test_result["source_closure"]})
+            or any(_source_path(row["path"]) != row["path"] for row in test_result["source_closure"])
+            or test_result.get("source_closure_sha256") != _sha256(test_result["source_closure"])
             or test_result.get("network_disabled") is not True
             or test_result.get("secrets_mounted") is not False
             or test_result.get("candidate_mount_read_only") is not True):
@@ -1380,6 +1451,10 @@ def build_infrastructure_reviewer_envelope(
         "workflow_run_attempt": workflow_run_attempt,
         "job_id": job_id,
         "test_registry_id": test_result["test_registry_id"],
+        "test_command": list(test_result["test_command"]),
+        "test_command_sha256": test_result["test_command_sha256"],
+        "source_closure": [dict(row) for row in test_result["source_closure"]],
+        "source_closure_sha256": test_result["source_closure_sha256"],
         "container_image_digest": test_result["container_image_digest"],
         "exit_code": 0,
         "log_sha256": test_result["log_sha256"],
@@ -1607,7 +1682,7 @@ def run_checked_out_source_pipeline(
             def reviewer_gate(current_task, current_plan, proposal, candidate_rows):
                 test_result = run_candidate_test_suite(
                     root, source_sha, candidate_rows, proposal["candidate_snapshot_sha256"],
-                    registry_id="infra-reviewer-contract-v1", image=image, runner=candidate_runner,
+                    image=image, runner=candidate_runner,
                 )
                 return run_infrastructure_reviewer_gate(
                     current_task, current_plan, proposal, test_result,
