@@ -13,14 +13,13 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
-from tools.project_schema_fingerprint import build_project_schema_fingerprint
-
 try:
     from tools.projects_v2 import (
         GitHubProjectsError,
         ProjectsV2Client,
         parse_source_issue_pointer,
     )
+    from tools.project_schema_fingerprint import build_project_schema_fingerprint
 except ModuleNotFoundError as exc:
     if exc.name != "tools":
         raise
@@ -29,6 +28,7 @@ except ModuleNotFoundError as exc:
         ProjectsV2Client,
         parse_source_issue_pointer,
     )
+    from project_schema_fingerprint import build_project_schema_fingerprint
 
 PROJECT_OWNER = "RelictSNG"
 PROJECT_NUMBER = 1
