@@ -87,9 +87,10 @@ jobs:
           EXPECTED_PROJECT_SCHEMA_FINGERPRINT: ${{ steps.request.outputs.schema_fingerprint }}
           GITHUB_REPOSITORY: ${{ github.repository }}
           GITHUB_REF: ${{ github.ref }}
-          PYTHONPATH: ${{ github.workspace }}/private-source
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/private-source
         shell: bash
         run: |
           set -euo pipefail
+          test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_PRIVATE_SOURCE_SHA"
           python3 tools/ci/initialize_private_project_ledger.py | tee "$RUNNER_TEMP/project-ledger-initialize.log"
           cat "$RUNNER_TEMP/project-ledger-initialize.log" >> "$GITHUB_STEP_SUMMARY"
