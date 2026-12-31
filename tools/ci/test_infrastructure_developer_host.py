@@ -1,6 +1,7 @@
 """Offline tests for the trusted Infrastructure Developer host boundary."""
 import hashlib
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ from tools.ci.infrastructure_developer_host import (
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
+PINNED_PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
 
 
 def canonical(value):
@@ -153,6 +155,63 @@ class SandboxCommandTests(unittest.TestCase):
                     raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=b"private patch")
                 run_sandbox_phase(source, {}, image=IMAGE, runner=timeout)
             self.assertEqual(timed_out.exception.safe_diagnostic_code, "sandbox_timeout")
+
+
+class DockerIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("HUMSHRI_DOCKER_INTEGRATION") == "1", "Docker integration is enabled only for the host-boundary PR")
+    def test_real_container_has_no_network_or_writable_source_or_host_secrets(self):
+        with tempfile.TemporaryDirectory() as source:
+            package = Path(source) / "tools" / "agent_runtime"
+            package.mkdir(parents=True)
+            (Path(source) / "tools" / "__init__.py").write_text("", encoding="utf-8")
+            (Path(source) / "tools" / "agent_runtime" / "__init__.py").write_text("", encoding="utf-8")
+            worker = r'''
+import json
+import os
+import socket
+import sys
+network_blocked = True
+try:
+    connection = socket.create_connection(("1.1.1.1", 443), timeout=1)
+    connection.close()
+    network_blocked = False
+except OSError:
+    pass
+source_readonly = False
+try:
+    with open("/workspace/source-write-probe", "w", encoding="utf-8") as stream:
+        stream.write("unexpected")
+except OSError:
+    source_readonly = True
+with open("/tmp/sandbox-write-probe", "w", encoding="utf-8") as stream:
+    stream.write("tmpfs")
+secret_env_absent = not any(
+    key.startswith(("GITHUB_", "HUMSHRI_", "CLOUDFLARE_"))
+    for key in os.environ
+)
+payload = json.load(sys.stdin)
+print(json.dumps({
+    "ok": True,
+    "result": {
+        "phase": payload["phase"],
+        "network_blocked": network_blocked,
+        "source_readonly": source_readonly,
+        "tmpfs_writable": os.path.exists("/tmp/sandbox-write-probe"),
+        "secret_env_absent": secret_env_absent,
+    },
+}, separators=(",", ":")))
+'''
+            (package / "infrastructure_developer_sandbox.py").write_text(worker, encoding="utf-8")
+            result = run_sandbox_phase(
+                source, {"schema_version": 1, "phase": "request"},
+                image=PINNED_PYTHON_IMAGE,
+            )
+            outcome = result["result"]
+            self.assertTrue(outcome["network_blocked"])
+            self.assertTrue(outcome["source_readonly"])
+            self.assertTrue(outcome["tmpfs_writable"])
+            self.assertTrue(outcome["secret_env_absent"])
+            self.assertFalse((Path(source) / "source-write-probe").exists())
 
 
 class ProposalPipelineTests(unittest.TestCase):
