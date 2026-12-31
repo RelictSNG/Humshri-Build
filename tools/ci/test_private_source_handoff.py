@@ -10,9 +10,14 @@ import hashlib
 import json
 import os
 import subprocess
+import tempfile
 from pathlib import Path
 
-from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline, run_candidate_test_suite
+from tools.ci.infrastructure_developer_host import (
+    run_checked_out_source_pipeline, run_candidate_test_suite,
+    run_infrastructure_reviewer_gate, run_sandbox_phase,
+    _read_pinned_git_blob, _git_blob_sha, _stage_source_snapshot,
+)
 from tools.ci.private_issue_comment_sink import make_private_issue_comment_sink
 
 IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
@@ -40,6 +45,11 @@ def main():
         "tools/agent_runtime/infrastructure_task.py",
         "tools/agent_runtime/secret_scanner.py",
     ]
+    acceptance_criteria = [
+        "Candidate snapshot is bound to the approved fixture path and fixed test registry.",
+        "Physical POCO verification remains an external gate.",
+    ]
+    external_gate_ids = ["physical_device_test"]
     identity = {
         "domain": "infrastructure",
         "repository": "RelictSNG/Humshri-GPT",
@@ -48,9 +58,9 @@ def main():
         "source_sha": source_sha,
         "scope_paths": sorted(scope_paths),
         "source_paths": sorted(source_paths),
-        "schema_version": 1,
-        "acceptance_criteria": [],
-        "external_gate_ids": [],
+        "schema_version": 2,
+        "acceptance_criteria": acceptance_criteria,
+        "external_gate_ids": external_gate_ids,
     }
     task_fingerprint = hashlib.sha256(canonical(identity)).hexdigest()
     task = {
@@ -66,9 +76,9 @@ def main():
         "scope_paths": scope_paths,
         "source_paths": source_paths,
         "domain": "infrastructure",
-        "schema_version": 1,
-        "acceptance_criteria": [],
-        "external_gate_ids": [],
+        "schema_version": 2,
+        "acceptance_criteria": acceptance_criteria,
+        "external_gate_ids": external_gate_ids,
     }
     plan = {
         "domain": "infrastructure",
@@ -78,10 +88,10 @@ def main():
         "scope_paths": scope_paths,
         "source_paths": source_paths,
         "task_fingerprint": task_fingerprint,
-        "schema_version": 1,
-        "acceptance_criteria": [],
-        "external_gate_ids": [],
-        "summary": "Change one synthetic fixture line to prove the actual sandbox worker.",
+        "schema_version": 2,
+        "acceptance_criteria": acceptance_criteria,
+        "external_gate_ids": external_gate_ids,
+        "summary": "Change one synthetic fixture line and validate the Reviewer gate.",
         "block_reason_code": "none",
     }
 
@@ -140,6 +150,28 @@ def main():
         infer=synthetic_inference,
         revalidate=synthetic_revalidation,
         store=synthetic_private_sink,
+        reviewer_infer=lambda envelope: json.dumps({
+            "verdict": "APPROVE", "scope_ok": True, "security_review": "PASS",
+            "criterion_coverage": [
+                {
+                    "criterion_index": 0, "criterion": acceptance_criteria[0],
+                    "disposition": "implemented_and_tested",
+                    "evidence": [
+                        "path:tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
+                        "test:infra-reviewer-contract-v1",
+                    ],
+                },
+                {
+                    "criterion_index": 1, "criterion": acceptance_criteria[1],
+                    "disposition": "pending_external_gate",
+                    "evidence": ["gate:physical_device_test"],
+                },
+            ],
+            "findings": [], "rationale": "Synthetic Reviewer approval; no live model call.",
+        }, ensure_ascii=False, separators=(",", ":")),
+        workflow_run_id="777001",
+        workflow_run_attempt=1,
+        job_id="888001",
     )
     if result.get("status") != "stored" or calls != {"infer": 1, "revalidate": 3, "store": 1}:
         raise SystemExit("private-source handoff stage contract failed")
@@ -197,13 +229,117 @@ def main():
     if candidate_test_result.get("tests_run") != 21:
         raise SystemExit("candidate Reviewer contract suite returned an unexpected test count")
 
+    # Exercise the merged private Reviewer worker with the exact host-built
+    # evidence envelope and synthetic Reviewer output. This path has no sink.
+    criteria = [
+        "Reviewer contract validates candidate identity and test evidence.",
+        "Physical POCO verification remains an external gate.",
+    ]
+    gates = ["physical_device_test"]
+    reviewer_scope = [
+        "tools/agent_runtime/infrastructure_reviewer_contract.py",
+        "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+    ]
+    reviewer_sources = [
+        "tools/agent_runtime/infrastructure_developer.py",
+        "tools/agent_runtime/infrastructure_patch_validator.py",
+        "tools/agent_runtime/infrastructure_task.py",
+        "tools/agent_runtime/secret_scanner.py",
+    ]
+    reviewer_identity = {
+        "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+        "issue_number": 90002, "updated_at": updated_at,
+        "source_sha": source_sha, "scope_paths": sorted(reviewer_scope),
+        "source_paths": sorted(reviewer_sources), "schema_version": 2,
+        "acceptance_criteria": criteria, "external_gate_ids": gates,
+    }
+    reviewer_fingerprint = hashlib.sha256(json.dumps(
+        reviewer_identity, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    reviewer_task = {
+        "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+        "issue_number": 90002, "state": "open", "labels": ["documentation", "github_actions"],
+        "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/90002",
+        "updated_at": updated_at, "title": "[INFRA-PLANNER] Synthetic Reviewer gate",
+        "body": "Offline Reviewer gate integration fixture.",
+        "source_sha": source_sha, "scope_paths": reviewer_scope,
+        "source_paths": reviewer_sources, "schema_version": 2,
+        "acceptance_criteria": criteria, "external_gate_ids": gates,
+    }
+    reviewer_plan = {
+        "domain": "infrastructure", "issue_number": 90002, "source_sha": source_sha,
+        "decision": "READY", "scope_paths": reviewer_scope, "source_paths": reviewer_sources,
+        "task_fingerprint": reviewer_fingerprint, "schema_version": 2,
+        "acceptance_criteria": criteria, "external_gate_ids": gates,
+        "summary": "Synthetic Reviewer gate integration.", "block_reason_code": "none",
+    }
+    reviewer_proposal = {
+        "repository": reviewer_task["repository"], "issue_number": reviewer_task["issue_number"],
+        "issue_updated_at": reviewer_task["updated_at"], "task_fingerprint": reviewer_fingerprint,
+        "source_sha": source_sha, "acceptance_criteria": criteria, "external_gate_ids": gates,
+        "candidate_snapshot_sha256": candidate_digest, "patch_sha256": "f" * 64,
+        "validation": {"files": reviewer_scope, "changed_files": len(reviewer_scope)},
+        "applied": False, "commands_run": False, "tests_run": False,
+    }
+    runtime_paths = [
+        "tools/agent_runtime/infrastructure_developer_sandbox.py",
+        "tools/agent_runtime/infrastructure_reviewer_contract.py",
+        *reviewer_sources,
+    ]
+    staged_rows = []
+    for path in sorted(set(runtime_paths)):
+        raw, blob_sha = _read_pinned_git_blob(private_root, source_sha, path)
+        content = raw.decode("utf-8")
+        staged_rows.append({
+            "path": path, "content": content, "blob_sha": blob_sha,
+            "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw),
+            "commit_sha": source_sha,
+        })
+    with tempfile.TemporaryDirectory(prefix="humshri-reviewer-gate-") as temporary:
+        staged = _stage_source_snapshot(staged_rows, Path(temporary) / "source")
+        def reviewer_sandbox(envelope):
+            return run_sandbox_phase(staged, envelope, image=IMAGE)
+        raw_review = {
+            "verdict": "APPROVE", "scope_ok": True, "security_review": "PASS",
+            "criterion_coverage": [
+                {
+                    "criterion_index": 0, "criterion": criteria[0],
+                    "disposition": "implemented_and_tested",
+                    "evidence": [
+                        "path:tools/agent_runtime/infrastructure_reviewer_contract.py",
+                        "test:infra-reviewer-contract-v1",
+                    ],
+                },
+                {
+                    "criterion_index": 1, "criterion": criteria[1],
+                    "disposition": "pending_external_gate",
+                    "evidence": ["gate:physical_device_test"],
+                },
+            ],
+            "findings": [], "rationale": "Synthetic integration response; no live Reviewer model was called.",
+        }
+        reviewer_result = run_infrastructure_reviewer_gate(
+            reviewer_task, reviewer_plan, reviewer_proposal, candidate_test_result,
+            sandbox=reviewer_sandbox,
+            reviewer_infer=lambda envelope: json.dumps(raw_review, ensure_ascii=False, separators=(",", ":")),
+            workflow_run_id="777001", workflow_run_attempt=1, job_id="888001",
+        )
+    if reviewer_result.get("status") != "approved" or len(reviewer_result.get("criterion_coverage", [])) != 2:
+        raise SystemExit("actual private Reviewer worker did not approve the synthetic exact-evidence fixture")
+
     if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
         raise SystemExit("host result leaked proposal data or digest mismatch")
     print("PRIVATE_SOURCE_HANDOFF=PASS")
     print("CANDIDATE_TESTS=PASS")
-    print(f"CANDIDATE_TEST_COUNT={candidate_test_result['tests_run']}")
+    print(f"CANDIDATE_TEST_COUNT={result['candidate_tests_run']}")
     print(f"CANDIDATE_TEST_LOG_SHA256={candidate_test_result['log_sha256']}")
     print(f"CANDIDATE_TEST_SNAPSHOT_SHA256={candidate_digest}")
+    print("PRIVATE_REVIEWER_GATE=PASS")
+    print(f"PRIVATE_REVIEWER_ENVELOPE_SHA256={reviewer_result['reviewer_envelope_sha256']}")
+    print(f"PRIVATE_REVIEWER_RESULT_SHA256={reviewer_result['review_sha256']}")
+    print("PRIVATE_REVIEWER_CRITERIA=2")
+    print("PRIVATE_REVIEWER_SINK_WRITES=0")
+    print("DEVELOPER_REVIEWER_STORE_ORDER=PASS")
     print(f"PRIVATE_SOURCE_SHA={source_sha}")
     print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
     print("SYNTHETIC_INFERENCE_CALLS=1")

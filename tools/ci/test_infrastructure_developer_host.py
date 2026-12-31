@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import (
@@ -20,6 +21,8 @@ from tools.ci.infrastructure_developer_host import (
     _validate_proposal,
     run_candidate_test_suite,
     build_infrastructure_reviewer_envelope,
+    run_infrastructure_reviewer_gate,
+    _git_blob_sha,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -203,6 +206,90 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
         self.assertEqual(envelope["test_evidence"]["job_id"], "987654321")
         self.assertEqual(envelope["test_evidence"]["candidate_snapshot_sha256"], "b" * 64)
 
+    def test_reviewer_gate_validates_input_then_requires_approved_result(self):
+        task, plan, proposal, result = self._inputs()
+        events = []
+        review = {
+            "approved": True, "verdict": "APPROVE", "scope_ok": True,
+            "security_review": "PASS", "findings": [],
+            "criterion_coverage": [
+                {"criterion_index": index, "criterion": criterion,
+                 "disposition": "implemented_and_tested",
+                 "evidence": ["path:" + proposal["validation"]["files"][0],
+                              "test:infra-reviewer-contract-v1"]}
+                for index, criterion in enumerate(task["acceptance_criteria"])
+            ],
+        }
+        def sandbox(envelope):
+            events.append(envelope["phase"])
+            digest_value = digest(envelope["reviewer_envelope"])
+            if envelope["phase"] == "reviewer-input":
+                return {"ok": True, "result": {
+                    "schema_version": 1, "phase": "reviewer-input",
+                    "envelope_sha256": digest_value,
+                    "test_registry_id": "infra-reviewer-contract-v1",
+                }}
+            return {"ok": True, "result": {
+                "schema_version": 1, "phase": "reviewer-result",
+                "envelope_sha256": digest_value, "review": review,
+            }}
+        def reviewer(envelope):
+            events.append("reviewer-infer")
+            self.assertEqual(envelope["candidate_snapshot_sha256"], "b" * 64)
+            return '{"verdict":"APPROVE"}'
+        approved = run_infrastructure_reviewer_gate(
+            task, plan, proposal, result, sandbox=sandbox, reviewer_infer=reviewer,
+            workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
+        )
+        self.assertEqual(events, ["reviewer-input", "reviewer-infer", "reviewer-result"])
+        self.assertEqual(approved["status"], "approved")
+        self.assertEqual(len(approved["criterion_coverage"]), 2)
+        self.assertEqual(len(approved["reviewer_envelope_sha256"]), 64)
+
+    def test_reviewer_gate_fails_closed_before_inference_or_sink_on_bad_attestation(self):
+        task, plan, proposal, result = self._inputs()
+        calls = []
+        def bad_sandbox(envelope):
+            calls.append(envelope["phase"])
+            return {"ok": True, "result": {
+                "schema_version": 1, "phase": "reviewer-input",
+                "envelope_sha256": "0" * 64,
+                "test_registry_id": "infra-reviewer-contract-v1",
+            }}
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_infrastructure_reviewer_gate(
+                task, plan, proposal, result, sandbox=bad_sandbox,
+                reviewer_infer=lambda _: calls.append("infer") or "{}",
+                workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "reviewer_input_attestation_invalid")
+        self.assertEqual(calls, ["reviewer-input"])
+
+    def test_reviewer_gate_never_returns_approval_for_rejected_or_incomplete_coverage(self):
+        task, plan, proposal, result = self._inputs()
+        for review in (
+            {"approved": False, "verdict": "REJECT", "scope_ok": False,
+             "security_review": "FAIL", "findings": ["scope mismatch"], "criterion_coverage": []},
+            {"approved": True, "verdict": "APPROVE", "scope_ok": True,
+             "security_review": "PASS", "findings": [], "criterion_coverage": []},
+        ):
+            def sandbox(envelope):
+                wrapped = {
+                    "schema_version": 1, "phase": envelope["phase"],
+                    "envelope_sha256": digest(envelope["reviewer_envelope"]),
+                }
+                if envelope["phase"] == "reviewer-input":
+                    wrapped["test_registry_id"] = "infra-reviewer-contract-v1"
+                else:
+                    wrapped["review"] = review
+                return {"ok": True, "result": wrapped}
+            with self.subTest(review=review), self.assertRaises(HostBoundaryError):
+                run_infrastructure_reviewer_gate(
+                    task, plan, proposal, result, sandbox=sandbox,
+                    reviewer_infer=lambda _: '{"verdict":"APPROVE"}',
+                    workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
+                )
+
     def test_rejects_candidate_digest_or_workflow_identity_substitution(self):
         task, plan, proposal, result = self._inputs()
         for changed, kwargs in (
@@ -224,6 +311,19 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
 
 
 class CandidateTestRunnerTests(unittest.TestCase):
+    def setUp(self):
+        fixture_blob = _git_blob_sha(b"# pinned fixture\n")
+        self.runtime_pin_patch = patch(
+            "tools.ci.infrastructure_developer_host._REVIEWER_RUNTIME_BLOBS",
+            {
+                "tools/agent_runtime/infrastructure_reviewer_contract.py": fixture_blob,
+                "tools/agent_runtime/infrastructure_task.py": fixture_blob,
+                "tools/agent_runtime/secret_scanner.py": fixture_blob,
+            },
+        )
+        self.runtime_pin_patch.start()
+        self.addCleanup(self.runtime_pin_patch.stop)
+
     def _git(self, root, *args):
         return subprocess.run(
             ["git", "-C", str(root), *args],
@@ -236,6 +336,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
             "tools/agent_runtime/infrastructure_task.py",
             "tools/agent_runtime/secret_scanner.py",
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         )
         for path in registry_paths:
             target = root / path
@@ -298,6 +399,31 @@ class CandidateTestRunnerTests(unittest.TestCase):
                 (root / "tools/agent_runtime/infrastructure_reviewer_contract.py").read_text(encoding="utf-8"),
                 "# pinned fixture\n",
             )
+
+    def test_rejects_unpinned_candidate_test_dependency_before_docker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "VALUE = 2\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tools/agent_runtime/infrastructure_reviewer_contract.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            manifest = [{"path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"]}]
+            snapshot_digest = hashlib.sha256(canonical(manifest)).hexdigest()
+            with patch(
+                "tools.ci.infrastructure_developer_host._REVIEWER_RUNTIME_BLOBS",
+                {"tools/agent_runtime/infrastructure_reviewer_contract.py": "0" * 40},
+            ):
+                with self.assertRaises(HostBoundaryError) as caught:
+                    run_candidate_test_suite(
+                        root, source_sha, candidate, snapshot_digest,
+                        registry_id="infra-reviewer-contract-v1",
+                        image=PINNED_PYTHON_IMAGE,
+                        runner=lambda *args, **kwargs: self.fail("Docker must not start"),
+                    )
+            self.assertEqual(caught.exception.safe_diagnostic_code, "candidate_test_dependency_pin_mismatch")
 
     def test_rejects_unknown_registry_and_uncovered_candidate_path_before_docker(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -867,17 +993,41 @@ class ProposalPipelineTests(unittest.TestCase):
             events.append("store")
             stored.append(proposal)
             return {"receipt_id": "private-receipt-1"}
+        def reviewer_gate(task, plan, proposal, candidate_rows):
+            events.append("reviewer-gate")
+            return {
+                "status": "approved", "reviewer_envelope_sha256": "a" * 64,
+                "review_sha256": "b" * 64, "criterion_coverage": [],
+                "candidate_tests_run": 21,
+            }
         result = run_proposal_pipeline(
             self.task, self.plan, self.files, sandbox=self._sandbox(events),
-            infer=infer, revalidate=revalidate, store=store,
+            infer=infer, revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
         )
         self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
-                                  "sandbox-response", "sandbox-candidate", "revalidate", "store"])
+                                  "sandbox-response", "sandbox-candidate", "reviewer-gate",
+                                  "revalidate", "store"])
         self.assertEqual(len(stored), 1)
         self.assertEqual(result["status"], "stored")
         self.assertEqual(result["receipt_id"], "private-receipt-1")
         self.assertEqual(result["proposal_sha256"], digest(stored[0]))
         self.assertNotIn("patch", result)
+
+    def test_missing_reviewer_gate_fails_closed_before_private_sink(self):
+        events = []
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "reviewer_adapter_missing")
+        self.assertNotIn("store", events)
+        self.assertEqual(events[-1], "sandbox-candidate")
 
     def test_plan_cannot_expand_task_scope_before_sandbox_or_private_source_access(self):
         events = []

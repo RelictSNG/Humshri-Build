@@ -577,8 +577,9 @@ def run_proposal_pipeline(
     infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
     store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
-) -> dict[str, str]:
-    """Build request, infer once on host, validate in sandbox, then privately store."""
+    reviewer_gate: Callable[[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any], list[Mapping[str, Any]]], Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build, validate, test, review and only then privately store a proposal."""
     if not all(callable(fn) for fn in (sandbox, infer, revalidate, store)):
         raise HostBoundaryError("host adapters are incomplete", safe_diagnostic_code="host_adapter_missing")
     if not isinstance(task, Mapping) or not isinstance(plan, Mapping) or not isinstance(files, list):
@@ -639,11 +640,36 @@ def run_proposal_pipeline(
     }
     try:
         candidate_result = sandbox(candidate_envelope)
-        _validate_candidate_snapshot(candidate_result, proposal, plan)
+        candidate_rows = _validate_candidate_snapshot(candidate_result, proposal, plan)
     except HostBoundaryError:
         raise
     except Exception as exc:
         raise HostBoundaryError("sandbox candidate phase failed", safe_diagnostic_code="sandbox_candidate_failed") from exc
+
+    if not callable(reviewer_gate):
+        raise HostBoundaryError("Reviewer approval is required before private storage",
+                                safe_diagnostic_code="reviewer_adapter_missing")
+    try:
+        reviewer_result = reviewer_gate(task, plan, proposal, candidate_rows)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer gate failed; proposal was not stored",
+                                safe_diagnostic_code="reviewer_gate_failed") from exc
+    if (not isinstance(reviewer_result, Mapping)
+            or set(reviewer_result) != {"status", "reviewer_envelope_sha256", "review_sha256",
+                                        "criterion_coverage", "candidate_tests_run"}
+            or reviewer_result.get("status") != "approved"
+            or not isinstance(reviewer_result.get("reviewer_envelope_sha256"), str)
+            or not _SHA256.fullmatch(reviewer_result["reviewer_envelope_sha256"])
+            or not isinstance(reviewer_result.get("review_sha256"), str)
+            or not _SHA256.fullmatch(reviewer_result["review_sha256"])
+            or not isinstance(reviewer_result.get("criterion_coverage"), list)
+            or len(reviewer_result["criterion_coverage"]) != len(task.get("acceptance_criteria", []))
+            or type(reviewer_result.get("candidate_tests_run")) is not int
+            or reviewer_result["candidate_tests_run"] < 1):
+        raise HostBoundaryError("Reviewer approval receipt is invalid; proposal was not stored",
+                                safe_diagnostic_code="reviewer_receipt_invalid")
 
     try:
         fresh_before_store = revalidate(task, plan)
@@ -660,7 +686,13 @@ def run_proposal_pipeline(
             or not isinstance(receipt.get("receipt_id"), str)
             or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", receipt["receipt_id"])):
         raise HostBoundaryError("private proposal receipt is invalid", safe_diagnostic_code="proposal_sink_receipt_invalid")
-    return {"status": "stored", "receipt_id": receipt["receipt_id"], "proposal_sha256": proposal_digest}
+    return {
+        "status": "stored", "receipt_id": receipt["receipt_id"],
+        "proposal_sha256": proposal_digest,
+        "reviewer_envelope_sha256": reviewer_result["reviewer_envelope_sha256"],
+        "review_sha256": reviewer_result["review_sha256"],
+        "candidate_tests_run": reviewer_result["candidate_tests_run"],
+    }
 
 
 _SOURCE_ROOTS = ("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_runtime/",
@@ -669,7 +701,14 @@ _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
-_SANDBOX_WORKER_BLOB_SHA = "0acf1532cf32ff496fafb7fcd8501d0ecb18c82d"
+_SANDBOX_WORKER_BLOB_SHA = "4950b7eb1ed74fbad1a46beb4c00ee9a2637aa10"
+_REVIEWER_RUNTIME_BLOBS = {
+    "tools/agent_runtime/infrastructure_developer.py": "306d7599d931821285c030a1af4c20af2841226a",
+    "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
+    "tools/agent_runtime/infrastructure_reviewer_contract.py": "e69dd17e99fd33aca274bdc01936544c09a7f8f9",
+    "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
+    "tools/agent_runtime/secret_scanner.py": "ae27ad86c32e386dfaa6cf31acbd79230d6ab7e9",
+}
 
 
 def _source_path(value: Any) -> str:
@@ -841,6 +880,12 @@ _CANDIDATE_TEST_REGISTRY = {
             "tools/agent_runtime/infrastructure_task.py",
             "tools/agent_runtime/secret_scanner.py",
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
+        ),
+        "candidate_paths": (
+            "tools/agent_runtime/infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         ),
     },
 }
@@ -899,7 +944,7 @@ def run_candidate_test_suite(
         candidate_rows.append({"path": path, "content": row["content"], "size": len(raw), "sha256": digest})
         candidate_manifest.append({"path": path, "size": len(raw), "sha256": digest})
     if (candidate_paths != sorted(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths)
-            or set(candidate_paths) - set(entry["paths"])
+            or set(candidate_paths) - set(entry["candidate_paths"])
             or hashlib.sha256(_canonical_bytes(candidate_manifest)).hexdigest() != candidate_snapshot_sha256):
         raise HostBoundaryError("candidate snapshot is not covered by the fixed test registry or digest",
                                 safe_diagnostic_code="candidate_snapshot_registry_mismatch")
@@ -919,6 +964,10 @@ def run_candidate_test_suite(
     base_rows = []
     for relative in entry["paths"]:
         raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        expected_blob = _REVIEWER_RUNTIME_BLOBS.get(relative)
+        if expected_blob is not None and blob_sha != expected_blob:
+            raise HostBoundaryError("candidate test dependency differs from the reviewed runtime pin",
+                                    safe_diagnostic_code="candidate_test_dependency_pin_mismatch")
         try:
             content = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -1119,6 +1168,108 @@ def build_infrastructure_reviewer_envelope(
     }
 
 
+
+
+def run_infrastructure_reviewer_gate(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    proposal: Mapping[str, Any],
+    test_result: Mapping[str, Any],
+    *,
+    sandbox: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    reviewer_infer: Callable[[Mapping[str, Any]], str],
+    workflow_run_id: str,
+    workflow_run_attempt: int,
+    job_id: str,
+) -> dict[str, Any]:
+    """Run the pinned worker's Reviewer input/result phases before any sink call.
+
+    The Reviewer adapter receives only the host-built, candidate-bound envelope.
+    This function never stores or publishes a proposal; callers must gate their
+    private sink on the returned, independently checked approval.
+    """
+    if not callable(sandbox) or not callable(reviewer_infer):
+        raise HostBoundaryError("Reviewer adapters are incomplete",
+                                safe_diagnostic_code="reviewer_adapter_missing")
+    reviewer_envelope = build_infrastructure_reviewer_envelope(
+        task, plan, proposal, test_result,
+        workflow_run_id=workflow_run_id,
+        workflow_run_attempt=workflow_run_attempt,
+        job_id=job_id,
+    )
+    registry_id = test_result["test_registry_id"]
+    registry_entry = _CANDIDATE_TEST_REGISTRY[registry_id]
+    trusted_registry = {
+        registry_id: " ".join(registry_entry["command"]),
+    }
+    common = {
+        "schema_version": 1,
+        "reviewer_envelope": reviewer_envelope,
+        "allowed_paths": list(plan["scope_paths"]),
+        "allowed_gates": list(task["external_gate_ids"]),
+        "workflow_run_id": workflow_run_id,
+        "workflow_run_attempt": workflow_run_attempt,
+        "job_id": job_id,
+        "test_registry": trusted_registry,
+    }
+    input_envelope = dict(common, phase="reviewer-input")
+    try:
+        input_result = _sandbox_result(sandbox(input_envelope), phase="reviewer-input")
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer input validation failed",
+                                safe_diagnostic_code="reviewer_input_failed") from exc
+    if (set(input_result) != {"schema_version", "phase", "envelope_sha256", "test_registry_id"}
+            or type(input_result.get("schema_version")) is not int
+            or input_result["schema_version"] != 1
+            or input_result.get("envelope_sha256") != _sha256(reviewer_envelope)
+            or input_result.get("test_registry_id") != registry_id):
+        raise HostBoundaryError("Reviewer worker did not validate the exact host envelope",
+                                safe_diagnostic_code="reviewer_input_attestation_invalid")
+
+    try:
+        raw_review = reviewer_infer(reviewer_envelope)
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer adapter failed; no retry was attempted",
+                                safe_diagnostic_code="reviewer_inference_failed") from exc
+    if not isinstance(raw_review, str) or not 1 <= len(raw_review.encode("utf-8")) <= 8 * 1024:
+        raise HostBoundaryError("Reviewer adapter response is missing or oversized",
+                                safe_diagnostic_code="reviewer_response_invalid")
+
+    result_envelope = dict(common, phase="reviewer-result", raw_review=raw_review)
+    try:
+        result = _sandbox_result(sandbox(result_envelope), phase="reviewer-result")
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer result validation failed",
+                                safe_diagnostic_code="reviewer_result_failed") from exc
+    review = result.get("review")
+    if (set(result) != {"schema_version", "phase", "envelope_sha256", "review"}
+            or type(result.get("schema_version")) is not int
+            or result["schema_version"] != 1
+            or result.get("envelope_sha256") != _sha256(reviewer_envelope)
+            or not isinstance(review, Mapping)
+            or type(review.get("approved")) is not bool
+            or review.get("approved") is not True
+            or review.get("verdict") != "APPROVE"
+            or review.get("scope_ok") is not True
+            or review.get("security_review") != "PASS"
+            or review.get("findings") != []
+            or not isinstance(review.get("criterion_coverage"), list)
+            or len(review["criterion_coverage"]) != len(task["acceptance_criteria"])):
+        raise HostBoundaryError("Reviewer did not approve the exact candidate and every criterion",
+                                safe_diagnostic_code="reviewer_rejected")
+    return {
+        "status": "approved",
+        "reviewer_envelope_sha256": _sha256(reviewer_envelope),
+        "review_sha256": _sha256(dict(review)),
+        "criterion_coverage": list(review["criterion_coverage"]),
+        "candidate_tests_run": test_result["tests_run"],
+    }
+
+
 def run_checked_out_source_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
@@ -1129,12 +1280,17 @@ def run_checked_out_source_pipeline(
     infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
     store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    reviewer_infer: Callable[[Mapping[str, Any]], str] | None = None,
+    workflow_run_id: str | None = None,
+    workflow_run_attempt: int | None = None,
+    job_id: str | None = None,
     runner: Callable[..., Any] | None = None,
-) -> dict[str, str]:
-    """Run the actual pinned private worker from a minimal staged source snapshot.
+    candidate_runner: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Run Developer, candidate tests and Reviewer before the private sink.
 
-    infer, revalidate, and store are trusted-host adapters. Tests inject
-    synthetic inference and a fake private sink; no adapter runs implicitly.
+    Reviewer inference and test execution are explicit trusted-host adapters.
+    Missing Reviewer configuration fails closed before storage.
     """
     rows = _checkout_snapshot(source_dir, source_sha, task, plan)
     root = Path(source_dir).resolve(strict=True)
@@ -1152,13 +1308,55 @@ def run_checked_out_source_pipeline(
         "blob_sha": _git_blob_sha(worker_raw), "sha256": hashlib.sha256(worker_raw).hexdigest(),
         "size": len(worker_raw), "commit_sha": source_sha,
     }
+    # The Reviewer module and its two pure dependencies are runtime code,
+    # not task/model-selected files. Pin and stage them from the exact source SHA.
+    runtime_rows = {row["path"]: row for row in rows}
+    for relative, expected_blob in _REVIEWER_RUNTIME_BLOBS.items():
+        raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        if blob_sha != expected_blob:
+            raise HostBoundaryError("Reviewer contract does not match the reviewed runtime pin",
+                                    safe_diagnostic_code="reviewer_contract_pin_mismatch")
+        existing = runtime_rows.get(relative)
+        if existing is not None:
+            if existing["blob_sha"] != blob_sha:
+                raise HostBoundaryError("Reviewer runtime dependency differs from the pinned source",
+                                        safe_diagnostic_code="reviewer_runtime_dependency_mismatch")
+            continue
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise HostBoundaryError("Reviewer runtime dependency is not UTF-8",
+                                    safe_diagnostic_code="reviewer_runtime_dependency_invalid") from exc
+        runtime_rows[relative] = {
+            "path": relative, "content": content, "blob_sha": blob_sha,
+            "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
+        }
+    reviewer_rows = list(runtime_rows.values())
     with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
         staged = Path(temporary) / "source"
-        _stage_source_snapshot(rows + [worker_row], staged)
+        _stage_source_snapshot(reviewer_rows + [worker_row], staged)
         def sandbox(envelope):
             return run_sandbox_phase(staged, envelope, image=image, runner=runner)
         worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
+        reviewer_gate = None
+        if callable(reviewer_infer):
+            if (not isinstance(workflow_run_id, str)
+                    or type(workflow_run_attempt) is not int
+                    or not isinstance(job_id, str)):
+                raise HostBoundaryError("Reviewer workflow identity is required",
+                                        safe_diagnostic_code="reviewer_workflow_identity_invalid")
+            def reviewer_gate(current_task, current_plan, proposal, candidate_rows):
+                test_result = run_candidate_test_suite(
+                    root, source_sha, candidate_rows, proposal["candidate_snapshot_sha256"],
+                    registry_id="infra-reviewer-contract-v1", image=image, runner=candidate_runner,
+                )
+                return run_infrastructure_reviewer_gate(
+                    current_task, current_plan, proposal, test_result,
+                    sandbox=sandbox, reviewer_infer=reviewer_infer,
+                    workflow_run_id=workflow_run_id,
+                    workflow_run_attempt=workflow_run_attempt, job_id=job_id,
+                )
         return run_proposal_pipeline(
             task, plan, worker_input, sandbox=sandbox, infer=infer,
-            revalidate=revalidate, store=store,
+            revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
         )
