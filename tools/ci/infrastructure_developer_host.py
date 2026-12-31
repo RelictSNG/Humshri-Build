@@ -669,7 +669,9 @@ _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
-_SANDBOX_WORKER_BLOB_SHA = "0acf1532cf32ff496fafb7fcd8501d0ecb18c82d"
+_SANDBOX_WORKER_BLOB_SHA = "4950b7eb1ed74fbad1a46beb4c00ee9a2637aa10"
+_REVIEWER_CONTRACT_PATH = "tools/agent_runtime/infrastructure_reviewer_contract.py"
+_REVIEWER_CONTRACT_BLOB_SHA = "e69dd17e99fd33aca274bdc01936544c09a7f8f9"
 
 
 def _source_path(value: Any) -> str:
@@ -1152,9 +1154,37 @@ def run_checked_out_source_pipeline(
         "blob_sha": _git_blob_sha(worker_raw), "sha256": hashlib.sha256(worker_raw).hexdigest(),
         "size": len(worker_raw), "commit_sha": source_sha,
     }
+    # The Reviewer module and its two pure dependencies are runtime code,
+    # not task/model-selected files. Pin and stage them from the exact source SHA.
+    runtime_rows = {row["path"]: row for row in rows}
+    for relative, expected_blob in (
+        (_REVIEWER_CONTRACT_PATH, _REVIEWER_CONTRACT_BLOB_SHA),
+        ("tools/agent_runtime/infrastructure_task.py", None),
+        ("tools/agent_runtime/secret_scanner.py", None),
+    ):
+        raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        if expected_blob is not None and blob_sha != expected_blob:
+            raise HostBoundaryError("Reviewer contract does not match the reviewed runtime pin",
+                                    safe_diagnostic_code="reviewer_contract_pin_mismatch")
+        existing = runtime_rows.get(relative)
+        if existing is not None:
+            if existing["blob_sha"] != blob_sha:
+                raise HostBoundaryError("Reviewer runtime dependency differs from the pinned source",
+                                        safe_diagnostic_code="reviewer_runtime_dependency_mismatch")
+            continue
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise HostBoundaryError("Reviewer runtime dependency is not UTF-8",
+                                    safe_diagnostic_code="reviewer_runtime_dependency_invalid") from exc
+        runtime_rows[relative] = {
+            "path": relative, "content": content, "blob_sha": blob_sha,
+            "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
+        }
+    reviewer_rows = list(runtime_rows.values())
     with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
         staged = Path(temporary) / "source"
-        _stage_source_snapshot(rows + [worker_row], staged)
+        _stage_source_snapshot(list(reviewer_rows.values()) + [worker_row], staged)
         def sandbox(envelope):
             return run_sandbox_phase(staged, envelope, image=image, runner=runner)
         worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
