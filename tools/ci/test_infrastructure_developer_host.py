@@ -213,7 +213,7 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             self.assertEqual(read_row["commit_sha"], source_sha)
             self.assertNotIn(".env", [row["path"] for row in rows])
 
-    def test_rejects_checkout_head_mismatch_and_symlink_tree_entry(self):
+    def test_rejects_checkout_head_mismatch(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             (root / "tools/agent_runtime").mkdir(parents=True)
@@ -250,6 +250,45 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             with self.assertRaises(HostBoundaryError) as caught:
                 _checkout_snapshot(root, "0" * 40, task, plan)
             self.assertEqual(caught.exception.safe_diagnostic_code, "source_commit_mismatch")
+
+
+    def test_rejects_symlink_tree_entries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
+            os.symlink("read.py", root / "tools/agent_runtime/link.py")
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", ".")
+            self._git(root, "commit", "-m", "fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 41, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/41",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Synthetic symlink test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/link.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
+            plan = {
+                "domain": "infrastructure", "issue_number": 41, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": task["scope_paths"],
+                "source_paths": task["source_paths"], "task_fingerprint": digest(identity),
+                "summary": "Synthetic symlink test.", "block_reason_code": "none",
+            }
+            with self.assertRaises(HostBoundaryError) as caught:
+                _checkout_snapshot(root, source_sha, task, plan)
+            self.assertEqual(caught.exception.safe_diagnostic_code, "source_git_object_invalid")
 
 
 class DockerIntegrationTests(unittest.TestCase):
