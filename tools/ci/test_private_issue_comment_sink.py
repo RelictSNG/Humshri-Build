@@ -79,6 +79,44 @@ class PrivateIssueCommentSinkTests(unittest.TestCase):
         with self.assertRaises(PrivateSinkError):
             sink(proposal())
 
+    def test_rejects_oversized_comment_before_writer(self):
+        calls = []
+        sink = make_private_issue_comment_sink(
+            lambda *args: calls.append(args),
+            expected_repository="RelictSNG/Humshri-GPT",
+            expected_issue_number=271,
+        )
+        patch = "x" * (64 * 1024)
+        oversized = dict(
+            proposal(),
+            patch=patch,
+            patch_sha256=hashlib.sha256(patch.encode()).hexdigest(),
+        )
+        with self.assertRaises(PrivateSinkError):
+            sink(oversized)
+        self.assertEqual(calls, [])
+
+    def test_rejects_invalid_unicode_patch_as_safe_sink_error(self):
+        invalid = dict(proposal(), patch="\\ud800")
+        with self.assertRaises(PrivateSinkError):
+            encode_private_proposal_comment(
+                invalid,
+                expected_repository="RelictSNG/Humshri-GPT",
+                expected_issue_number=271,
+            )
+
+    def test_wraps_writer_failure_without_leaking_callback_error(self):
+        def failing_writer(*_):
+            raise RuntimeError("sensitive transport detail")
+        sink = make_private_issue_comment_sink(
+            failing_writer,
+            expected_repository="RelictSNG/Humshri-GPT",
+            expected_issue_number=271,
+        )
+        with self.assertRaises(PrivateSinkError) as raised:
+            sink(proposal())
+        self.assertNotIn("sensitive transport detail", str(raised.exception))
+
     def test_never_calls_writer_for_invalid_proposal(self):
         calls = []
         sink = make_private_issue_comment_sink(
