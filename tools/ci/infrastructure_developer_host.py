@@ -372,6 +372,38 @@ def _git_blob_sha(raw: bytes) -> str:
     return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
 
 
+def _read_pinned_git_blob(root: Path, source_sha: str, relative: str) -> tuple[bytes, str]:
+    """Read one regular file from the exact Git tree, never from a dirty worktree."""
+    try:
+        tree = subprocess.run(
+            ["git", "-C", str(root), "ls-tree", "-z", source_sha, "--", relative],
+            capture_output=True, timeout=10, check=False,
+        )
+        if tree.returncode != 0:
+            raise OSError("git tree lookup failed")
+        entries = tree.stdout.split(b"\0")
+        entries = [entry for entry in entries if entry]
+        if len(entries) != 1:
+            raise OSError("path is absent or ambiguous in pinned tree")
+        metadata, found_path = entries[0].split(b"\t", 1)
+        mode, object_type, blob = metadata.decode("ascii").split(" ")
+        if found_path.decode("utf-8") != relative or mode not in {"100644", "100755"} or object_type != "blob":
+            raise OSError("pinned path is not a regular file")
+        blob_sha = blob.decode("ascii")
+        if not re.fullmatch(r"[0-9a-f]{40}", blob_sha):
+            raise OSError("pinned blob identity is invalid")
+        content = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "blob", blob_sha],
+            capture_output=True, timeout=10, check=False,
+        )
+        if content.returncode != 0:
+            raise OSError("pinned blob read failed")
+        return content.stdout, blob_sha
+    except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("pinned Git source object is unavailable",
+                                safe_diagnostic_code="source_git_object_invalid") from exc
+
+
 def _checkout_snapshot(source_dir: str | Path, source_sha: str,
                        task: Mapping[str, Any], plan: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Read only the exact Planner-approved files from an already pinned checkout."""
@@ -390,28 +422,21 @@ def _checkout_snapshot(source_dir: str | Path, source_sha: str,
         raise HostBoundaryError("plan source file count is outside bounds", safe_diagnostic_code="source_plan_invalid")
     try:
         root = Path(source_dir).resolve(strict=True)
-    except (OSError, RuntimeError) as exc:
-        raise HostBoundaryError("pinned checkout is unavailable", safe_diagnostic_code="source_checkout_unavailable") from exc
+        head = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+            capture_output=True, timeout=10, check=False,
+        )
+        if head.returncode != 0 or head.stdout.decode("ascii").strip() != source_sha:
+            raise OSError("checkout HEAD does not match source pin")
+    except (OSError, RuntimeError, UnicodeError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("pinned checkout identity is invalid",
+                                safe_diagnostic_code="source_checkout_unavailable") from exc
     if not root.is_dir():
         raise HostBoundaryError("pinned checkout is not a directory", safe_diagnostic_code="source_checkout_unavailable")
     rows = []
     total = 0
     for relative in selected:
-        candidate = root
-        for part in relative.split("/"):
-            candidate = candidate / part
-            if candidate.is_symlink():
-                raise HostBoundaryError("source snapshot contains a symlink",
-                                        safe_diagnostic_code="source_symlink_rejected")
-        try:
-            resolved = candidate.resolve(strict=True)
-            resolved.relative_to(root)
-            if not resolved.is_file():
-                raise OSError("not a regular file")
-            raw = resolved.read_bytes()
-        except (OSError, RuntimeError, ValueError) as exc:
-            raise HostBoundaryError("pinned source file is unavailable",
-                                    safe_diagnostic_code="source_file_unavailable") from exc
+        raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
         total += len(raw)
         if len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES:
             raise HostBoundaryError("pinned source snapshot exceeds bounds",
@@ -422,11 +447,10 @@ def _checkout_snapshot(source_dir: str | Path, source_sha: str,
             raise HostBoundaryError("pinned source is not UTF-8",
                                     safe_diagnostic_code="source_encoding_invalid") from exc
         rows.append({
-            "path": relative, "content": content, "blob_sha": _git_blob_sha(raw),
+            "path": relative, "content": content, "blob_sha": blob_sha,
             "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
         })
     return rows
-
 
 def _stage_source_snapshot(rows: list[Mapping[str, Any]], destination: str | Path) -> Path:
     """Materialize only validated snapshot files; never mount the checkout or its .git."""
@@ -487,11 +511,8 @@ def run_checked_out_source_pipeline(
     """
     rows = _checkout_snapshot(source_dir, source_sha, task, plan)
     root = Path(source_dir).resolve(strict=True)
-    worker = root.joinpath(*_SANDBOX_WORKER_PATH.split("/"))
-    if worker.is_symlink() or not worker.is_file():
-        raise HostBoundaryError("pinned sandbox worker is unavailable", safe_diagnostic_code="sandbox_worker_unavailable")
-    worker_raw = worker.read_bytes()
-    if _git_blob_sha(worker_raw) != _SANDBOX_WORKER_BLOB_SHA:
+    worker_raw, worker_blob_sha = _read_pinned_git_blob(root, source_sha, _SANDBOX_WORKER_PATH)
+    if worker_blob_sha != _SANDBOX_WORKER_BLOB_SHA or _git_blob_sha(worker_raw) != _SANDBOX_WORKER_BLOB_SHA:
         raise HostBoundaryError("sandbox worker does not match the reviewed runtime pin",
                                 safe_diagnostic_code="sandbox_worker_pin_mismatch")
     try:
