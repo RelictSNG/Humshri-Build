@@ -48,6 +48,7 @@ jobs:
           if request["enabled"]:
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
                   output.write("run_smoke=true\n")
+                  output.write("source_sha=" + request["source_sha"] + "\n")
               with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
                   summary.write("## Private Lease v2 synthetic CAS smoke\n\n")
                   summary.write("- Synthetic issue number only; canonical task queue is not read.\n")
