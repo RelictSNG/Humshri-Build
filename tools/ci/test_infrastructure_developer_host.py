@@ -527,7 +527,7 @@ class ProposalPipelineTests(unittest.TestCase):
             "schema_version": 2,
             "acceptance_criteria": list(task["acceptance_criteria"]),
             "external_gate_ids": list(task["external_gate_ids"]),
-            "task_fingerprint": digest(identity),
+            "task_fingerprint": hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
         })
         return task, plan
 
@@ -539,6 +539,10 @@ class ProposalPipelineTests(unittest.TestCase):
         with self.assertRaises(HostBoundaryError) as caught:
             _validate_host_task_plan(task, changed)
         self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_plan_mismatch")
+
+    def test_manifest_v2_fingerprint_matches_private_ascii_escaping_for_unicode(self):
+        task, plan = self._v2_task_plan(criteria=["Критерии выполнены", "Prüfung bestanden"])
+        _validate_host_task_plan(task, plan)
 
     def test_manifest_v2_rejects_noncanonical_unicode_and_boolean_version(self):
         for criteria, version in ((["line\nfeed"], 2), (["lone\ud800surrogate"], 2), (["valid"], True)):
