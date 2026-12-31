@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-after-project-ledger-cas-20270101",
+  "request_id": "validate-private-main-after-registry-fixture-tests-20270101",
   "source_ref": "main",
-  "expected_sha": "77348e3607336f6c486f533cc8c2309254841f07",
+  "expected_sha": "8127e5c6dddb59a0b441e814a3a7f7dac58a42ff",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after Project reconciliation ledger CAS store and tests; full offline suite only, no inference or writes."
+  "reason": "Validate exact private main after Project ledger CAS store and Project registry snapshot test fixtures; full offline suite only, no inference or writes."
 }
