@@ -1,0 +1,276 @@
+"""Trusted-host orchestration for the isolated Infrastructure Developer.
+
+This module belongs in the public Build repository. It never imports private
+source code. The only private code it executes is the fixed JSON worker inside
+a hardened Docker container. Provider and private-sink callbacks stay on the
+trusted host and are injected explicitly.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import re
+import subprocess
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+MAX_ENVELOPE_BYTES = 1024 * 1024
+MAX_OUTPUT_BYTES = 1024 * 1024
+SANDBOX_TIMEOUT_SECONDS = 60
+_IMAGE_DIGEST = re.compile(r"^[A-Za-z0-9._/:+-]+@sha256:[0-9a-f]{64}$")
+_SHA40 = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class HostBoundaryError(RuntimeError):
+    """Fail-closed host/sandbox boundary error with a safe public code."""
+
+    def __init__(self, message: str, *, safe_diagnostic_code: str) -> None:
+        super().__init__(message)
+        if not isinstance(safe_diagnostic_code, str) or not re.fullmatch(r"[a-z0-9_]{1,48}", safe_diagnostic_code):
+            safe_diagnostic_code = "host_boundary_failed"
+        self.safe_diagnostic_code = safe_diagnostic_code
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _strict_json(raw: bytes) -> Any:
+    try:
+        return json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON constant")),
+        )
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise HostBoundaryError("sandbox output is not strict JSON", safe_diagnostic_code="sandbox_output_invalid") from exc
+
+
+def _canonical_bytes(value: Any) -> bytes:
+    try:
+        return json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise HostBoundaryError("host envelope is not bounded JSON data", safe_diagnostic_code="host_envelope_invalid") from exc
+
+
+def _sha256(value: Any) -> str:
+    return hashlib.sha256(_canonical_bytes(value)).hexdigest()
+
+
+def _sandbox_result(value: Any, *, phase: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping) or set(value) != {"ok", "result"} or value.get("ok") is not True:
+        raise HostBoundaryError("sandbox rejected the envelope", safe_diagnostic_code="sandbox_rejected")
+    result = value.get("result")
+    if not isinstance(result, Mapping) or result.get("phase") != phase:
+        raise HostBoundaryError("sandbox returned the wrong phase", safe_diagnostic_code="sandbox_phase_mismatch")
+    return result
+
+
+def run_sandbox_phase(
+    source_dir: str | Path,
+    envelope: Mapping[str, Any],
+    *,
+    image: str,
+    runner: Callable[..., Any] = subprocess.run,
+) -> dict[str, Any]:
+    """Run the fixed private JSON worker in a pinned, networkless container."""
+    if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
+        raise HostBoundaryError("sandbox image must be pinned by SHA-256 digest", safe_diagnostic_code="sandbox_image_unpinned")
+    if not isinstance(envelope, Mapping):
+        raise HostBoundaryError("sandbox envelope must be an object", safe_diagnostic_code="host_envelope_invalid")
+    payload = _canonical_bytes(dict(envelope))
+    if len(payload) > MAX_ENVELOPE_BYTES:
+        raise HostBoundaryError("sandbox input exceeds the byte limit", safe_diagnostic_code="sandbox_input_too_large")
+
+    try:
+        source = Path(source_dir).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise HostBoundaryError("private source directory is unavailable", safe_diagnostic_code="sandbox_source_unavailable") from exc
+    if not source.is_dir() or any(ch in str(source) for ch in (",", "\\n", "\\r")):
+        raise HostBoundaryError("private source mount path is invalid", safe_diagnostic_code="sandbox_source_unavailable")
+
+    command = [
+        "docker", "run", "--rm",
+        "--network", "none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=64",
+        "--memory=512m",
+        "--cpus=1",
+        "--user=65532:65532",
+        "--ulimit", "nofile=64:64",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m",
+        "--mount", f"type=bind,source={source},target=/workspace,readonly",
+        "--workdir", "/workspace",
+        "--env", "PYTHONDONTWRITEBYTECODE=1",
+        image,
+        "python3", "-m", "tools.agent_runtime.infrastructure_developer_sandbox",
+    ]
+    try:
+        completed = runner(
+            command,
+            input=payload,
+            capture_output=True,
+            timeout=SANDBOX_TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise HostBoundaryError("sandbox execution timed out", safe_diagnostic_code="sandbox_timeout") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("sandbox process could not be started", safe_diagnostic_code="sandbox_process_failed") from exc
+    except Exception as exc:
+        raise HostBoundaryError("sandbox process failed", safe_diagnostic_code="sandbox_process_failed") from exc
+
+    if getattr(completed, "returncode", None) != 0:
+        raise HostBoundaryError("sandbox process returned a non-zero status", safe_diagnostic_code="sandbox_process_failed")
+    stdout = getattr(completed, "stdout", None)
+    if not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
+        raise HostBoundaryError("sandbox output is missing or oversized", safe_diagnostic_code="sandbox_output_too_large")
+    if not stdout.endswith(b"\\n") or stdout.count(b"\\n") != 1:
+        raise HostBoundaryError("sandbox output must contain exactly one JSON line", safe_diagnostic_code="sandbox_output_invalid")
+    decoded = _strict_json(stdout[:-1])
+    if not isinstance(decoded, dict) or decoded.get("ok") is not True:
+        raise HostBoundaryError("sandbox rejected the request", safe_diagnostic_code="sandbox_rejected")
+    if set(decoded) != {"ok", "result"} or not isinstance(decoded.get("result"), dict):
+        raise HostBoundaryError("sandbox output envelope is invalid", safe_diagnostic_code="sandbox_output_invalid")
+    return decoded
+
+
+def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> Mapping[str, Any]:
+    wrapped = _sandbox_result(result, phase="request")
+    if set(wrapped) != {"schema_version", "phase", "request", "request_sha256"} or wrapped.get("schema_version") != 1:
+        raise HostBoundaryError("sandbox request envelope is invalid", safe_diagnostic_code="sandbox_request_invalid")
+    request = wrapped.get("request")
+    if not isinstance(request, Mapping):
+        raise HostBoundaryError("sandbox request is missing", safe_diagnostic_code="sandbox_request_invalid")
+    required = {"schema_version", "source_sha", "task_fingerprint", "source_manifest_sha256",
+                "messages", "tools", "tool_choice", "request_sha256"}
+    if set(request) != required or request.get("schema_version") != 1:
+        raise HostBoundaryError("sandbox request shape is invalid", safe_diagnostic_code="sandbox_request_invalid")
+    base = {key: value for key, value in request.items() if key != "request_sha256"}
+    actual_digest = _sha256(base)
+    if (request.get("request_sha256") != actual_digest or wrapped.get("request_sha256") != actual_digest
+            or not isinstance(task, Mapping) or not isinstance(plan, Mapping)
+            or request.get("source_sha") != plan.get("source_sha")
+            or request.get("task_fingerprint") != plan.get("task_fingerprint")
+            or not isinstance(request.get("source_sha"), str) or not _SHA40.fullmatch(request["source_sha"])
+            or not isinstance(request.get("task_fingerprint"), str) or not _SHA256.fullmatch(request["task_fingerprint"])
+            or not isinstance(request.get("source_manifest_sha256"), str) or not _SHA256.fullmatch(request["source_manifest_sha256"])
+            or not isinstance(request.get("messages"), list) or not request["messages"]
+            or not isinstance(request.get("tools"), list) or not request["tools"]
+            or request.get("tool_choice") != "required"):
+        raise HostBoundaryError("sandbox request identity or digest is invalid", safe_diagnostic_code="sandbox_request_identity_invalid")
+    return request
+
+
+def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> tuple[Mapping[str, Any], str]:
+    wrapped = _sandbox_result(result, phase="proposal")
+    if set(wrapped) != {"schema_version", "phase", "proposal", "proposal_sha256"} or wrapped.get("schema_version") != 1:
+        raise HostBoundaryError("sandbox proposal envelope is invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    proposal = wrapped.get("proposal")
+    proposal_digest = wrapped.get("proposal_sha256")
+    if not isinstance(proposal, Mapping) or not isinstance(proposal_digest, str) or not _SHA256.fullmatch(proposal_digest):
+        raise HostBoundaryError("sandbox proposal is missing", safe_diagnostic_code="sandbox_proposal_invalid")
+    if (_sha256(dict(proposal)) != proposal_digest
+            or proposal.get("domain") != "infrastructure"
+            or proposal.get("repository") != task.get("repository")
+            or proposal.get("issue_number") != task.get("issue_number")
+            or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
+            or proposal.get("source_sha") != plan.get("source_sha")
+            or proposal.get("applied") is not False
+            or proposal.get("commands_run") is not False
+            or proposal.get("tests_run") is not False
+            or not isinstance(proposal.get("patch"), str) or not proposal["patch"]
+            or len(proposal["patch"].encode("utf-8")) > 256 * 1024):
+        raise HostBoundaryError("sandbox proposal identity or no-write contract is invalid", safe_diagnostic_code="sandbox_proposal_identity_invalid")
+    return proposal, proposal_digest
+
+
+def run_proposal_pipeline(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    files: list[Mapping[str, Any]],
+    *,
+    sandbox: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+) -> dict[str, str]:
+    """Build request, infer once on host, validate in sandbox, then privately store."""
+    if not all(callable(fn) for fn in (sandbox, infer, revalidate, store)):
+        raise HostBoundaryError("host adapters are incomplete", safe_diagnostic_code="host_adapter_missing")
+    if not isinstance(task, Mapping) or not isinstance(plan, Mapping) or not isinstance(files, list):
+        raise HostBoundaryError("host task input is invalid", safe_diagnostic_code="host_input_invalid")
+
+    request_envelope = {"schema_version": 1, "phase": "request", "task": dict(task), "plan": dict(plan), "files": files}
+    try:
+        request_result = sandbox(request_envelope)
+        request = _validate_request(request_result, task, plan)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("sandbox request phase failed", safe_diagnostic_code="sandbox_request_failed") from exc
+
+    try:
+        fresh_before = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError("task freshness check failed", safe_diagnostic_code="task_freshness_failed") from exc
+    if fresh_before is not True:
+        raise HostBoundaryError("task changed before inference", safe_diagnostic_code="task_stale")
+
+    try:
+        response = infer(request)
+    except Exception as exc:
+        raise HostBoundaryError("inference failed; no retry was attempted", safe_diagnostic_code="inference_failed") from exc
+    if (not isinstance(response, Mapping)
+            or set(response) != {"schema_version", "request_sha256", "tool_calls"}
+            or response.get("schema_version") != 1
+            or response.get("request_sha256") != request["request_sha256"]
+            or not isinstance(response.get("tool_calls"), list)):
+        raise HostBoundaryError("inference response envelope is invalid", safe_diagnostic_code="inference_response_invalid")
+
+    try:
+        fresh_after_inference = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError("task freshness check failed after inference", safe_diagnostic_code="task_freshness_failed") from exc
+    if fresh_after_inference is not True:
+        raise HostBoundaryError("task changed during inference", safe_diagnostic_code="task_stale")
+
+    response_envelope = {
+        "schema_version": 1, "phase": "response",
+        "task": dict(task), "plan": dict(plan), "files": files,
+        "response": dict(response),
+    }
+    try:
+        proposal_result = sandbox(response_envelope)
+        proposal, proposal_digest = _validate_proposal(proposal_result, task, plan)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("sandbox response phase failed", safe_diagnostic_code="sandbox_response_failed") from exc
+
+    try:
+        fresh_before_store = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError("task freshness check failed before private storage", safe_diagnostic_code="task_freshness_failed") from exc
+    if fresh_before_store is not True:
+        raise HostBoundaryError("task changed before private storage", safe_diagnostic_code="task_stale")
+
+    try:
+        receipt = store(proposal)
+    except Exception as exc:
+        raise HostBoundaryError("private proposal storage failed", safe_diagnostic_code="proposal_sink_failed") from exc
+    if (not isinstance(receipt, Mapping) or set(receipt) != {"receipt_id"}
+            or not isinstance(receipt.get("receipt_id"), str)
+            or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", receipt["receipt_id"])):
+        raise HostBoundaryError("private proposal receipt is invalid", safe_diagnostic_code="proposal_sink_receipt_invalid")
+    return {"status": "stored", "receipt_id": receipt["receipt_id"], "proposal_sha256": proposal_digest}
