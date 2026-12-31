@@ -119,6 +119,8 @@ def _run_bounded_process(command: list[str], payload: bytes, timeout: int) -> su
                         continue
                     try:
                         written = os.write(stream.fileno(), pending[:65536])
+                    except BlockingIOError:
+                        continue
                     except (BrokenPipeError, OSError):
                         selector.unregister(stream)
                         stream.close()
