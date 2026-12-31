@@ -1,6 +1,6 @@
 {
   "request_id": "infra-planner-first-20261231",
   "enabled": false,
-  "zero_cost_confirmed": true,
+  "zero_cost_confirmed": false,
   "source_sha": "7e6b710acbf388dfbd790a03318283f541cd780c"
 }
