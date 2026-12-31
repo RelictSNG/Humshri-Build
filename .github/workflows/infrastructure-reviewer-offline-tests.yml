@@ -120,19 +120,38 @@ jobs:
               "tools/agent_runtime/infrastructure_reviewer_contract.py",
               "tools/agent_runtime/infrastructure_task.py",
               "tools/agent_runtime/secret_scanner.py",
-              "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+              "tools/agent_runtime/infrastructure_issue_intake.py",
+              "tools/agent_runtime/infrastructure_planner.py",
+              "tools/agent_runtime/infrastructure_developer.py",
+              "tools/agent_runtime/infrastructure_patch_validator.py",
+              "tools/agent_runtime/run_infrastructure_developer.py",
+              "tools/agent_runtime/github_issue_intake.py",
+              "tools/agent_protocol/github_api_collector.py",
+              "tools/agent_protocol/github_http.py",
+              "tools/agent_protocol/github_jobs.py",
+              "tools/agent_protocol/github_pagination.py",
+              "tools/agent_protocol/github_run_binding.py",
+              "tools/agent_protocol/verdict_gate.py",
+              "tools/agent_protocol/tool_executor.py",
+          ]
+          test_names = [
+              "test_infrastructure_reviewer_contract.py",
+              "test_infrastructure_task.py",
+              "test_infrastructure_issue_intake.py",
+              "test_infrastructure_planner.py",
+              "test_infrastructure_developer.py",
           ]
           quiet = io.StringIO()
           try:
               with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
-                  for name in production:
+                  for name in production + ["tests/agent_runtime/" + item for item in test_names]:
                       source = pathlib.Path(name).read_text(encoding="utf-8")
                       compile(source, name, "exec")
-                  suite = unittest.defaultTestLoader.discover(
-                      "tests/agent_runtime",
-                      pattern="test_infrastructure_reviewer_contract.py",
-                  )
-                  result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(suite)
+                  suites = []
+                  loader = unittest.defaultTestLoader
+                  for pattern in test_names:
+                      suites.append(loader.discover("tests/agent_runtime", pattern=pattern))
+                  result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(unittest.TestSuite(suites))
           except BaseException as exc:
               print("INFRA_REVIEWER_TEST_RESULT=ERROR")
               print("INFRA_REVIEWER_TEST_ERROR_TYPE=" + type(exc).__name__)
