@@ -3,24 +3,24 @@ name: Humshri Free-only live infrastructure inference dry-run
 on:
   push:
     branches:
-      - "feat/live-free-inference-dry-run-20261231"
+      - "feat/live-free-inference-dry-run-final-20261231"
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: humshri-live-inference-dry-run-20261231
+  group: humshri-live-inference-dry-run-final-20261231
   cancel-in-progress: true
 
 jobs:
   live-dry-run:
     if: >-
       github.repository == 'RelictSNG/Humshri-Build' &&
-      github.ref == 'refs/heads/feat/live-free-inference-dry-run-20261231' &&
+      github.ref == 'refs/heads/feat/live-free-inference-dry-run-final-20261231' &&
       github.event_name == 'push' &&
       github.run_attempt == 1 &&
-      false
+      github.sha == '7fba6c871230d8a3d49e3738ccd8382632437eea'
     name: Free-only live inference dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 12
