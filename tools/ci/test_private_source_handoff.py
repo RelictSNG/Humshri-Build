@@ -173,32 +173,16 @@ def main():
         workflow_run_attempt=1,
         job_id="888001",
     )
-    if result.get("status") != "stored" or calls != {"infer": 1, "revalidate": 3, "store": 1}:
-        raise SystemExit("private-source handoff stage contract failed")
-    if len(stored) != 1 or stored[0].get("applied") is not False:
-        raise SystemExit("synthetic sink did not receive exactly one unapplied proposal")
-    if len(comment_calls) != 1:
-        raise SystemExit("private comment adapter did not invoke the fake writer exactly once")
-    repository, number, comment_body = comment_calls[0]
-    marker = "<!-- HUMSHRI_PRIVATE_INFRA_PROPOSAL_V1 -->"
-    opening, closing = "```json\n", "\n```"
-    start = comment_body.find(opening)
-    end = comment_body.rfind(closing)
-    if repository != "RelictSNG/Humshri-GPT" or number != issue_number or marker not in comment_body or start < 0 or end <= start:
-        raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
-    try:
-        payload = json.loads(comment_body[start + len(opening):end])
-    except (ValueError, TypeError):
-        raise SystemExit("private comment adapter emitted invalid JSON")
-    encoded = payload.get("proposal") if isinstance(payload, dict) else None
-    if (payload.get("kind") != "humshri.infrastructure.developer.proposal"
-            or payload.get("repository") != repository or payload.get("issue_number") != number
-            or not isinstance(encoded, dict) or encoded.get("patch") != stored[0]["patch"]
-            or encoded.get("applied") is not False
-            or encoded.get("commands_run") is not False or encoded.get("tests_run") is not False):
-        raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
-    if "-VALUE = 1\n+VALUE = 2\n" not in stored[0].get("patch", ""):
-        raise SystemExit("actual private sandbox worker did not produce the expected synthetic patch")
+    if result.get("status") != "draft_ready" or calls != {"infer": 1, "revalidate": 3, "store": 0}:
+        raise SystemExit("Attestor/Draft Publisher pipeline stage contract failed")
+    if stored or comment_calls:
+        raise SystemExit("Draft Publisher path unexpectedly invoked the private sink")
+    publication = result.get("publication")
+    if (not isinstance(publication, dict) or publication.get("draft") is not True
+            or publication.get("auto_merge") is not False
+            or publication.get("task_acceptance_complete") is not False
+            or "physical_device_test" not in publication.get("body", "")):
+        raise SystemExit("Attestor/Draft Publisher did not preserve the pending external gate")
     # Exercise the fixed candidate test registry against real source bytes from
     # the exact private commit. This is a no-op candidate snapshot, not a
     # Developer patch; it proves the test runner can reconstruct and execute
