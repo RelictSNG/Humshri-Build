@@ -87,7 +87,8 @@ def validate_plan(plan: Any, request: Mapping[str, Any], envelope: Mapping[str, 
             or plan["source_sha"] != request["source_sha"]
             or envelope["source_sha"] != plan["source_sha"]):
         raise PlannerOutputError("planner_source_pin_mismatch")
-    if (plan["decision"] not in {"READY", "BLOCKED"}
+    if (not isinstance(plan["decision"], str)
+            or plan["decision"] not in {"READY", "BLOCKED"}
             or envelope["decision"] != plan["decision"]):
         raise PlannerOutputError("planner_decision_invalid")
     if envelope["issue_number"] != str(plan["issue_number"]):
