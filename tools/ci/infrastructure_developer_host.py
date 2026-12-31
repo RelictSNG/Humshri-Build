@@ -147,26 +147,31 @@ def run_sandbox_phase(
 
 def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> Mapping[str, Any]:
     wrapped = _sandbox_result(result, phase="request")
-    if set(wrapped) != {"schema_version", "phase", "request", "request_sha256"} or wrapped.get("schema_version") != 1:
+    if set(wrapped) != {"schema_version", "phase", "request", "request_sha256"} or type(wrapped.get("schema_version")) is not int or wrapped["schema_version"] != 1:
         raise HostBoundaryError("sandbox request envelope is invalid", safe_diagnostic_code="sandbox_request_invalid")
     request = wrapped.get("request")
     if not isinstance(request, Mapping):
         raise HostBoundaryError("sandbox request is missing", safe_diagnostic_code="sandbox_request_invalid")
     required = {"schema_version", "source_sha", "task_fingerprint", "source_manifest_sha256",
                 "messages", "tools", "tool_choice", "request_sha256"}
-    if set(request) != required or request.get("schema_version") != 1:
+    if set(request) != required or type(request.get("schema_version")) is not int or request["schema_version"] != 1:
         raise HostBoundaryError("sandbox request shape is invalid", safe_diagnostic_code="sandbox_request_invalid")
     base = {key: value for key, value in request.items() if key != "request_sha256"}
     actual_digest = _sha256(base)
     if (request.get("request_sha256") != actual_digest or wrapped.get("request_sha256") != actual_digest
-            or not isinstance(task, Mapping) or not isinstance(plan, Mapping)
+            or task.get("domain") != "infrastructure"
+            or task.get("repository") != "RelictSNG/Humshri-GPT"
+            or plan.get("domain") != "infrastructure"
+            or plan.get("decision") != "READY"
+            or plan.get("issue_number") != task.get("issue_number")
             or request.get("source_sha") != plan.get("source_sha")
+            or request.get("source_sha") != task.get("source_sha")
             or request.get("task_fingerprint") != plan.get("task_fingerprint")
             or not isinstance(request.get("source_sha"), str) or not _SHA40.fullmatch(request["source_sha"])
             or not isinstance(request.get("task_fingerprint"), str) or not _SHA256.fullmatch(request["task_fingerprint"])
             or not isinstance(request.get("source_manifest_sha256"), str) or not _SHA256.fullmatch(request["source_manifest_sha256"])
-            or not isinstance(request.get("messages"), list) or not request["messages"]
-            or not isinstance(request.get("tools"), list) or not request["tools"]
+            or not isinstance(request.get("messages"), list) or not 1 <= len(request["messages"]) <= 20
+            or not isinstance(request.get("tools"), list) or len(request["tools"]) != 1
             or request.get("tool_choice") != "required"):
         raise HostBoundaryError("sandbox request identity or digest is invalid", safe_diagnostic_code="sandbox_request_identity_invalid")
     return request
@@ -174,26 +179,58 @@ def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: 
 
 def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> tuple[Mapping[str, Any], str]:
     wrapped = _sandbox_result(result, phase="proposal")
-    if set(wrapped) != {"schema_version", "phase", "proposal", "proposal_sha256"} or wrapped.get("schema_version") != 1:
+    if set(wrapped) != {"schema_version", "phase", "proposal", "proposal_sha256"} or type(wrapped.get("schema_version")) is not int or wrapped["schema_version"] != 1:
         raise HostBoundaryError("sandbox proposal envelope is invalid", safe_diagnostic_code="sandbox_proposal_invalid")
     proposal = wrapped.get("proposal")
     proposal_digest = wrapped.get("proposal_sha256")
-    if not isinstance(proposal, Mapping) or not isinstance(proposal_digest, str) or not _SHA256.fullmatch(proposal_digest):
-        raise HostBoundaryError("sandbox proposal is missing", safe_diagnostic_code="sandbox_proposal_invalid")
-    if (_sha256(dict(proposal)) != proposal_digest
+    required = {
+        "schema_version", "domain", "repository", "issue_number", "issue_updated_at",
+        "task_fingerprint", "source_sha", "scope_paths", "source_paths",
+        "source_manifest", "source_manifest_sha256", "patch", "patch_sha256",
+        "validation", "applied", "commands_run", "tests_run",
+    }
+    if not isinstance(proposal, Mapping) or set(proposal) != required or not isinstance(proposal_digest, str) or not _SHA256.fullmatch(proposal_digest):
+        raise HostBoundaryError("sandbox proposal shape is invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    manifest = proposal.get("source_manifest")
+    scope = proposal.get("scope_paths")
+    sources = proposal.get("source_paths")
+    patch = proposal.get("patch")
+    if not isinstance(manifest, list) or not 1 <= len(manifest) <= 12 or not isinstance(scope, list) or not isinstance(sources, list):
+        raise HostBoundaryError("sandbox proposal manifest or paths are invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    manifest_paths = []
+    for row in manifest:
+        if (not isinstance(row, Mapping) or set(row) != {"path", "blob_sha", "sha256", "size"}
+                or not isinstance(row.get("path"), str)
+                or not isinstance(row.get("blob_sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", row["blob_sha"])
+                or not isinstance(row.get("sha256"), str) or not _SHA256.fullmatch(row["sha256"])
+                or isinstance(row.get("size"), bool) or not isinstance(row.get("size"), int)
+                or not 0 <= row["size"] <= 128 * 1024):
+            raise HostBoundaryError("sandbox source manifest row is invalid", safe_diagnostic_code="sandbox_proposal_manifest_invalid")
+        manifest_paths.append(row["path"])
+    expected_paths = sorted(set(plan.get("scope_paths", [])) | set(plan.get("source_paths", [])))
+    if (manifest_paths != sorted(manifest_paths) or len(set(manifest_paths)) != len(manifest_paths)
+            or manifest_paths != expected_paths):
+        raise HostBoundaryError("sandbox source manifest paths do not match the plan", safe_diagnostic_code="sandbox_proposal_manifest_invalid")
+    manifest_digest = _sha256(sorted(manifest, key=lambda row: row["path"]))
+    if (proposal.get("schema_version") != 1
             or proposal.get("domain") != "infrastructure"
             or proposal.get("repository") != task.get("repository")
             or proposal.get("issue_number") != task.get("issue_number")
+            or proposal.get("issue_updated_at") != task.get("updated_at")
             or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
             or proposal.get("source_sha") != plan.get("source_sha")
+            or proposal.get("scope_paths") != sorted(plan.get("scope_paths", []))
+            or proposal.get("source_paths") != sorted(plan.get("source_paths", []))
+            or proposal.get("source_manifest_sha256") != manifest_digest
+            or proposal.get("patch_sha256") != hashlib.sha256(patch.encode("utf-8")).hexdigest()
+            or _sha256(dict(proposal)) != proposal_digest
             or proposal.get("applied") is not False
             or proposal.get("commands_run") is not False
             or proposal.get("tests_run") is not False
-            or not isinstance(proposal.get("patch"), str) or not proposal["patch"]
-            or len(proposal["patch"].encode("utf-8")) > 256 * 1024):
+            or not isinstance(patch, str) or not patch or len(patch.encode("utf-8")) > 256 * 1024
+            or not isinstance(proposal.get("validation"), Mapping)):
         raise HostBoundaryError("sandbox proposal identity or no-write contract is invalid", safe_diagnostic_code="sandbox_proposal_identity_invalid")
     return proposal, proposal_digest
-
 
 def run_proposal_pipeline(
     task: Mapping[str, Any],
