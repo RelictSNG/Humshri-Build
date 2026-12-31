@@ -1160,7 +1160,6 @@ _CANDIDATE_TEST_REGISTRY = {
             "-v",
         ),
         "paths": (
-            "tests/__init__.py",
             "tests/agent_protocol/__init__.py",
             "tests/agent_runtime/__init__.py",
             "tools/agent_protocol/__init__.py",
@@ -1191,7 +1190,6 @@ _CANDIDATE_TEST_REGISTRY = {
             "tools/agent_runtime/infrastructure_issue_intake.py",
         ),
         "pinned_blobs": {
-            "tests/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
             "tests/agent_protocol/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
             "tests/agent_runtime/__init__.py": "2a79870e80b2a18e4d1a109365d3b97aa8ab0443",
             "tools/agent_protocol/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
