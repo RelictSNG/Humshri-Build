@@ -74,10 +74,10 @@ def make_pinned_git_fetcher(source_dir: str | Path, source_sha: str) -> Callable
             if tree_sha not in tree_cache:
                 raw = _git(root, "ls-tree", "-r", "-l", "-z", source_sha)
                 entries = []
-                for item in raw.split(b"\\0"):
+                for item in raw.split(b"\0"):
                     if not item:
                         continue
-                    metadata, raw_path = item.split(b"\\t", 1)
+                    metadata, raw_path = item.split(b"\t", 1)
                     mode, object_type, blob_sha, size_text = metadata.decode("ascii").split()
                     if object_type != "blob":
                         continue
