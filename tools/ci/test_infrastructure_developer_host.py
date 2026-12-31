@@ -173,6 +173,17 @@ class SandboxCommandTests(unittest.TestCase):
                     runner=lambda command, **kwargs: subprocess.CompletedProcess(command, 17, b"private patch", b"secret trace"),
                 )
             self.assertEqual(failed.exception.safe_diagnostic_code, "sandbox_process_failed")
+            with self.assertRaises(HostBoundaryError) as worker_failed:
+                run_sandbox_phase(
+                    source, {}, image=IMAGE,
+                    runner=lambda command, **kwargs: subprocess.CompletedProcess(
+                        command, 1,
+                        b'{"ok":false,"diagnostic_code":"infra_developer_context_invalid"}\\n',
+                        b"private traceback",
+                    ),
+                )
+            self.assertEqual(worker_failed.exception.safe_diagnostic_code, "infra_developer_context_invalid")
+            self.assertNotIn("private", str(worker_failed.exception))
             with self.assertRaises(HostBoundaryError) as timed_out:
                 def timeout(*args, **kwargs):
                     raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=b"private patch")
