@@ -19,7 +19,8 @@ jobs:
       github.repository == 'RelictSNG/Humshri-Build' &&
       github.ref == 'refs/heads/feat/live-free-inference-dry-run-20261231' &&
       github.event_name == 'push' &&
-      github.run_attempt == 1
+      github.run_attempt == 1 &&
+      false
     name: Free-only live inference dry-run
     runs-on: ubuntu-latest
     timeout-minutes: 12
