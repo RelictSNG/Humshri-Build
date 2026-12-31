@@ -1039,14 +1039,28 @@ def build_infrastructure_reviewer_envelope(
         raise HostBoundaryError("proposal candidate path manifest is invalid",
                                 safe_diagnostic_code="reviewer_candidate_paths_invalid")
     changed_paths = validation["files"]
-    if (not changed_paths or len(set(changed_paths)) != len(changed_paths)
+    if (not changed_paths or any(not isinstance(path, str) for path in changed_paths)
+            or len(set(changed_paths)) != len(changed_paths)
             or not set(changed_paths).issubset(set(plan["scope_paths"]))):
         raise HostBoundaryError("proposal changed paths exceed the exact task scope",
                                 safe_diagnostic_code="reviewer_candidate_paths_invalid")
     expected_candidate_digest = proposal.get("candidate_snapshot_sha256")
-    if (not isinstance(expected_candidate_digest, str) or not _SHA256.fullmatch(expected_candidate_digest)
+    expected_test_fields = {
+        "schema_version", "test_registry_id", "container_image_digest", "exit_code",
+        "tests_run", "log_sha256", "network_disabled", "secrets_mounted",
+        "candidate_mount_read_only", "candidate_snapshot_sha256",
+    }
+    registry_id = test_result.get("test_registry_id")
+    if (set(test_result) != expected_test_fields
+            or type(test_result.get("schema_version")) is not int or test_result["schema_version"] != 1
+            or not isinstance(registry_id, str) or registry_id not in _CANDIDATE_TEST_REGISTRY
+            or not isinstance(test_result.get("container_image_digest"), str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", test_result["container_image_digest"])
+            or type(test_result.get("exit_code")) is not int or test_result["exit_code"] != 0
+            or type(test_result.get("tests_run")) is not int or test_result["tests_run"] < 1
+            or not isinstance(test_result.get("log_sha256"), str) or not _SHA256.fullmatch(test_result["log_sha256"])
+            or not isinstance(expected_candidate_digest, str) or not _SHA256.fullmatch(expected_candidate_digest)
             or test_result.get("candidate_snapshot_sha256") != expected_candidate_digest
-            or test_result.get("exit_code") != 0
             or test_result.get("network_disabled") is not True
             or test_result.get("secrets_mounted") is not False
             or test_result.get("candidate_mount_read_only") is not True):
