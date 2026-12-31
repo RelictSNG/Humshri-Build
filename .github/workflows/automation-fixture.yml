@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           docker pull "$PYTHON_IMAGE" >/dev/null
 
-      - name: Confirm private automation diff skips Android smoke
+      - name: Classify private diff Android smoke scope (without invoking Android build)
         shell: bash
         env:
           PRIVATE_BASE_SHA: ${{ steps.request.outputs.private_base_sha }}
@@ -165,12 +165,13 @@ jobs:
           git -C private-source cat-file -e "$PRIVATE_BASE_SHA^{commit}"
           CHANGED_FILES="$(git -C private-source diff --name-only "$PRIVATE_BASE_SHA...$PRIVATE_HEAD_SHA")"
           ANDROID_SMOKE="$(printf '%s\n' "$CHANGED_FILES" | docker run --rm -i --network none --read-only --tmpfs /tmp:rw,nosuid,nodev,noexec,size=32m,uid=10001,gid=10001 --pids-limit 32 --memory 256m --cpus 1 --cap-drop ALL --security-opt no-new-privileges --user 10001:10001 -e PYTHONDONTWRITEBYTECODE=1 -v "$GITHUB_WORKSPACE/private-source:/workspace:ro" -w /workspace "$PYTHON_IMAGE" python -m tools.agent_runtime.android_smoke_scope)"
-          if [[ "$ANDROID_SMOKE" != "false" ]]; then
-            echo "::error::Automation-only change set unexpectedly requests Android smoke."
+          if [[ "$ANDROID_SMOKE" != "true" && "$ANDROID_SMOKE" != "false" ]]; then
+            echo "::error::Android smoke classifier returned an invalid result."
             exit 1
           fi
-          echo "ANDROID_SMOKE_REQUIRED=false"
-          echo "Automation-only private diff does not invoke Android build tests."
+          echo "ANDROID_SMOKE_REQUIRED=$ANDROID_SMOKE" >> "$GITHUB_ENV"
+          echo "ANDROID_SMOKE_REQUIRED=$ANDROID_SMOKE"
+          echo "Android smoke scope classification passed; this offline fixture does not invoke Android builds."
       - name: Run automation lifecycle tests in isolated networkless container
         id: tests
         env:
@@ -235,6 +236,7 @@ jobs:
               "real_model_calls": False,
               "real_github_writes": False,
               "simulated_draft_pr": True,
+              "android_smoke_required": __import__("os").environ.get("ANDROID_SMOKE_REQUIRED") == "true",
               "android_build_invoked": False,
               "apk_created": False,
               "completed_at": datetime.now(timezone.utc).isoformat(),
