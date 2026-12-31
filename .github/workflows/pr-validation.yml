@@ -13,6 +13,7 @@ on:
       - "feat/infrastructure-developer-reviewer-pipeline-*"
       - "feat/infrastructure-reviewer-diff-host-*"
       - "fix/infrastructure-reviewer-runtime-pins-*"
+      - "fix/attestor-publisher-clean-integration-*"
 
 permissions:
   contents: read
@@ -140,9 +141,9 @@ jobs:
           if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
-              "if: github.event_name == 'push' && github.ref == 'refs/heads/fix/infrastructure-reviewer-runtime-pins-20261231'",
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/fix/attestor-publisher-clean-integration-20261231'",
               "repository: RelictSNG/Humshri-GPT",
-              "ref: add273aa2e2c49a6eda08366bf2f94363c7dcfff",
+              "ref: 987caaaae78805a94d65329c0020fe331c5e04be",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
@@ -300,7 +301,7 @@ jobs:
           echo "PR validation passed; APK was built for verification only and was not published."
 
   private-source-handoff:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/infrastructure-reviewer-runtime-pins-20261231'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/attestor-publisher-clean-integration-20261231'
     name: Actual private worker with synthetic inference and sink
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -342,7 +343,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: add273aa2e2c49a6eda08366bf2f94363c7dcfff
+          ref: 987caaaae78805a94d65329c0020fe331c5e04be
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
