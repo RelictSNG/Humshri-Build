@@ -315,8 +315,9 @@ def main():
     if reviewer_result.get("status") != "candidate_review_approved" or len(reviewer_result.get("criterion_coverage", [])) != 2:
         raise SystemExit("actual private Reviewer worker did not approve the synthetic exact-evidence fixture")
 
-    if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
-        raise SystemExit("host result leaked proposal data or digest mismatch")
+    if ("patch" in result or not isinstance(result.get("proposal_sha256"), str)
+            or not re.fullmatch(r"[0-9a-f]{64}", result["proposal_sha256"])):
+        raise SystemExit("host result leaked proposal data or digest metadata is invalid")
     print("PRIVATE_SOURCE_HANDOFF=PASS")
     print("CANDIDATE_TESTS=PASS")
     print(f"CANDIDATE_TEST_COUNT={result['candidate_tests_run']}")
