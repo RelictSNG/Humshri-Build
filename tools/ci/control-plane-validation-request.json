@@ -1,7 +1,7 @@
 {
   "request_id": "validate-private-main-after-registry-fixture-tests-20270101",
   "source_ref": "main",
-  "expected_sha": "8127e5c6dddb59a0b441e814a3a7f7dac58a42ff",
+  "expected_sha": "0b0511d17965b4a1d22637b94514f166dc1ce126",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
