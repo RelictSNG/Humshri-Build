@@ -229,6 +229,25 @@ def run_sandbox_phase(
         raise HostBoundaryError("sandbox process failed", safe_diagnostic_code="sandbox_process_failed") from exc
 
     if getattr(completed, "returncode", None) != 0:
+        # The private worker emits a strict, content-free diagnostic envelope
+        # on stdout for handled failures. Preserve only its bounded enum code;
+        # never expose raw stdout/stderr, which may contain private material.
+        stdout = getattr(completed, "stdout", b"")
+        if (isinstance(stdout, bytes) and len(stdout) <= MAX_OUTPUT_BYTES
+                and stdout.endswith(b"\\n") and stdout.count(b"\\n") == 1):
+            try:
+                worker_failure = _strict_json(stdout[:-1])
+            except HostBoundaryError:
+                worker_failure = None
+            if (isinstance(worker_failure, dict)
+                    and set(worker_failure) == {"ok", "diagnostic_code"}
+                    and worker_failure.get("ok") is False
+                    and isinstance(worker_failure.get("diagnostic_code"), str)
+                    and re.fullmatch(r"infra_[a-z0-9_]{1,48}", worker_failure["diagnostic_code"])):
+                raise HostBoundaryError(
+                    "sandbox worker rejected the request (" + worker_failure["diagnostic_code"] + ")",
+                    safe_diagnostic_code=worker_failure["diagnostic_code"],
+                )
         # Never expose raw container stderr: it may contain private source or
         # model material. Map only known runtime failure classes to safe codes.
         stderr = getattr(completed, "stderr", b"")
