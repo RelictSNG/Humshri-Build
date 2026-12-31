@@ -49,7 +49,7 @@ jobs:
               raise SystemExit("Invalid exact private source SHA.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + value["source_sha"] + "\n")
-              output.write("run_tests=true\\n")
+              output.write("run_tests=true\n")
           PY
 
       - name: Checkout exact private source (read-only)
