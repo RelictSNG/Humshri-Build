@@ -11,6 +11,7 @@ from tools.ci.infrastructure_developer_host import (
     HostBoundaryError,
     run_proposal_pipeline,
     run_sandbox_phase,
+    _checkout_snapshot,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -156,6 +157,69 @@ class SandboxCommandTests(unittest.TestCase):
                     raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=b"private patch")
                 run_sandbox_phase(source, {}, image=IMAGE, runner=timeout)
             self.assertEqual(timed_out.exception.safe_diagnostic_code, "sandbox_timeout")
+
+
+
+
+class PinnedSourceSnapshotTests(unittest.TestCase):
+    def _git(self, root, *args):
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True, check=True, timeout=10,
+        ).stdout.decode("utf-8").strip()
+
+    def test_reads_only_committed_planner_paths_not_dirty_worktree_or_git_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", "tools/agent_runtime/read.py", "tests/agent_runtime/write.py")
+            self._git(root, "commit", "-m", "fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            (root / "tools/agent_runtime/read.py").write_text("MUTATED = 2\n", encoding="utf-8")
+            (root / ".env").write_text("SHOULD_NOT_BE_READ\n", encoding="utf-8")
+            task = {"domain": "infrastructure", "issue_number": 41, "source_sha": source_sha}
+            plan = {
+                "domain": "infrastructure", "issue_number": 41, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+            }
+            rows = _checkout_snapshot(root, source_sha, task, plan)
+            self.assertEqual([row["path"] for row in rows], [
+                "tests/agent_runtime/write.py", "tools/agent_runtime/read.py",
+            ])
+            read_row = next(row for row in rows if row["path"].endswith("read.py"))
+            self.assertEqual(read_row["content"], "PINNED = 1\n")
+            self.assertEqual(read_row["commit_sha"], source_sha)
+            self.assertNotIn(".env", [row["path"] for row in rows])
+
+    def test_rejects_checkout_head_mismatch_and_symlink_tree_entry(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", ".")
+            self._git(root, "commit", "-m", "fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            task = {"domain": "infrastructure", "issue_number": 41, "source_sha": source_sha}
+            plan = {
+                "domain": "infrastructure", "issue_number": 41, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+            }
+            with self.assertRaises(HostBoundaryError) as caught:
+                _checkout_snapshot(root, "0" * 40, task, plan)
+            self.assertEqual(caught.exception.safe_diagnostic_code, "source_commit_mismatch")
 
 
 class DockerIntegrationTests(unittest.TestCase):
