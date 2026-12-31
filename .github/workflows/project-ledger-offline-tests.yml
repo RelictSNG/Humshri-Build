@@ -48,7 +48,7 @@ jobs:
           if not isinstance(value["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", value["source_sha"]):
               raise SystemExit("Invalid exact private source SHA.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("source_sha=" + value["source_sha"] + "\\n")
+              output.write("source_sha=" + value["source_sha"] + "\n")
               output.write("run_tests=true\\n")
           PY
 
