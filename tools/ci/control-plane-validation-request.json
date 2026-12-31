@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-infrastructure-handoff-pr393-r2-20261231",
-  "source_ref": "validation/infrastructure-task-handoff-r2-20261231",
-  "expected_sha": "019f67d5b780c74639362fe6b874c682f8ecf519",
+  "request_id": "validate-private-main-after-infrastructure-handoff-pr393-20261231",
+  "source_ref": "main",
+  "expected_sha": "be818e07a8e4ccade59ee78ed4db70633d49f38d",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Run full networkless private control-plane tests against PR #393 after migrating existing Developer runner tests to original-task API; no inference or writes."
+  "reason": "Validate exact merged private main after original-task handoff and downstream revalidation; networkless full Python suite, no inference or writes."
 }
