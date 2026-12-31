@@ -207,6 +207,9 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
         task, plan, proposal, result = self._inputs()
         for changed, kwargs in (
             (dict(result, candidate_snapshot_sha256="f" * 64), {}),
+            (dict(result, exit_code=False), {}),
+            (dict(result, tests_run=True), {}),
+            (dict(result, test_registry_id="model-selected-command"), {}),
             (result, {"workflow_run_id": "0", "workflow_run_attempt": 2, "job_id": "987654321"}),
             (result, {"workflow_run_id": "123456789", "workflow_run_attempt": True, "job_id": "987654321"}),
         ):
