@@ -1,0 +1,88 @@
+name: Private Lease v2 CAS smoke (synthetic, self-cleaning)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/private-state-cas-smoke-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-private-state-cas-smoke
+  cancel-in-progress: false
+
+jobs:
+  synthetic-cas:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted Build source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate one-shot synthetic CAS request and exact source pin
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/private-state-cas-smoke-request.json").read_text(encoding="utf-8"))
+          pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("CAS_SMOKE_REQUEST_SCHEMA_INVALID")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"private-cas-smoke-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("CAS_SMOKE_REQUEST_ID_INVALID")
+          if type(request["enabled"]) is not bool:
+              raise SystemExit("CAS_SMOKE_REQUEST_FLAG_INVALID")
+          if request["source_sha"] != pipeline.get("source_sha") or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("CAS_SMOKE_SOURCE_PIN_MISMATCH")
+          if request["enabled"]:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("run_smoke=true\n")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("## Private Lease v2 synthetic CAS smoke\n\n")
+                  summary.write("- Synthetic issue number only; canonical task queue is not read.\n")
+                  summary.write("- No model inference, Project mutation, candidate patch or Android build.\n")
+                  summary.write("- Temporary lease is deleted and verified absent at the end.\n")
+          PY
+
+      - name: Checkout exact private runtime source (read-only)
+        if: steps.request.outputs.run_smoke == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ fromJSON('["' + '"]')[0] }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        if: steps.request.outputs.run_smoke == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: ""
+
+      - name: Exercise real private Contents CAS and self-clean synthetic lease
+        if: steps.request.outputs.run_smoke == 'true'
+        env:
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          GITHUB_RUN_ID: ${{ github.run_id }}
+          GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
+          GITHUB_REF: ${{ github.ref }}
+          PYTHONPATH: ${{ github.workspace }}/private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 tools/ci/private_state_cas_lease_smoke.py | tee "$RUNNER_TEMP/private-state-cas-smoke.log"
+          cat "$RUNNER_TEMP/private-state-cas-smoke.log" >> "$GITHUB_STEP_SUMMARY"
