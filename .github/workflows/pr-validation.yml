@@ -142,7 +142,7 @@ jobs:
           for required in (
               "if: github.event_name == 'push' && github.ref == 'refs/heads/fix/infrastructure-reviewer-runtime-pins-20261231'",
               "repository: RelictSNG/Humshri-GPT",
-              "ref: 31b29709d582a6da888c3173f634ec7fe444de5f",
+              "ref: 7f234d4c77b18783c62da55b2d92d0842357d019",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
@@ -361,8 +361,10 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C private-source rev-parse HEAD)" = "31b29709d582a6da888c3173f634ec7fe444de5f"
-          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "d76b832b70f350f1fb8db81eaec6a94240008012"
+          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "8559410bab3c263335b5a0eb14578977ed6ebbb0"
           test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_reviewer_contract.py)" = "183bcc9489fab6918a83b188b830a77bb8a27d55"
+          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_attestor.py)" = "4f6c8ab08a0bd6f64df33bfe5a8bbf65783d9ca4"
+          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_draft_publisher.py)" = "a6390c584d6c6c49be3620a9772fe8f14292e66f"
           python --version
           docker version
 
