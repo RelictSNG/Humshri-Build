@@ -1,9 +1,9 @@
 {
-  "private_source_sha": "f8b33f6715dc6ed3c06831a5ee60c25044631a9d",
+  "private_source_sha": "7405a6762d8f450b785aff9ef23257e3bdbc9f76",
   "schema_version": 1,
   "fixture_id": "humshri-automation-e2e-v1",
-  "private_source_ref": "main",
-  "private_base_sha": "a36d810d64c7e36d6f1d864621f14ebc1e52643b",
+  "private_source_ref": "candidate",
+  "private_base_sha": "f8b33f6715dc6ed3c06831a5ee60c25044631a9",
   "synthetic_base_ref": "ci/humshri-0045-baseline",
   "synthetic_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "suite": [
