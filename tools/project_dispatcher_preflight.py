@@ -37,7 +37,7 @@ LIFECYCLE_OPTIONS = {
     "Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"
 }
 EXPECTED_BASELINE_REF = "ci/humshri-0045-baseline"
-EXPECTED_PRIVATE_SOURCE_SHA = "8127e5c6dddb59a0b441e814a3a7f7dac58a42ff"
+EXPECTED_PRIVATE_SOURCE_SHA = "0b0511d17965b4a1d22637b94514f166dc1ce126"
 EXPECTED_REGISTRY_PATH = "PROJECT_MEMORY/PATCH_BACKLOG.md"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
