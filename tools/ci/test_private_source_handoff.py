@@ -277,7 +277,9 @@ def main():
         "repository": reviewer_task["repository"], "issue_number": reviewer_task["issue_number"],
         "issue_updated_at": reviewer_task["updated_at"], "task_fingerprint": reviewer_fingerprint,
         "source_sha": source_sha, "acceptance_criteria": criteria, "external_gate_ids": gates,
-        "candidate_snapshot_sha256": candidate_digest, "patch_sha256": "f" * 64,
+        "candidate_snapshot_sha256": candidate_digest,
+        "patch": "diff --git a/tests/agent_runtime/test_infrastructure_reviewer_contract.py b/tests/agent_runtime/test_infrastructure_reviewer_contract.py\\n+candidate change\\n",
+        "patch_sha256": hashlib.sha256(b"diff --git a/tests/agent_runtime/test_infrastructure_reviewer_contract.py b/tests/agent_runtime/test_infrastructure_reviewer_contract.py\\n+candidate change\\n").hexdigest(),
         "validation": {"files": reviewer_scope, "changed_files": len(reviewer_scope)},
         "applied": False, "commands_run": False, "tests_run": False,
     }
@@ -324,7 +326,7 @@ def main():
             reviewer_infer=lambda envelope: json.dumps(raw_review, ensure_ascii=False, separators=(",", ":")),
             workflow_run_id="777001", workflow_run_attempt=1, job_id="888001",
         )
-    if reviewer_result.get("status") != "approved" or len(reviewer_result.get("criterion_coverage", [])) != 2:
+    if reviewer_result.get("status") != "candidate_review_approved" or len(reviewer_result.get("criterion_coverage", [])) != 2:
         raise SystemExit("actual private Reviewer worker did not approve the synthetic exact-evidence fixture")
 
     if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
