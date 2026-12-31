@@ -317,7 +317,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         report = build_preflight_report(
             project(),
             [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
-            lambda _number: "open",
+            lambda _number: issue_observation(),
             registry_snapshot(),
         )
         self.assertEqual(report["ready_manifest_validated_count"], 1)
