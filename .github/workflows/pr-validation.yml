@@ -4,12 +4,16 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches:
+      - "feat/infrastructure-developer-host-sandbox-*"
 
 permissions:
   contents: read
 
 concurrency:
-  group: pr-validation-${{ github.event.pull_request.number }}
+  # v2 isolates new public-runner attempts from stale queued jobs under the old group key.
+  group: pr-validation-public-v2-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -27,11 +31,14 @@ jobs:
       - name: Detect whether Android build validation is needed
         id: android-changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "$BASE_SHA" ]]; then
+            BASE_SHA="$(git merge-base origin/main "$HEAD_SHA")"
+          fi
           changed_files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           printf '%s\n' "$changed_files"
           if grep -Eq '^(app/|gradle/|build[.]gradle([.]kts)?$|settings[.]gradle([.]kts)?$|gradle[.]properties$|buildSrc/|build-logic/|local-maven/|tools/patch_geckoview_aar[.]py$|GECKOVIEW_PATCH_INFO[.]txt$)' <<<"$changed_files"; then
@@ -39,6 +46,32 @@ jobs:
           else
             echo "android_changed=false" >> "$GITHUB_OUTPUT"
           fi
+          if grep -Eq '^(tools/ci/infrastructure_developer_host[.]py|tools/ci/test_infrastructure_developer_host[.]py|tools/ci/private_issue_comment_sink[.]py|tools/ci/test_private_issue_comment_sink[.]py|[.]github/workflows/pr-validation[.]yml)$' <<<"$changed_files"; then
+            echo "host_boundary_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "host_boundary_changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Prepare pinned Python sandbox runtime
+        if: steps.android-changes.outputs.host_boundary_changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker version
+          docker pull --quiet python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+      - name: Verify anonymous pinned trusted-host fetch
+        if: steps.android-changes.outputs.host_boundary_changed == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          temp_dir="$(mktemp -d)"
+          git -C "$temp_dir" init
+          git -C "$temp_dir" remote add origin https://github.com/RelictSNG/Humshri-Build.git
+          GIT_TERMINAL_PROMPT=0 git -C "$temp_dir" -c credential.helper= -c http.extraheader= fetch --no-tags --depth=1 origin 57ff1a43d3aae0f838a77e9deefc691e265af156
+          git -C "$temp_dir" checkout --detach FETCH_HEAD
+          test "$(git -C "$temp_dir" rev-parse HEAD)" = "57ff1a43d3aae0f838a77e9deefc691e265af156"
+          rm -rf "$temp_dir"
 
       - name: Validate GeckoView content scripts
         shell: bash
@@ -54,9 +87,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/ci/gradle_failure_diagnostics.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py tools/ci/verify_humshri_approval_environment.py tests/test_verify_humshri_approval_environment.py
+          python3 -m py_compile tools/ci/infrastructure_developer_host.py tools/ci/test_infrastructure_developer_host.py tools/ci/private_issue_comment_sink.py tools/ci/test_private_issue_comment_sink.py tools/ci/test_private_source_handoff.py tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/ci/gradle_failure_diagnostics.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py tools/ci/verify_humshri_approval_environment.py tests/test_verify_humshri_approval_environment.py
           node --check cloudflare/repository-guardian-worker/src/index.js
-          python3 -m unittest tools.test_android_emulator_smoke tools.ci.test_public_agent_pipeline
+          HUMSHRI_DOCKER_INTEGRATION=1 python3 -m unittest tools.ci.test_infrastructure_developer_host tools.ci.test_private_issue_comment_sink tools.test_android_emulator_smoke tools.ci.test_public_agent_pipeline
           python3 -m unittest discover -s tests -p 'test_gradle_failure_diagnostics.py' -v
           python3 -m unittest discover -s tests -p 'test_repository_guardian.py' -v
           python3 -m unittest discover -s tests -p 'test_project_*.py' -v
@@ -94,6 +127,31 @@ jobs:
               raise SystemExit("TCG/Linux acceleration overrides must not be used on macOS Hypervisor")
           if 'timeout=300' not in smoke_script:
               raise SystemExit("exact APK installation timeout must remain 300 seconds")
+          private_handoff = Path(".github/workflows/pr-validation.yml").read_text(encoding="utf-8")
+          handoff_job = private_handoff.rsplit("  private-source-handoff:", 1)[1]
+          escaped_expression = chr(92) + chr(36) + "{{"
+          escaped_bash_variable = chr(92) + chr(36) + "{SOURCE_READ_TOKEN"
+          if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
+              raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
+          for required in (
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'",
+              "repository: RelictSNG/Humshri-GPT",
+              "ref: c5dd67f42bbcb36a18349ab628b568041bc34008",
+              "secrets.HUMSHRI_SOURCE_READ_TOKEN",
+              "persist-credentials: false",
+              "PRIVATE_SOURCE_HANDOFF",
+              "SYNTHETIC_INFERENCE_CALLS",
+              "run: python -m tools.ci.test_private_source_handoff",
+          ):
+              if required not in handoff_job and required not in Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8"):
+                  raise SystemExit("private-source handoff gate contract missing: " + required)
+          for forbidden in ("HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "contents: write"):
+              if forbidden in handoff_job:
+                  raise SystemExit("private-source handoff must not contain: " + forbidden)
+          private_handoff_script = Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8")
+          for forbidden in ("HUMSHRI_SOURCE_READ_TOKEN", "HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN"):
+              if forbidden in private_handoff_script:
+                  raise SystemExit("synthetic private-source harness must not access credentials: " + forbidden)
           control_plane = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
           expected_suite_binding = "SUITE: " + chr(36) + "{{ steps.request.outputs.suite }}"
           if expected_suite_binding not in control_plane:
@@ -151,7 +209,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml .github/workflows/pr-validation.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
@@ -234,3 +292,85 @@ jobs:
           python3 tools/patch_geckoview_aar.py --verify-apk "$APK" --info GECKOVIEW_PATCH_INFO.txt
           python3 tools/verify_junit_reports.py app/build/test-results/testDebugUnitTest --min-tests 1 --output /tmp/junit-summary.json
           echo "PR validation passed; APK was built for verification only and was not published."
+
+  private-source-handoff:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'
+    name: Actual private worker with synthetic inference and sink
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout trusted host source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify read-only private source access
+        id: source-auth
+        env:
+          SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ -z "${SOURCE_READ_TOKEN:-}" ]]; then
+            echo "authorized=false" >> "$GITHUB_OUTPUT"
+            echo "http_status=missing" >> "$GITHUB_OUTPUT"
+            echo "PRIVATE_SOURCE_READ_HTTP_STATUS=missing" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
+            --header "Authorization: Bearer $SOURCE_READ_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            --header "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/RelictSNG/Humshri-GPT/contents/tools/agent_runtime/infrastructure_developer_sandbox.py?ref=c5dd67f42bbcb36a18349ab628b568041bc34008")"
+          if [[ "$status" == "200" ]]; then
+            echo "authorized=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "authorized=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "http_status=$status" >> "$GITHUB_OUTPUT"
+          echo "PRIVATE_SOURCE_READ_HTTP_STATUS=$status" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Checkout exact private source commit
+        if: steps.source-auth.outputs.authorized == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: c5dd67f42bbcb36a18349ab628b568041bc34008
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Python
+        if: steps.source-auth.outputs.authorized == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify pinned private source and sandbox runtime
+        if: steps.source-auth.outputs.authorized == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C private-source rev-parse HEAD)" = "c5dd67f42bbcb36a18349ab628b568041bc34008"
+          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "eff910c1c6caff1ed8779e50cd7b4c39185016b2"
+          python --version
+          docker version
+
+      - name: Prepare pinned networkless sandbox image
+        if: steps.source-auth.outputs.authorized == 'true'
+        run: docker pull --quiet python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+      - name: Run actual private-source handoff with synthetic adapters
+        if: steps.source-auth.outputs.authorized == 'true'
+        env:
+          HUMSHRI_PRIVATE_SOURCE_PATH: ${{ github.workspace }}/private-source
+        run: python -m tools.ci.test_private_source_handoff
+
+      - name: Record read-only source access blocker
+        if: steps.source-auth.outputs.authorized != 'true'
+        shell: bash
+        run: echo "PRIVATE_SOURCE_HANDOFF=BLOCKED_READ_ONLY_ACCESS" >> "$GITHUB_STEP_SUMMARY"
+

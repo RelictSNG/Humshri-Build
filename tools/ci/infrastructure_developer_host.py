@@ -1,0 +1,741 @@
+"""Trusted-host orchestration for the isolated Infrastructure Developer.
+
+This module belongs in the public Build repository. It never imports private
+source code. The only private code it executes is the fixed JSON worker inside
+a hardened Docker container. Provider and private-sink callbacks stay on the
+trusted host and are injected explicitly.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import selectors
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+from typing import Any, Callable, Mapping
+
+MAX_ENVELOPE_BYTES = 1024 * 1024
+MAX_OUTPUT_BYTES = 1024 * 1024
+SANDBOX_TIMEOUT_SECONDS = 60
+_IMAGE_DIGEST = re.compile(r"^[A-Za-z0-9._/:+-]+@sha256:[0-9a-f]{64}$")
+_SHA40 = re.compile(r"^[0-9a-f]{40}$")
+_SHA256 = re.compile(r"^[0-9a-f]{64}$")
+
+
+class HostBoundaryError(RuntimeError):
+    """Fail-closed host/sandbox boundary error with a safe public code."""
+
+    def __init__(self, message: str, *, safe_diagnostic_code: str) -> None:
+        super().__init__(message)
+        if not isinstance(safe_diagnostic_code, str) or not re.fullmatch(r"[a-z0-9_]{1,48}", safe_diagnostic_code):
+            safe_diagnostic_code = "host_boundary_failed"
+        self.safe_diagnostic_code = safe_diagnostic_code
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON key")
+        result[key] = value
+    return result
+
+
+def _strict_json(raw: bytes) -> Any:
+    try:
+        return json.loads(
+            raw.decode("utf-8"),
+            object_pairs_hook=_unique_object,
+            parse_constant=lambda _: (_ for _ in ()).throw(ValueError("invalid JSON constant")),
+        )
+    except (UnicodeError, ValueError, RecursionError) as exc:
+        raise HostBoundaryError("sandbox output is not strict JSON", safe_diagnostic_code="sandbox_output_invalid") from exc
+
+
+def _canonical_bytes(value: Any) -> bytes:
+    try:
+        return json.dumps(
+            value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise HostBoundaryError("host envelope is not bounded JSON data", safe_diagnostic_code="host_envelope_invalid") from exc
+
+
+def _sha256(value: Any) -> str:
+    return hashlib.sha256(_canonical_bytes(value)).hexdigest()
+
+
+def _sandbox_result(value: Any, *, phase: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping) or set(value) != {"ok", "result"} or value.get("ok") is not True:
+        raise HostBoundaryError("sandbox rejected the envelope", safe_diagnostic_code="sandbox_rejected")
+    result = value.get("result")
+    if not isinstance(result, Mapping) or result.get("phase") != phase:
+        raise HostBoundaryError("sandbox returned the wrong phase", safe_diagnostic_code="sandbox_phase_mismatch")
+    return result
+
+
+class _BoundedOutputOverflow(Exception):
+    pass
+
+
+def _run_bounded_process(command: list[str], payload: bytes, timeout: int) -> subprocess.CompletedProcess:
+    """Run Docker with bounded stdin/stdout/stderr memory and a wall-clock deadline."""
+    process = subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        close_fds=True,
+    )
+    selector = selectors.DefaultSelector()
+    stdout = bytearray()
+    stderr = bytearray()
+    pending = memoryview(payload)
+    deadline = time.monotonic() + timeout
+    streams = {
+        "stdin": process.stdin,
+        "stdout": process.stdout,
+        "stderr": process.stderr,
+    }
+    try:
+        for name, stream in streams.items():
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_WRITE if name == "stdin" else selectors.EVENT_READ, name)
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout, output=bytes(stdout), stderr=bytes(stderr))
+            events = selector.select(remaining)
+            if not events:
+                raise subprocess.TimeoutExpired(command, timeout, output=bytes(stdout), stderr=bytes(stderr))
+            for key, _ in events:
+                name = key.data
+                stream = key.fileobj
+                if name == "stdin":
+                    if not pending:
+                        selector.unregister(stream)
+                        stream.close()
+                        continue
+                    try:
+                        written = os.write(stream.fileno(), pending[:65536])
+                    except BlockingIOError:
+                        continue
+                    except (BrokenPipeError, OSError):
+                        selector.unregister(stream)
+                        stream.close()
+                        pending = memoryview(b"")
+                    else:
+                        pending = pending[written:]
+                        if not pending:
+                            selector.unregister(stream)
+                            stream.close()
+                    continue
+                try:
+                    chunk = os.read(stream.fileno(), 65536)
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    selector.unregister(stream)
+                    stream.close()
+                elif name == "stdout":
+                    if len(stdout) + len(chunk) > MAX_OUTPUT_BYTES:
+                        raise _BoundedOutputOverflow()
+                    stdout.extend(chunk)
+                else:
+                    stderr.extend(chunk)
+                    if len(stderr) > 8192:
+                        del stderr[:-8192]
+        remaining = max(0.01, deadline - time.monotonic())
+        returncode = process.wait(timeout=remaining)
+        return subprocess.CompletedProcess(command, returncode, bytes(stdout), bytes(stderr))
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+    except _BoundedOutputOverflow as exc:
+        process.kill()
+        process.wait()
+        raise HostBoundaryError("sandbox stdout exceeded the byte limit",
+                                safe_diagnostic_code="sandbox_output_too_large") from exc
+    except Exception:
+        process.kill()
+        process.wait()
+        raise
+    finally:
+        selector.close()
+        for stream in streams.values():
+            if stream is not None and not stream.closed:
+                stream.close()
+
+
+def run_sandbox_phase(
+    source_dir: str | Path,
+    envelope: Mapping[str, Any],
+    *,
+    image: str,
+    runner: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Run the fixed private JSON worker in a pinned, networkless container."""
+    if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
+        raise HostBoundaryError("sandbox image must be pinned by SHA-256 digest", safe_diagnostic_code="sandbox_image_unpinned")
+    if not isinstance(envelope, Mapping):
+        raise HostBoundaryError("sandbox envelope must be an object", safe_diagnostic_code="host_envelope_invalid")
+    payload = _canonical_bytes(dict(envelope))
+    if len(payload) > MAX_ENVELOPE_BYTES:
+        raise HostBoundaryError("sandbox input exceeds the byte limit", safe_diagnostic_code="sandbox_input_too_large")
+
+    try:
+        source = Path(source_dir).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise HostBoundaryError("private source directory is unavailable", safe_diagnostic_code="sandbox_source_unavailable") from exc
+    if not source.is_dir() or any(ch in str(source) for ch in (",", "\n", "\r")):
+        raise HostBoundaryError("private source mount path is invalid", safe_diagnostic_code="sandbox_source_unavailable")
+
+    command = [
+        "docker", "run", "--rm", "--interactive",
+        "--network", "none",
+        "--read-only",
+        "--cap-drop=ALL",
+        "--security-opt=no-new-privileges",
+        "--pids-limit=64",
+        "--memory=512m",
+        "--cpus=1",
+        "--user=65532:65532",
+        "--ulimit", "nofile=64:64",
+        "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m",
+        "--mount", f"type=bind,source={source},target=/workspace,readonly",
+        "--workdir", "/workspace",
+        "--env", "PYTHONDONTWRITEBYTECODE=1",
+        image,
+        "python3", "-m", "tools.agent_runtime.infrastructure_developer_sandbox",
+    ]
+    try:
+        if runner is None:
+            completed = _run_bounded_process(command, payload, SANDBOX_TIMEOUT_SECONDS)
+        else:
+            completed = runner(
+                command,
+                input=payload,
+                capture_output=True,
+                timeout=SANDBOX_TIMEOUT_SECONDS,
+                check=False,
+            )
+    except subprocess.TimeoutExpired as exc:
+        raise HostBoundaryError("sandbox execution timed out", safe_diagnostic_code="sandbox_timeout") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("sandbox process could not be started", safe_diagnostic_code="sandbox_process_failed") from exc
+    except Exception as exc:
+        raise HostBoundaryError("sandbox process failed", safe_diagnostic_code="sandbox_process_failed") from exc
+
+    if getattr(completed, "returncode", None) != 0:
+        # The private worker emits a strict, content-free diagnostic envelope
+        # on stdout for handled failures. Preserve only its bounded enum code;
+        # never expose raw stdout/stderr, which may contain private material.
+        stdout = getattr(completed, "stdout", b"")
+        if (isinstance(stdout, bytes) and len(stdout) <= MAX_OUTPUT_BYTES
+                and stdout.endswith(b"\n") and stdout.count(b"\n") == 1):
+            try:
+                worker_failure = _strict_json(stdout[:-1])
+            except HostBoundaryError:
+                worker_failure = None
+            if (isinstance(worker_failure, dict)
+                    and set(worker_failure) == {"ok", "diagnostic_code"}
+                    and worker_failure.get("ok") is False
+                    and isinstance(worker_failure.get("diagnostic_code"), str)
+                    and re.fullmatch(r"infra_[a-z0-9_]{1,48}", worker_failure["diagnostic_code"])):
+                raise HostBoundaryError(
+                    "sandbox worker rejected the request (" + worker_failure["diagnostic_code"] + ")",
+                    safe_diagnostic_code=worker_failure["diagnostic_code"],
+                )
+        # Never expose raw container stderr: it may contain private source or
+        # model material. Map only known runtime failure classes to safe codes.
+        stderr = getattr(completed, "stderr", b"")
+        returncode = getattr(completed, "returncode", None)
+        diagnostic = {
+            1: "sandbox_worker_failed",
+            125: "sandbox_docker_runtime_failed",
+            126: "sandbox_exec_denied",
+            127: "sandbox_command_missing",
+            137: "sandbox_process_killed",
+        }.get(returncode, "sandbox_process_failed")
+        if isinstance(stderr, bytes):
+            # Only fixed diagnostic enums from the synthetic integration fixture are accepted.
+            markers = re.findall(
+                rb"^HUMSHRI_SANDBOX_DIAGNOSTIC=(network_probe|readonly_probe|tmpfs_probe|environment_probe|module_startup|unknown)$",
+                stderr, flags=re.MULTILINE,
+            )
+            if len(markers) == 1:
+                diagnostic = "sandbox_probe_" + markers[0].decode("ascii")
+        raise HostBoundaryError(
+            "sandbox process returned a non-zero status (" + diagnostic + ")",
+            safe_diagnostic_code=diagnostic,
+        )
+    stdout = getattr(completed, "stdout", None)
+    if not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
+        raise HostBoundaryError("sandbox output is missing or oversized", safe_diagnostic_code="sandbox_output_too_large")
+    if not stdout.endswith(b"\n") or stdout.count(b"\n") != 1:
+        raise HostBoundaryError("sandbox output must contain exactly one JSON line", safe_diagnostic_code="sandbox_output_invalid")
+    decoded = _strict_json(stdout[:-1])
+    if not isinstance(decoded, dict) or decoded.get("ok") is not True:
+        raise HostBoundaryError("sandbox rejected the request", safe_diagnostic_code="sandbox_rejected")
+    if set(decoded) != {"ok", "result"} or not isinstance(decoded.get("result"), dict):
+        raise HostBoundaryError("sandbox output envelope is invalid", safe_diagnostic_code="sandbox_output_invalid")
+    return decoded
+
+
+def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> Mapping[str, Any]:
+    wrapped = _sandbox_result(result, phase="request")
+    if set(wrapped) != {"schema_version", "phase", "request", "request_sha256"} or type(wrapped.get("schema_version")) is not int or wrapped["schema_version"] != 1:
+        raise HostBoundaryError("sandbox request envelope is invalid", safe_diagnostic_code="sandbox_request_invalid")
+    request = wrapped.get("request")
+    if not isinstance(request, Mapping):
+        raise HostBoundaryError("sandbox request is missing", safe_diagnostic_code="sandbox_request_invalid")
+    required = {"schema_version", "source_sha", "task_fingerprint", "source_manifest_sha256",
+                "messages", "tools", "tool_choice", "request_sha256"}
+    if set(request) != required or type(request.get("schema_version")) is not int or request["schema_version"] != 1:
+        raise HostBoundaryError("sandbox request shape is invalid", safe_diagnostic_code="sandbox_request_invalid")
+    base = {key: value for key, value in request.items() if key != "request_sha256"}
+    actual_digest = _sha256(base)
+    if (request.get("request_sha256") != actual_digest or wrapped.get("request_sha256") != actual_digest
+            or task.get("domain") != "infrastructure"
+            or task.get("repository") != "RelictSNG/Humshri-GPT"
+            or plan.get("domain") != "infrastructure"
+            or plan.get("decision") != "READY"
+            or plan.get("issue_number") != task.get("issue_number")
+            or request.get("source_sha") != plan.get("source_sha")
+            or request.get("source_sha") != task.get("source_sha")
+            or request.get("task_fingerprint") != plan.get("task_fingerprint")
+            or not isinstance(request.get("source_sha"), str) or not _SHA40.fullmatch(request["source_sha"])
+            or not isinstance(request.get("task_fingerprint"), str) or not _SHA256.fullmatch(request["task_fingerprint"])
+            or not isinstance(request.get("source_manifest_sha256"), str) or not _SHA256.fullmatch(request["source_manifest_sha256"])
+            or not isinstance(request.get("messages"), list) or not 1 <= len(request["messages"]) <= 20
+            or not isinstance(request.get("tools"), list) or len(request["tools"]) != 1
+            or request.get("tool_choice") != "required"):
+        raise HostBoundaryError("sandbox request identity or digest is invalid", safe_diagnostic_code="sandbox_request_identity_invalid")
+    return request
+
+
+def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> tuple[Mapping[str, Any], str]:
+    wrapped = _sandbox_result(result, phase="proposal")
+    if set(wrapped) != {"schema_version", "phase", "proposal", "proposal_sha256"} or type(wrapped.get("schema_version")) is not int or wrapped["schema_version"] != 1:
+        raise HostBoundaryError("sandbox proposal envelope is invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    proposal = wrapped.get("proposal")
+    proposal_digest = wrapped.get("proposal_sha256")
+    required = {
+        "schema_version", "domain", "repository", "issue_number", "issue_updated_at",
+        "task_fingerprint", "source_sha", "scope_paths", "source_paths",
+        "source_manifest", "source_manifest_sha256", "patch", "patch_sha256",
+        "validation", "applied", "commands_run", "tests_run",
+    }
+    if not isinstance(proposal, Mapping) or set(proposal) != required or not isinstance(proposal_digest, str) or not _SHA256.fullmatch(proposal_digest):
+        raise HostBoundaryError("sandbox proposal shape is invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    manifest = proposal.get("source_manifest")
+    scope = proposal.get("scope_paths")
+    sources = proposal.get("source_paths")
+    patch = proposal.get("patch")
+    if (not isinstance(manifest, list) or not 1 <= len(manifest) <= 12
+            or not isinstance(scope, list) or not isinstance(sources, list)
+            or not isinstance(patch, str) or not patch):
+        raise HostBoundaryError("sandbox proposal manifest, paths, or patch are invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    try:
+        patch_raw = patch.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise HostBoundaryError("sandbox patch is not valid UTF-8", safe_diagnostic_code="sandbox_proposal_invalid") from exc
+    if len(patch_raw) > 256 * 1024:
+        raise HostBoundaryError("sandbox patch exceeds the host byte limit", safe_diagnostic_code="sandbox_proposal_invalid")
+    manifest_paths = []
+    for row in manifest:
+        if (not isinstance(row, Mapping) or set(row) != {"path", "blob_sha", "sha256", "size"}
+                or not isinstance(row.get("path"), str)
+                or not isinstance(row.get("blob_sha"), str) or not re.fullmatch(r"[0-9a-f]{40}", row["blob_sha"])
+                or not isinstance(row.get("sha256"), str) or not _SHA256.fullmatch(row["sha256"])
+                or isinstance(row.get("size"), bool) or not isinstance(row.get("size"), int)
+                or not 0 <= row["size"] <= 128 * 1024):
+            raise HostBoundaryError("sandbox source manifest row is invalid", safe_diagnostic_code="sandbox_proposal_manifest_invalid")
+        manifest_paths.append(row["path"])
+    expected_paths = sorted(set(plan.get("scope_paths", [])) | set(plan.get("source_paths", [])))
+    if (manifest_paths != sorted(manifest_paths) or len(set(manifest_paths)) != len(manifest_paths)
+            or manifest_paths != expected_paths):
+        raise HostBoundaryError("sandbox source manifest paths do not match the plan", safe_diagnostic_code="sandbox_proposal_manifest_invalid")
+    manifest_digest = _sha256(sorted(manifest, key=lambda row: row["path"]))
+    if (proposal.get("schema_version") != 1
+            or proposal.get("domain") != "infrastructure"
+            or proposal.get("repository") != task.get("repository")
+            or proposal.get("issue_number") != task.get("issue_number")
+            or proposal.get("issue_updated_at") != task.get("updated_at")
+            or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
+            or proposal.get("source_sha") != plan.get("source_sha")
+            or proposal.get("scope_paths") != sorted(plan.get("scope_paths", []))
+            or proposal.get("source_paths") != sorted(plan.get("source_paths", []))
+            or proposal.get("source_manifest_sha256") != manifest_digest
+            or proposal.get("patch_sha256") != hashlib.sha256(patch_raw).hexdigest()
+            or _sha256(dict(proposal)) != proposal_digest
+            or proposal.get("applied") is not False
+            or proposal.get("commands_run") is not False
+            or proposal.get("tests_run") is not False
+            or not isinstance(proposal.get("validation"), Mapping)):
+        raise HostBoundaryError("sandbox proposal identity or no-write contract is invalid", safe_diagnostic_code="sandbox_proposal_identity_invalid")
+    return proposal, proposal_digest
+
+def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -> None:
+    """Reject unauthorized plan paths before reading or mounting any private source."""
+    task_fields = {
+        "repository", "issue_number", "state", "labels", "source_url", "updated_at",
+        "title", "body", "source_sha", "scope_paths", "source_paths", "domain",
+    }
+    plan_fields = {
+        "domain", "issue_number", "source_sha", "decision", "scope_paths",
+        "source_paths", "task_fingerprint", "summary", "block_reason_code",
+    }
+    if (not isinstance(task, Mapping) or set(task) != task_fields
+            or not isinstance(plan, Mapping) or set(plan) != plan_fields):
+        raise HostBoundaryError("task or plan shape is invalid", safe_diagnostic_code="host_task_plan_invalid")
+    number = task.get("issue_number")
+    if (task.get("domain") != "infrastructure"
+            or task.get("repository") != "RelictSNG/Humshri-GPT"
+            or type(number) is not int or not 1 <= number <= 2**31 - 1
+            or task.get("state") != "open"
+            or task.get("source_url") != f"https://github.com/RelictSNG/Humshri-GPT/issues/{number}"
+            or not isinstance(task.get("title"), str) or not 1 <= len(task["title"]) <= 256 or not task["title"].startswith("[INFRA-PLANNER] ")
+            or not isinstance(task.get("body"), str) or len(task["body"]) > 20_000
+            or not isinstance(task.get("updated_at"), str) or not 1 <= len(task["updated_at"]) <= 64
+            or not isinstance(task.get("labels"), list)
+            or any(not isinstance(label, str) for label in task["labels"])
+            or not {"documentation", "github_actions"}.issubset(set(task["labels"]))
+            or {"agent-task", "ai-ready"}.intersection(set(task["labels"]))):
+        raise HostBoundaryError("task identity or infrastructure authorization is invalid",
+                                safe_diagnostic_code="host_task_identity_invalid")
+    source_sha = task.get("source_sha")
+    if not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha):
+        raise HostBoundaryError("task source pin is invalid", safe_diagnostic_code="host_task_source_invalid")
+    task_scope, task_reads = task.get("scope_paths"), task.get("source_paths")
+    plan_scope, plan_reads = plan.get("scope_paths"), plan.get("source_paths")
+    if (not isinstance(task_scope, list) or not 1 <= len(task_scope) <= 20
+            or not isinstance(task_reads, list) or not 1 <= len(task_reads) <= 4
+            or not isinstance(plan_scope, list) or not 1 <= len(plan_scope) <= 20
+            or not isinstance(plan_reads, list) or not 1 <= len(plan_reads) <= 4):
+        raise HostBoundaryError("task or plan path bounds are invalid", safe_diagnostic_code="host_task_scope_invalid")
+    task_scope = [_source_path(path) for path in task_scope]
+    task_reads = [_source_path(path) for path in task_reads]
+    plan_scope = [_source_path(path) for path in plan_scope]
+    plan_reads = [_source_path(path) for path in plan_reads]
+    if (len(set(task_scope)) != len(task_scope) or len(set(task_reads)) != len(task_reads)
+            or len(set(plan_scope)) != len(plan_scope) or len(set(plan_reads)) != len(plan_reads)
+            or set(task_scope).intersection(task_reads)
+            or set(plan_scope).intersection(plan_reads)
+            or not set(plan_scope).issubset(task_scope)
+            or not set(plan_reads).issubset(task_reads)
+            or _SANDBOX_WORKER_PATH in set(plan_scope + plan_reads)):
+        raise HostBoundaryError("plan exceeds the exact task-authorized source/write scope",
+                                safe_diagnostic_code="host_task_scope_invalid")
+    if (plan.get("domain") != "infrastructure" or plan.get("issue_number") != number
+            or plan.get("source_sha") != source_sha or plan.get("decision") != "READY"
+            or plan.get("block_reason_code") != "none"
+            or not isinstance(plan.get("summary"), str) or not 1 <= len(plan["summary"]) <= 1200):
+        raise HostBoundaryError("plan is not READY for the exact task identity",
+                                safe_diagnostic_code="host_plan_identity_invalid")
+    identity = {
+        "domain": "infrastructure",
+        "repository": task["repository"],
+        "issue_number": number,
+        "updated_at": task["updated_at"],
+        "source_sha": source_sha,
+        "scope_paths": sorted(task_scope),
+        "source_paths": sorted(task_reads),
+    }
+    fingerprint = hashlib.sha256(_canonical_bytes(identity)).hexdigest()
+    if plan.get("task_fingerprint") != fingerprint:
+        raise HostBoundaryError("plan fingerprint is stale for the current task",
+                                safe_diagnostic_code="host_task_fingerprint_mismatch")
+
+
+def run_proposal_pipeline(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    files: list[Mapping[str, Any]],
+    *,
+    sandbox: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+) -> dict[str, str]:
+    """Build request, infer once on host, validate in sandbox, then privately store."""
+    if not all(callable(fn) for fn in (sandbox, infer, revalidate, store)):
+        raise HostBoundaryError("host adapters are incomplete", safe_diagnostic_code="host_adapter_missing")
+    if not isinstance(task, Mapping) or not isinstance(plan, Mapping) or not isinstance(files, list):
+        raise HostBoundaryError("host task input is invalid", safe_diagnostic_code="host_input_invalid")
+    _validate_host_task_plan(task, plan)
+
+    request_envelope = {"schema_version": 1, "phase": "request", "task": dict(task), "plan": dict(plan), "files": files}
+    try:
+        request_result = sandbox(request_envelope)
+        request = _validate_request(request_result, task, plan)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("sandbox request phase failed", safe_diagnostic_code="sandbox_request_failed") from exc
+
+    try:
+        fresh_before = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError("task freshness check failed", safe_diagnostic_code="task_freshness_failed") from exc
+    if fresh_before is not True:
+        raise HostBoundaryError("task changed before inference", safe_diagnostic_code="task_stale")
+
+    try:
+        response = infer(request)
+    except Exception as exc:
+        raise HostBoundaryError("inference failed; no retry was attempted", safe_diagnostic_code="inference_failed") from exc
+    if (not isinstance(response, Mapping)
+            or set(response) != {"schema_version", "request_sha256", "tool_calls"}
+            or response.get("schema_version") != 1
+            or response.get("request_sha256") != request["request_sha256"]
+            or not isinstance(response.get("tool_calls"), list)):
+        raise HostBoundaryError("inference response envelope is invalid", safe_diagnostic_code="inference_response_invalid")
+
+    try:
+        fresh_after_inference = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError("task freshness check failed after inference", safe_diagnostic_code="task_freshness_failed") from exc
+    if fresh_after_inference is not True:
+        raise HostBoundaryError("task changed during inference", safe_diagnostic_code="task_stale")
+
+    response_envelope = {
+        "schema_version": 1, "phase": "response",
+        "task": dict(task), "plan": dict(plan), "files": files,
+        "response": dict(response),
+    }
+    try:
+        proposal_result = sandbox(response_envelope)
+        proposal, proposal_digest = _validate_proposal(proposal_result, task, plan)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("sandbox response phase failed", safe_diagnostic_code="sandbox_response_failed") from exc
+
+    try:
+        fresh_before_store = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError("task freshness check failed before private storage", safe_diagnostic_code="task_freshness_failed") from exc
+    if fresh_before_store is not True:
+        raise HostBoundaryError("task changed before private storage", safe_diagnostic_code="task_stale")
+
+    try:
+        receipt = store(proposal)
+    except Exception as exc:
+        raise HostBoundaryError("private proposal storage failed", safe_diagnostic_code="proposal_sink_failed") from exc
+    if (not isinstance(receipt, Mapping) or set(receipt) != {"receipt_id"}
+            or not isinstance(receipt.get("receipt_id"), str)
+            or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", receipt["receipt_id"])):
+        raise HostBoundaryError("private proposal receipt is invalid", safe_diagnostic_code="proposal_sink_receipt_invalid")
+    return {"status": "stored", "receipt_id": receipt["receipt_id"], "proposal_sha256": proposal_digest}
+
+
+_SOURCE_ROOTS = ("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_runtime/",
+                 "tests/agent_protocol/", "tools/ci/", "PROJECT_MEMORY/")
+_MAX_SOURCE_FILES = 12
+_MAX_SOURCE_FILE_BYTES = 128 * 1024
+_MAX_SOURCE_TOTAL_BYTES = 512 * 1024
+_SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
+_SANDBOX_WORKER_BLOB_SHA = "eff910c1c6caff1ed8779e50cd7b4c39185016b2"
+
+
+def _source_path(value: Any) -> str:
+    if (not isinstance(value, str) or not 1 <= len(value) <= 500
+            or value.startswith("/") or "\\" in value
+            or any(part in {"", ".", ".."} for part in value.split("/"))
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            or not value.startswith(_SOURCE_ROOTS)):
+        raise HostBoundaryError("source path is outside the pinned infrastructure allowlist",
+                                safe_diagnostic_code="source_path_invalid")
+    if any(part.casefold() in {".git", ".github", "app", "build", "dist", "secrets", "credentials",
+                               "signing", "keystore", "node_modules"} for part in value.split("/")):
+        raise HostBoundaryError("source path enters a forbidden directory",
+                                safe_diagnostic_code="source_path_invalid")
+    return value
+
+
+def _git_blob_sha(raw: bytes) -> str:
+    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+
+
+def _read_pinned_git_blob(root: Path, source_sha: str, relative: str) -> tuple[bytes, str]:
+    """Read one regular file from the exact Git tree, never from a dirty worktree."""
+    try:
+        tree = subprocess.run(
+            ["git", "-C", str(root), "ls-tree", "-z", source_sha, "--", relative],
+            capture_output=True, timeout=10, check=False,
+        )
+        if tree.returncode != 0:
+            raise OSError("git tree lookup failed")
+        entries = tree.stdout.split(b"\0")
+        entries = [entry for entry in entries if entry]
+        if len(entries) != 1:
+            raise OSError("path is absent or ambiguous in pinned tree")
+        metadata, found_path = entries[0].split(b"\t", 1)
+        mode, object_type, blob = metadata.decode("ascii").split(" ")
+        if found_path.decode("utf-8") != relative or mode not in {"100644", "100755"} or object_type != "blob":
+            raise OSError("pinned path is not a regular file")
+        blob_sha = blob
+        if not re.fullmatch(r"[0-9a-f]{40}", blob_sha):
+            raise OSError("pinned blob identity is invalid")
+        size_result = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-s", blob_sha],
+            capture_output=True, timeout=10, check=False,
+        )
+        if size_result.returncode != 0:
+            raise OSError("pinned blob size lookup failed")
+        size_text = size_result.stdout.decode("ascii").strip()
+        if not re.fullmatch(r"[0-9]{1,20}", size_text):
+            raise OSError("pinned blob size is invalid")
+        blob_size = int(size_text)
+        if blob_size > _MAX_SOURCE_FILE_BYTES:
+            raise HostBoundaryError(
+                "pinned source blob exceeds the per-file byte limit",
+                safe_diagnostic_code="source_blob_too_large",
+            )
+        content = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "blob", blob_sha],
+            capture_output=True, timeout=10, check=False,
+        )
+        if content.returncode != 0 or len(content.stdout) != blob_size:
+            raise OSError("pinned blob read failed or returned an unexpected size")
+        return content.stdout, blob_sha
+    except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("pinned Git source object is unavailable",
+                                safe_diagnostic_code="source_git_object_invalid") from exc
+
+
+def _checkout_snapshot(source_dir: str | Path, source_sha: str,
+                       task: Mapping[str, Any], plan: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Read only the exact Planner-approved files from an already pinned checkout."""
+    _validate_host_task_plan(task, plan)
+    if (not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha)
+            or source_sha != task.get("source_sha") or source_sha != plan.get("source_sha")
+            or plan.get("domain") != "infrastructure" or plan.get("decision") != "READY"
+            or plan.get("issue_number") != task.get("issue_number")):
+        raise HostBoundaryError("checkout commit does not match the READY task plan",
+                                safe_diagnostic_code="source_commit_mismatch")
+    paths = plan.get("scope_paths")
+    reads = plan.get("source_paths")
+    if not isinstance(paths, list) or not isinstance(reads, list):
+        raise HostBoundaryError("plan source path lists are invalid", safe_diagnostic_code="source_plan_invalid")
+    selected = sorted({_source_path(path) for path in paths + reads})
+    if not 1 <= len(selected) <= _MAX_SOURCE_FILES:
+        raise HostBoundaryError("plan source file count is outside bounds", safe_diagnostic_code="source_plan_invalid")
+    try:
+        root = Path(source_dir).resolve(strict=True)
+        head = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+            capture_output=True, timeout=10, check=False,
+        )
+        if head.returncode != 0 or head.stdout.decode("ascii").strip() != source_sha:
+            raise OSError("checkout HEAD does not match source pin")
+    except (OSError, RuntimeError, UnicodeError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("pinned checkout identity is invalid",
+                                safe_diagnostic_code="source_checkout_unavailable") from exc
+    if not root.is_dir():
+        raise HostBoundaryError("pinned checkout is not a directory", safe_diagnostic_code="source_checkout_unavailable")
+    rows = []
+    total = 0
+    for relative in selected:
+        raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        total += len(raw)
+        if len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES:
+            raise HostBoundaryError("pinned source snapshot exceeds bounds",
+                                    safe_diagnostic_code="source_snapshot_too_large")
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise HostBoundaryError("pinned source is not UTF-8",
+                                    safe_diagnostic_code="source_encoding_invalid") from exc
+        rows.append({
+            "path": relative, "content": content, "blob_sha": blob_sha,
+            "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
+        })
+    return rows
+
+def _stage_source_snapshot(rows: list[Mapping[str, Any]], destination: str | Path) -> Path:
+    """Materialize only validated snapshot files; never mount the checkout or its .git."""
+    root = Path(destination).resolve()
+    root.mkdir(mode=0o755, parents=True, exist_ok=True)
+    os.chmod(root, 0o755)
+    total = 0
+    seen = set()
+    for row in rows:
+        path = _source_path(row.get("path"))
+        if path in seen or set(row) != {"path", "content", "blob_sha", "sha256", "size", "commit_sha"}:
+            raise HostBoundaryError("source snapshot row is malformed", safe_diagnostic_code="source_snapshot_invalid")
+        seen.add(path)
+        content = row.get("content")
+        if not isinstance(content, str):
+            raise HostBoundaryError("source snapshot content is invalid", safe_diagnostic_code="source_snapshot_invalid")
+        raw = content.encode("utf-8")
+        total += len(raw)
+        if (len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES
+                or row.get("size") != len(raw)
+                or row.get("sha256") != hashlib.sha256(raw).hexdigest()
+                or row.get("blob_sha") != _git_blob_sha(raw)
+                or not isinstance(row.get("commit_sha"), str) or not _SHA40.fullmatch(row["commit_sha"])):
+            raise HostBoundaryError("source snapshot digest or size mismatch",
+                                    safe_diagnostic_code="source_snapshot_digest_invalid")
+        target = root.joinpath(*path.split("/"))
+        target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        cursor = target.parent
+        while cursor != root:
+            os.chmod(cursor, 0o755)
+            cursor = cursor.parent
+        try:
+            with target.open("xb") as stream:
+                stream.write(raw)
+            os.chmod(target, 0o644)
+        except OSError as exc:
+            raise HostBoundaryError("source snapshot could not be staged",
+                                    safe_diagnostic_code="source_stage_failed") from exc
+    return root
+
+
+def run_checked_out_source_pipeline(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    source_dir: str | Path,
+    source_sha: str,
+    *,
+    image: str,
+    infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    runner: Callable[..., Any] | None = None,
+) -> dict[str, str]:
+    """Run the actual pinned private worker from a minimal staged source snapshot.
+
+    infer, revalidate, and store are trusted-host adapters. Tests inject
+    synthetic inference and a fake private sink; no adapter runs implicitly.
+    """
+    rows = _checkout_snapshot(source_dir, source_sha, task, plan)
+    root = Path(source_dir).resolve(strict=True)
+    worker_raw, worker_blob_sha = _read_pinned_git_blob(root, source_sha, _SANDBOX_WORKER_PATH)
+    if worker_blob_sha != _SANDBOX_WORKER_BLOB_SHA or _git_blob_sha(worker_raw) != _SANDBOX_WORKER_BLOB_SHA:
+        raise HostBoundaryError("sandbox worker does not match the reviewed runtime pin",
+                                safe_diagnostic_code="sandbox_worker_pin_mismatch")
+    try:
+        worker_content = worker_raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HostBoundaryError("pinned sandbox worker is not UTF-8",
+                                safe_diagnostic_code="sandbox_worker_encoding_invalid") from exc
+    worker_row = {
+        "path": _SANDBOX_WORKER_PATH, "content": worker_content,
+        "blob_sha": _git_blob_sha(worker_raw), "sha256": hashlib.sha256(worker_raw).hexdigest(),
+        "size": len(worker_raw), "commit_sha": source_sha,
+    }
+    with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
+        staged = Path(temporary) / "source"
+        _stage_source_snapshot(rows + [worker_row], staged)
+        def sandbox(envelope):
+            return run_sandbox_phase(staged, envelope, image=image, runner=runner)
+        worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
+        return run_proposal_pipeline(
+            task, plan, worker_input, sandbox=sandbox, infer=infer,
+            revalidate=revalidate, store=store,
+        )

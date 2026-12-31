@@ -1,0 +1,609 @@
+"""Offline tests for the trusted Infrastructure Developer host boundary."""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from pathlib import Path
+
+from tools.ci.infrastructure_developer_host import (
+    HostBoundaryError,
+    run_proposal_pipeline,
+    run_sandbox_phase,
+    _checkout_snapshot,
+    _run_bounded_process,
+)
+
+IMAGE = "python:3.12-slim@sha256:" + "a" * 64
+PINNED_PYTHON_IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def request_result(task=None, plan=None):
+    request = {
+        "schema_version": 1,
+        "source_sha": (task or {}).get("source_sha", "1" * 40),
+        "task_fingerprint": (plan or {}).get("task_fingerprint", "2" * 64),
+        "source_manifest_sha256": "3" * 64,
+        "messages": [{"role": "user", "content": "synthetic-only"}],
+        "tools": [{"name": "submit_edits"}],
+        "tool_choice": "required",
+    }
+    request["request_sha256"] = digest(request)
+    return {
+        "ok": True,
+        "result": {
+            "schema_version": 1,
+            "phase": "request",
+            "request": request,
+            "request_sha256": request["request_sha256"],
+        },
+    }
+
+
+def proposal_result(task, plan):
+    patch = "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\n"
+    manifest = [
+        {"path": "tools/agent_runtime/example.py", "blob_sha": "5" * 40, "sha256": "6" * 64, "size": 20},
+        {"path": "tools/agent_runtime/readme.py", "blob_sha": "7" * 40, "sha256": "8" * 64, "size": 24},
+    ]
+    proposal = {
+        "schema_version": 1,
+        "domain": "infrastructure",
+        "repository": task["repository"],
+        "issue_number": task["issue_number"],
+        "issue_updated_at": task["updated_at"],
+        "task_fingerprint": plan["task_fingerprint"],
+        "source_sha": plan["source_sha"],
+        "scope_paths": plan["scope_paths"],
+        "source_paths": plan["source_paths"],
+        "source_manifest": manifest,
+        "source_manifest_sha256": digest(sorted(manifest, key=lambda row: row["path"])),
+        "patch": patch,
+        "patch_sha256": hashlib.sha256(patch.encode("utf-8")).hexdigest(),
+        "validation": {"files": ["tools/agent_runtime/example.py"], "changed_files": 1, "preflight": "valid"},
+        "applied": False,
+        "commands_run": False,
+        "tests_run": False,
+    }
+    return {
+        "ok": True,
+        "result": {
+            "schema_version": 1,
+            "phase": "proposal",
+            "proposal": proposal,
+            "proposal_sha256": digest(proposal),
+        },
+    }
+
+class BoundedProcessTests(unittest.TestCase):
+    def test_bounded_process_transfers_stdin_and_captures_small_stdout(self):
+        result = _run_bounded_process(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],
+            b"bounded-input", 10,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"bounded-input")
+
+    def test_bounded_process_stops_before_capturing_oversized_stdout(self):
+        with self.assertRaises(HostBoundaryError) as caught:
+            _run_bounded_process(
+                [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'x' * (1024 * 1024 + 1))"],
+                b"", 10,
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_output_too_large")
+
+
+class SandboxCommandTests(unittest.TestCase):
+    def test_runs_private_worker_with_hardened_networkless_read_only_container(self):
+        with tempfile.TemporaryDirectory() as source:
+            captured = {}
+
+            def fake_runner(command, **kwargs):
+                captured["command"] = command
+                captured["kwargs"] = kwargs
+                return subprocess.CompletedProcess(command, 0, stdout=b'{"ok":true,"result":{"phase":"request"}}\n', stderr=b"private stderr")
+
+            result = run_sandbox_phase(source, {"schema_version": 1}, image=IMAGE, runner=fake_runner)
+            command = captured["command"]
+            joined = " ".join(command)
+            self.assertEqual(result, {"ok": True, "result": {"phase": "request"}})
+            self.assertIn("--interactive", command)
+            self.assertIn("--network", command)
+            self.assertEqual(command[command.index("--network") + 1], "none")
+            for required in ("--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                             "--pids-limit=64", "--memory=512m", "--cpus=1", "--user=65532:65532"):
+                self.assertIn(required, command)
+            self.assertIn("readonly", joined)
+            self.assertIn("noexec,nosuid,nodev", joined)
+            self.assertIn("tools.agent_runtime.infrastructure_developer_sandbox", joined)
+            self.assertEqual(captured["kwargs"]["timeout"], 60)
+            self.assertTrue(captured["kwargs"]["capture_output"])
+            self.assertFalse(captured["kwargs"]["check"])
+            self.assertNotIn("env", captured["kwargs"])
+            for forbidden in ("CLOUDFLARE_API_TOKEN", "GITHUB_TOKEN", "GITHUB_ENV",
+                              "GITHUB_OUTPUT", "docker.sock", "--env-file"):
+                self.assertNotIn(forbidden, joined)
+
+    def test_rejects_mutable_container_image_before_invoking_docker(self):
+        with tempfile.TemporaryDirectory() as source:
+            called = []
+            with self.assertRaises(HostBoundaryError):
+                run_sandbox_phase(source, {}, image="python:3.12-slim",
+                                  runner=lambda *a, **k: called.append(True))
+            self.assertEqual(called, [])
+
+    def test_rejects_oversized_input_before_invoking_docker(self):
+        with tempfile.TemporaryDirectory() as source:
+            called = []
+            with self.assertRaises(HostBoundaryError):
+                run_sandbox_phase(source, {"payload": "x" * (1024 * 1024)},
+                                  image=IMAGE, runner=lambda *a, **k: called.append(True))
+            self.assertEqual(called, [])
+
+    def test_rejects_duplicate_json_keys_and_extra_stdout(self):
+        with tempfile.TemporaryDirectory() as source:
+            for stdout in (
+                b'{"ok":true,"ok":false,"result":{}}\n',
+                b'{"ok":true,"result":{}}\nextra\n',
+                b'{"ok":true,"result":{}}',
+            ):
+                with self.subTest(stdout=stdout):
+                    with self.assertRaises(HostBoundaryError):
+                        run_sandbox_phase(
+                            source, {}, image=IMAGE,
+                            runner=lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout, b""),
+                        )
+
+    def test_sandbox_failure_and_timeout_are_sanitized(self):
+        with tempfile.TemporaryDirectory() as source:
+            with self.assertRaises(HostBoundaryError) as failed:
+                run_sandbox_phase(
+                    source, {}, image=IMAGE,
+                    runner=lambda command, **kwargs: subprocess.CompletedProcess(command, 17, b"private patch", b"secret trace"),
+                )
+            self.assertEqual(failed.exception.safe_diagnostic_code, "sandbox_process_failed")
+            with self.assertRaises(HostBoundaryError) as worker_failed:
+                run_sandbox_phase(
+                    source, {}, image=IMAGE,
+                    runner=lambda command, **kwargs: subprocess.CompletedProcess(
+                        command, 1,
+                        b'{"ok":false,"diagnostic_code":"infra_developer_context_invalid"}\n',
+                        b"private traceback",
+                    ),
+                )
+            self.assertEqual(worker_failed.exception.safe_diagnostic_code, "infra_developer_context_invalid")
+            self.assertNotIn("private", str(worker_failed.exception))
+            with self.assertRaises(HostBoundaryError) as timed_out:
+                def timeout(*args, **kwargs):
+                    raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=b"private patch")
+                run_sandbox_phase(source, {}, image=IMAGE, runner=timeout)
+            self.assertEqual(timed_out.exception.safe_diagnostic_code, "sandbox_timeout")
+
+
+
+
+class PinnedSourceSnapshotTests(unittest.TestCase):
+    def _git(self, root, *args):
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True, check=True, timeout=10,
+        ).stdout.decode("utf-8").strip()
+
+    def test_reads_only_committed_planner_paths_not_dirty_worktree_or_git_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", "tools/agent_runtime/read.py", "tests/agent_runtime/write.py")
+            self._git(root, "commit", "-m", "fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            (root / "tools/agent_runtime/read.py").write_text("MUTATED = 2\n", encoding="utf-8")
+            (root / ".env").write_text("SHOULD_NOT_BE_READ\n", encoding="utf-8")
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 41, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/41",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
+            plan = {
+                "domain": "infrastructure", "issue_number": 41, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+                "task_fingerprint": digest(identity), "summary": "Synthetic Git tree test.",
+                "block_reason_code": "none",
+            }
+            rows = _checkout_snapshot(root, source_sha, task, plan)
+            self.assertEqual([row["path"] for row in rows], [
+                "tests/agent_runtime/write.py", "tools/agent_runtime/read.py",
+            ])
+            read_row = next(row for row in rows if row["path"].endswith("read.py"))
+            self.assertEqual(read_row["content"], "PINNED = 1\n")
+            self.assertEqual(read_row["commit_sha"], source_sha)
+            self.assertNotIn(".env", [row["path"] for row in rows])
+
+    def test_rejects_oversized_git_blob_before_reading_its_contents(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\\n", encoding="utf-8")
+            large_path = root / "tests/agent_runtime/large.py"
+            large_path.write_bytes(b"x" * (128 * 1024 + 1))
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", ".")
+            self._git(root, "commit", "-m", "oversized blob fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            large_blob_sha = self._git(root, "rev-parse", f"{source_sha}:tests/agent_runtime/large.py")
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 42, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/42",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Oversized Git blob test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tests/agent_runtime/large.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 42,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
+            plan = {
+                "domain": "infrastructure", "issue_number": 42, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": task["scope_paths"],
+                "source_paths": task["source_paths"], "task_fingerprint": digest(identity),
+                "summary": "Reject oversized source before reading its blob.",
+                "block_reason_code": "none",
+            }
+            with patch("tools.ci.infrastructure_developer_host.subprocess.run", wraps=subprocess.run) as run:
+                with self.assertRaises(HostBoundaryError) as caught:
+                    _checkout_snapshot(root, source_sha, task, plan)
+            self.assertEqual(caught.exception.safe_diagnostic_code, "source_blob_too_large")
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertTrue(any(command[3:5] == ["cat-file", "-s"] for command in commands))
+            self.assertFalse(any(
+                command[3:5] == ["cat-file", "blob"] and command[5] == large_blob_sha
+                for command in commands
+            ))
+
+
+    def test_rejects_checkout_head_mismatch(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", ".")
+            self._git(root, "commit", "-m", "fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 41, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/41",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
+            plan = {
+                "domain": "infrastructure", "issue_number": 41, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+                "task_fingerprint": digest(identity), "summary": "Synthetic Git tree test.",
+                "block_reason_code": "none",
+            }
+            with self.assertRaises(HostBoundaryError) as caught:
+                _checkout_snapshot(root, "0" * 40, task, plan)
+            self.assertEqual(caught.exception.safe_diagnostic_code, "source_commit_mismatch")
+
+
+    def test_rejects_symlink_tree_entries(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
+            os.symlink("read.py", root / "tools/agent_runtime/link.py")
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", ".")
+            self._git(root, "commit", "-m", "fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 41, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/41",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Synthetic symlink test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/link.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
+            plan = {
+                "domain": "infrastructure", "issue_number": 41, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": task["scope_paths"],
+                "source_paths": task["source_paths"], "task_fingerprint": digest(identity),
+                "summary": "Synthetic symlink test.", "block_reason_code": "none",
+            }
+            with self.assertRaises(HostBoundaryError) as caught:
+                _checkout_snapshot(root, source_sha, task, plan)
+            self.assertEqual(caught.exception.safe_diagnostic_code, "source_git_object_invalid")
+
+
+class DockerIntegrationTests(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get("HUMSHRI_DOCKER_INTEGRATION") == "1", "Docker integration is enabled only for the host-boundary PR")
+    def test_real_container_has_no_network_or_writable_source_or_host_secrets(self):
+        with tempfile.TemporaryDirectory() as source:
+            # Docker runs as UID 65532; TemporaryDirectory defaults to 0700.
+            os.chmod(source, 0o755)
+            package = Path(source) / "tools" / "agent_runtime"
+            package.mkdir(parents=True)
+            os.chmod(Path(source) / "tools", 0o755)
+            os.chmod(package, 0o755)
+            (Path(source) / "tools" / "__init__.py").write_text("", encoding="utf-8")
+            (Path(source) / "tools" / "agent_runtime" / "__init__.py").write_text("", encoding="utf-8")
+            worker = r'''
+import json
+import os
+import socket
+import sys
+stage = "module_startup"
+def diagnostic_hook(exc_type, exc_value, traceback):
+    sys.stderr.write("HUMSHRI_SANDBOX_DIAGNOSTIC=" + stage + "\n")
+sys.excepthook = diagnostic_hook
+stage = "network_probe"
+network_blocked = True
+try:
+    connection = socket.create_connection(("1.1.1.1", 443), timeout=1)
+    connection.close()
+    network_blocked = False
+except OSError:
+    pass
+stage = "readonly_probe"
+source_readonly = False
+try:
+    with open("/workspace/source-write-probe", "w", encoding="utf-8") as stream:
+        stream.write("unexpected")
+except OSError:
+    source_readonly = True
+stage = "tmpfs_probe"
+with open("/tmp/sandbox-write-probe", "w", encoding="utf-8") as stream:
+    stream.write("tmpfs")
+stage = "environment_probe"
+secret_env_absent = not any(
+    key.startswith(("GITHUB_", "HUMSHRI_", "CLOUDFLARE_"))
+    for key in os.environ
+)
+stage = "unknown"
+payload = json.load(sys.stdin)
+print(json.dumps({
+    "ok": True,
+    "result": {
+        "phase": payload["phase"],
+        "network_blocked": network_blocked,
+        "source_readonly": source_readonly,
+        "tmpfs_writable": os.path.exists("/tmp/sandbox-write-probe"),
+        "secret_env_absent": secret_env_absent,
+    },
+}, separators=(",", ":")))
+'''
+            sitecustomize = "import sys" + chr(10) + "sys.excepthook = lambda *args: sys.stderr.write('HUMSHRI_SANDBOX_DIAGNOSTIC=module_startup' + chr(10))" + chr(10)
+            (Path(source) / "sitecustomize.py").write_text(sitecustomize, encoding="utf-8")
+            os.chmod(Path(source) / "sitecustomize.py", 0o644)
+            worker_path = package / "infrastructure_developer_sandbox.py"
+            worker_path.write_text(worker, encoding="utf-8")
+            os.chmod(worker_path, 0o644)
+            result = run_sandbox_phase(
+                source, {"schema_version": 1, "phase": "request"},
+                image=PINNED_PYTHON_IMAGE,
+            )
+            outcome = result["result"]
+            self.assertTrue(outcome["network_blocked"])
+            self.assertTrue(outcome["source_readonly"])
+            self.assertTrue(outcome["tmpfs_writable"])
+            self.assertTrue(outcome["secret_env_absent"])
+            self.assertFalse((Path(source) / "source-write-probe").exists())
+
+
+class ProposalPipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.task = {
+            "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+            "issue_number": 999, "state": "open", "labels": ["documentation", "github_actions"],
+            "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/999",
+            "updated_at": "2026-12-31T00:00:00Z",
+            "title": "[INFRA-PLANNER] Synthetic host boundary test",
+            "body": "Synthetic-only contract test.", "source_sha": "1" * 40,
+            "scope_paths": ["tools/agent_runtime/example.py"],
+            "source_paths": ["tools/agent_runtime/readme.py"],
+        }
+        identity = {
+            "domain": "infrastructure", "repository": self.task["repository"],
+            "issue_number": self.task["issue_number"], "updated_at": self.task["updated_at"],
+            "source_sha": self.task["source_sha"],
+            "scope_paths": sorted(self.task["scope_paths"]),
+            "source_paths": sorted(self.task["source_paths"]),
+        }
+        self.plan = {
+            "domain": "infrastructure", "issue_number": 999, "decision": "READY",
+            "source_sha": "1" * 40, "task_fingerprint": digest(identity),
+            "scope_paths": ["tools/agent_runtime/example.py"],
+            "source_paths": ["tools/agent_runtime/readme.py"],
+            "summary": "Synthetic-only test plan.", "block_reason_code": "none",
+        }
+        self.files = [{"path": "tools/agent_runtime/example.py", "content": "private source"}]
+
+    def _sandbox(self, events):
+        calls = {"count": 0}
+        def sandbox(envelope):
+            calls["count"] += 1
+            if envelope["phase"] == "request":
+                events.append("sandbox-request")
+                return request_result(self.task, self.plan)
+            events.append("sandbox-response")
+            return proposal_result(self.task, self.plan)
+        return sandbox
+
+    def test_calls_inference_once_revalidates_and_stores_only_after_proposal_validation(self):
+        events = []
+        stored = []
+        def revalidate(task, plan):
+            events.append("revalidate")
+            return True
+        def infer(request):
+            events.append("infer")
+            self.assertEqual(request["request_sha256"], request_result(self.task, self.plan)["result"]["request_sha256"])
+            return {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]}
+        def store(proposal):
+            events.append("store")
+            stored.append(proposal)
+            return {"receipt_id": "private-receipt-1"}
+        result = run_proposal_pipeline(
+            self.task, self.plan, self.files, sandbox=self._sandbox(events),
+            infer=infer, revalidate=revalidate, store=store,
+        )
+        self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
+                                  "sandbox-response", "revalidate", "store"])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(result["status"], "stored")
+        self.assertEqual(result["receipt_id"], "private-receipt-1")
+        self.assertEqual(result["proposal_sha256"], digest(stored[0]))
+        self.assertNotIn("patch", result)
+
+    def test_plan_cannot_expand_task_scope_before_sandbox_or_private_source_access(self):
+        events = []
+        expanded = dict(self.plan)
+        expanded["scope_paths"] = ["tools/agent_runtime/not-authorized.py"]
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, expanded, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer"),
+                revalidate=lambda *_: True, store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "host_task_scope_invalid")
+        self.assertEqual(events, [])
+
+    def test_stale_task_fingerprint_is_rejected_before_sandbox(self):
+        events = []
+        stale = dict(self.plan)
+        stale["task_fingerprint"] = "0" * 64
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, stale, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer"),
+                revalidate=lambda *_: True, store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "host_task_fingerprint_mismatch")
+        self.assertEqual(events, [])
+
+    def test_stale_before_inference_prevents_inference_and_sink(self):
+        events = []
+        def revalidate(task, plan):
+            events.append("revalidate")
+            return False
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer"),
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
+        self.assertEqual(events, ["sandbox-request", "revalidate"])
+
+    def test_stale_after_inference_prevents_sink(self):
+        events = []
+        checks = iter([True, False])
+        def revalidate(task, plan):
+            events.append("revalidate")
+            return next(checks)
+        with self.assertRaises(HostBoundaryError):
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer") or {
+                    "schema_version": 1,
+                    "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+            )
+        self.assertNotIn("store", events)
+
+    def test_inference_failure_is_not_retried_and_never_stores(self):
+        events = []
+        def infer(request):
+            events.append("infer")
+            raise RuntimeError("sensitive provider response")
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=infer, revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "inference_failed")
+        self.assertEqual(events.count("infer"), 1)
+        self.assertNotIn("store", events)
+
+    def test_invalid_proposal_digest_never_reaches_sink(self):
+        events = []
+        def sandbox(envelope):
+            if envelope["phase"] == "request":
+                events.append("sandbox-request")
+                return request_result(self.task, self.plan)
+            result = proposal_result(self.task, self.plan)
+            result["result"]["proposal_sha256"] = "0" * 64
+            events.append("sandbox-response")
+            return result
+        with self.assertRaises(HostBoundaryError):
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=sandbox,
+                infer=lambda request: {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]},
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertNotIn("store", events)
+
+
+if __name__ == "__main__":
+    unittest.main()
