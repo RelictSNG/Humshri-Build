@@ -13,10 +13,12 @@ def main() -> int:
         private_root = Path(os.environ["HUMSHRI_PRIVATE_SOURCE_PATH"]).resolve(strict=True)
         request_path = Path("tools/ci/infrastructure-draft-runner-request.json")
         request = json.loads(request_path.read_text(encoding="utf-8"))
-        if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "issue_number", "source_sha"}:
+        if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "zero_cost_confirmed", "issue_number", "source_sha"}:
             raise ValueError("request shape invalid")
         if request["enabled"] is not True:
             raise ValueError("one-shot request is disabled")
+        if request["zero_cost_confirmed"] is not True:
+            raise ValueError("explicit zero-cost gate is not enabled")
         if not isinstance(request["request_id"], str) or not request["request_id"].startswith("infra-draft-once-"):
             raise ValueError("request ID invalid")
         if type(request["issue_number"]) is not int or request["issue_number"] < 1:
