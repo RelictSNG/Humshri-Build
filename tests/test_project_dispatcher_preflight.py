@@ -48,10 +48,18 @@ def draft_item(item_id, pointer, status="Ready"):
     }
 
 
+def issue_observation(state="open", *, title_sha=None, updated_sha=None):
+    return {
+        "state": state,
+        "issue_title_sha256": title_sha or "e" * 64,
+        "issue_updated_at_sha256": updated_sha or "f" * 64,
+    }
+
+
 def registry_snapshot(issue_number=47):
     return {
         "schema_version": 1,
-        "source_commit_sha": "6445c149d540585e34c8ef43b841fde22c102081",
+        "source_commit_sha": "2f10f990f04be50e42c0ad40e585ac0bdf731574",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
@@ -66,6 +74,8 @@ def registry_snapshot(issue_number=47):
             "manifest_source_file_count": 5,
             "manifest_candidate_write_path_count": 4,
             "requires_physical_device": True,
+            "issue_title_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "issue_updated_at_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "dependency_count": 0,
             "dependencies_satisfied": True,
             "write_path_hashes": ["d" * 64, "e" * 64],
@@ -139,7 +149,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         report = build_preflight_report(
             project(),
             [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
-            lambda number: "open",
+            lambda number: issue_observation(),
             registry_snapshot(),
         )
         self.assertEqual(report["registry_manifest_gate"], "registry_and_task_manifests_validated")
@@ -148,6 +158,34 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["task_manifest_gate"], "validated")
         self.assertEqual(report["ready_manifest_validated_count"], 1)
         self.assertEqual(report["ready_manifest_blocked_count"], 0)
+        self.assertEqual(report["ready_issue_identity_validated_count"], 1)
+        self.assertEqual(report["ready_issue_identity_blocked_count"], 0)
+        self.assertFalse(report["execution_authorized"])
+
+    def test_ready_card_with_stale_issue_freshness_is_blocked(self):
+        report = build_preflight_report(
+            project(),
+            [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
+            lambda _number: issue_observation(updated_sha="a" * 64),
+            registry_snapshot(),
+        )
+        self.assertEqual(report["ready_registry_candidate_count"], 1)
+        self.assertEqual(report["ready_issue_identity_validated_count"], 0)
+        self.assertEqual(report["ready_issue_identity_blocked_count"], 1)
+        self.assertEqual(report["ready_manifest_validated_count"], 0)
+        self.assertEqual(report["ready_manifest_blocked_count"], 1)
+        self.assertEqual(report["ready_registry_blocked_count"], 1)
+        self.assertFalse(report["execution_authorized"])
+
+    def test_ready_card_with_title_drift_is_blocked(self):
+        report = build_preflight_report(
+            project(),
+            [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
+            lambda _number: issue_observation(title_sha="a" * 64),
+            registry_snapshot(),
+        )
+        self.assertEqual(report["ready_issue_identity_blocked_count"], 1)
+        self.assertEqual(report["ready_manifest_validated_count"], 0)
         self.assertFalse(report["execution_authorized"])
 
     def test_ready_card_missing_from_registry_is_blocked(self):
@@ -279,7 +317,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         report = build_preflight_report(
             project(),
             [draft_item("item-1", "RelictSNG/Humshri-GPT#47")],
-            lambda _number: "open",
+            lambda _number: issue_observation(),
             registry_snapshot(),
         )
         self.assertEqual(report["ready_manifest_validated_count"], 1)
