@@ -578,6 +578,7 @@ def run_proposal_pipeline(
     revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
     store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     reviewer_gate: Callable[[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any], list[Mapping[str, Any]]], Mapping[str, Any]] | None = None,
+    draft_publisher: Callable[[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any], Mapping[str, Any]], Mapping[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build, validate, test, review and only then privately store a proposal."""
     if not all(callable(fn) for fn in (sandbox, infer, revalidate, store)):
@@ -657,8 +658,11 @@ def run_proposal_pipeline(
         raise HostBoundaryError("Reviewer gate failed; proposal was not stored",
                                 safe_diagnostic_code="reviewer_gate_failed") from exc
     if (not isinstance(reviewer_result, Mapping)
-            or set(reviewer_result) != {"status", "reviewer_envelope_sha256", "review_sha256",
-                                        "criterion_coverage", "candidate_tests_run"}
+            or set(reviewer_result) not in ({"status", "reviewer_envelope_sha256", "review_sha256",
+                                        "criterion_coverage", "candidate_tests_run"},
+                                       {"status", "reviewer_envelope_sha256", "review_sha256",
+                                        "criterion_coverage", "candidate_tests_run", "reviewer_input_envelope",
+                                        "reviewer_result", "test_evidence"})
             or reviewer_result.get("status") != "candidate_review_approved"
             or not isinstance(reviewer_result.get("reviewer_envelope_sha256"), str)
             or not _SHA256.fullmatch(reviewer_result["reviewer_envelope_sha256"])
@@ -677,6 +681,34 @@ def run_proposal_pipeline(
         raise HostBoundaryError("task freshness check failed before private storage", safe_diagnostic_code="task_freshness_failed") from exc
     if fresh_before_store is not True:
         raise HostBoundaryError("task changed before private storage", safe_diagnostic_code="task_stale")
+
+    if callable(draft_publisher):
+        try:
+            publication = draft_publisher(task, plan, proposal, reviewer_result)
+        except HostBoundaryError:
+            raise
+        except Exception as exc:
+            raise HostBoundaryError("Attestor or Draft Publisher failed; no PR was created",
+                                    safe_diagnostic_code="draft_publisher_failed") from exc
+        if (not isinstance(publication, Mapping)
+                or set(publication) != {"title", "body", "draft", "auto_merge", "task_acceptance_complete", "attestation_sha256"}
+                or publication.get("draft") is not True or publication.get("auto_merge") is not False
+                or not isinstance(publication.get("title"), str)
+                or not isinstance(publication.get("body"), str)
+                or type(publication.get("task_acceptance_complete")) is not bool
+                or not isinstance(publication.get("attestation_sha256"), str)
+                or not _SHA256.fullmatch(publication["attestation_sha256"])):
+            raise HostBoundaryError("Draft Publisher result is invalid",
+                                    safe_diagnostic_code="draft_publisher_result_invalid")
+        return {
+            "status": "draft_ready", "proposal_sha256": proposal_digest,
+            "reviewer_envelope_sha256": reviewer_result["reviewer_envelope_sha256"],
+            "review_sha256": reviewer_result["review_sha256"],
+            "candidate_tests_run": reviewer_result["candidate_tests_run"],
+            "candidate_review_approved": True,
+            "task_acceptance_complete": publication["task_acceptance_complete"],
+            "publication": dict(publication),
+        }
 
     try:
         receipt = store(proposal)
@@ -703,8 +735,10 @@ _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
-_SANDBOX_WORKER_BLOB_SHA = "d76b832b70f350f1fb8db81eaec6a94240008012"
+_SANDBOX_WORKER_BLOB_SHA = "8559410bab3c263335b5a0eb14578977ed6ebbb0"
 _REVIEWER_RUNTIME_BLOBS = {
+    "tools/agent_runtime/infrastructure_attestor.py": "4f6c8ab08a0bd6f64df33bfe5a8bbf65783d9ca4",
+    "tools/agent_runtime/infrastructure_draft_publisher.py": "a6390c584d6c6c49be3620a9772fe8f14292e66f",
     "tools/agent_runtime/infrastructure_developer.py": "306d7599d931821285c030a1af4c20af2841226a",
     "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
     "tools/agent_runtime/infrastructure_reviewer_contract.py": "183bcc9489fab6918a83b188b830a77bb8a27d55",
@@ -1278,6 +1312,9 @@ def run_infrastructure_reviewer_gate(
                                 safe_diagnostic_code="reviewer_rejected")
     return {
         "status": "candidate_review_approved",
+        "reviewer_input_envelope": reviewer_envelope,
+        "reviewer_result": result,
+        "test_evidence": dict(reviewer_envelope["test_evidence"]),
         "reviewer_envelope_sha256": _sha256(reviewer_envelope),
         "review_sha256": _sha256(dict(review)),
         "criterion_coverage": list(review["criterion_coverage"]),
@@ -1354,6 +1391,7 @@ def run_checked_out_source_pipeline(
             return run_sandbox_phase(staged, envelope, image=image, runner=runner)
         worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
         reviewer_gate = None
+        draft_publisher = None
         if callable(reviewer_infer):
             if (not isinstance(workflow_run_id, str)
                     or type(workflow_run_attempt) is not int
@@ -1371,7 +1409,34 @@ def run_checked_out_source_pipeline(
                     workflow_run_id=workflow_run_id,
                     workflow_run_attempt=workflow_run_attempt, job_id=job_id,
                 )
+            def draft_publisher(current_task, current_plan, proposal, reviewer_receipt):
+                envelope = {
+                    "schema_version": 1,
+                    "phase": "attest-publish",
+                    "task": dict(current_task),
+                    "proposal": dict(proposal),
+                    "reviewer_input_envelope": dict(reviewer_receipt["reviewer_input_envelope"]),
+                    "reviewer_result": dict(reviewer_receipt["reviewer_result"]),
+                    "test_evidence": dict(reviewer_receipt["test_evidence"]),
+                    "external_gate_receipts": [],
+                }
+                try:
+                    result = _sandbox_result(sandbox(envelope), phase="attest-publish")
+                except HostBoundaryError:
+                    raise
+                except Exception as exc:
+                    raise HostBoundaryError("Attestor and Draft Publisher sandbox phase failed",
+                                            safe_diagnostic_code="attestor_publisher_sandbox_failed") from exc
+                if (set(result) != {"schema_version", "phase", "attestation", "publication"}
+                        or type(result.get("schema_version")) is not int or result["schema_version"] != 1
+                        or result.get("phase") != "attest-publish"
+                        or not isinstance(result.get("attestation"), Mapping)
+                        or not isinstance(result.get("publication"), Mapping)):
+                    raise HostBoundaryError("Attestor and Draft Publisher result is malformed",
+                                            safe_diagnostic_code="attestor_publisher_result_invalid")
+                return dict(result["publication"])
         return run_proposal_pipeline(
             task, plan, worker_input, sandbox=sandbox, infer=infer,
             revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
+            draft_publisher=draft_publisher,
         )
