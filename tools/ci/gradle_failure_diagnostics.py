@@ -101,7 +101,16 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
         absolute_path, message = match.groups()
         # Some Gradle output embeds escaped newline markers and source excerpts
         # on the same physical log line. Keep only the compiler diagnostic.
-        message = re.split(r"\\n", message, maxsplit=1)[0].strip()
+        # Keep the primary diagnostic, then allow only compiler-rendered candidate
+        # signatures from continuation lines. Never include source excerpts.
+        logical_parts = raw_line.split(r"\n")
+        continuation = logical_parts[1:]
+        if not continuation:
+            physical_lines = text.splitlines()
+            line_index = physical_lines.index(raw_line) if raw_line in physical_lines else -1
+            if line_index >= 0:
+                continuation = physical_lines[line_index + 1:line_index + 8]
+        message = message.split(r"\n", maxsplit=1)[0].strip()
         if not message or not re.search(
             r"unresolved reference|type mismatch|overload resolution|overrides nothing|"
             r"no value passed|cannot infer|not enough information|error:",
@@ -123,6 +132,28 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
             safe = safe[:MAX_DIAGNOSTIC_CHARS] + "…"
         if safe not in found:
             found.append(safe)
+        if re.search(r"overload resolution ambiguity|none of the following functions", message, re.I):
+            signatures = 0
+            for candidate_line in continuation[:8]:
+                candidate = re.sub(r"\x1b\[[0-9;]*m", "", candidate_line).strip()
+                if " defined in " not in candidate:
+                    continue
+                signature = candidate.split(" defined in ", 1)[0].strip()
+                if not re.match(
+                    r"^(?:(?:public|private|internal|protected)\s+)?"
+                    r"(?:(?:final|open|override|inline|suspend|operator|infix|external|tailrec)\s+)*"
+                    r"fun\s+.{1,240}\([^)]*\)(?:\s*:\s*.+)?$",
+                    signature,
+                ):
+                    continue
+                safe_signature = re.sub(r"[\x00-\x1f\x7f]", " ", signature)
+                safe_signature = re.sub(r"\s+", " ", safe_signature)
+                item = "Kotlin overload candidate: " + safe_signature[:300]
+                if item not in found:
+                    found.append(item)
+                signatures += 1
+                if signatures >= 4:
+                    break
         if len(found) >= MAX_PRIVATE_DIAGNOSTICS:
             break
     return found
