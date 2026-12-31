@@ -239,6 +239,35 @@ class CandidateTestRunnerTests(unittest.TestCase):
             self.assertEqual(uncovered.exception.safe_diagnostic_code, "candidate_snapshot_registry_mismatch")
             self.assertEqual(called, [])
 
+    @unittest.skipUnless(os.environ.get("HUMSHRI_DOCKER_INTEGRATION") == "1", "requires pinned Docker integration mode")
+    def test_executes_candidate_test_in_real_pinned_networkless_container(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = (
+                "import unittest\n"
+                "class CandidateSmokeTests(unittest.TestCase):\n"
+                "    def test_candidate_tree_is_executable(self):\n"
+                "        self.assertEqual(6 * 7, 42)\n"
+            )
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            digest = hashlib.sha256(canonical([{
+                "path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"],
+            }])).hexdigest()
+            result = run_candidate_test_suite(
+                root, source_sha, candidate, digest,
+                registry_id="infra-reviewer-contract-v1",
+                image=PINNED_PYTHON_IMAGE,
+            )
+            self.assertEqual(result["exit_code"], 0)
+            self.assertEqual(result["candidate_snapshot_sha256"], digest)
+            self.assertEqual(result["network_disabled"], True)
+            self.assertEqual(result["candidate_mount_read_only"], True)
+
     def test_rejects_failed_candidate_test_without_returning_private_logs(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
