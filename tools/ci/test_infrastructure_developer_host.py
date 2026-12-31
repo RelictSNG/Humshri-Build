@@ -952,17 +952,41 @@ class ProposalPipelineTests(unittest.TestCase):
             events.append("store")
             stored.append(proposal)
             return {"receipt_id": "private-receipt-1"}
+        def reviewer_gate(task, plan, proposal, candidate_rows):
+            events.append("reviewer-gate")
+            return {
+                "status": "approved", "reviewer_envelope_sha256": "a" * 64,
+                "review_sha256": "b" * 64, "criterion_coverage": [],
+                "candidate_tests_run": 21,
+            }
         result = run_proposal_pipeline(
             self.task, self.plan, self.files, sandbox=self._sandbox(events),
-            infer=infer, revalidate=revalidate, store=store,
+            infer=infer, revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
         )
         self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
-                                  "sandbox-response", "sandbox-candidate", "revalidate", "store"])
+                                  "sandbox-response", "sandbox-candidate", "reviewer-gate",
+                                  "revalidate", "store"])
         self.assertEqual(len(stored), 1)
         self.assertEqual(result["status"], "stored")
         self.assertEqual(result["receipt_id"], "private-receipt-1")
         self.assertEqual(result["proposal_sha256"], digest(stored[0]))
         self.assertNotIn("patch", result)
+
+    def test_missing_reviewer_gate_fails_closed_before_private_sink(self):
+        events = []
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "reviewer_adapter_missing")
+        self.assertNotIn("store", events)
+        self.assertEqual(events[-1], "sandbox-candidate")
 
     def test_plan_cannot_expand_task_scope_before_sandbox_or_private_source_access(self):
         events = []
