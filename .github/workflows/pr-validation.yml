@@ -16,6 +16,7 @@ on:
       - "fix/attestor-publisher-clean-integration-*"
       - "feat/synthetic-planner-full-handoff-*"
       - "feat/synthetic-dry-run-orchestrator-*"
+      - "feat/live-free-inference-dry-run-*"
 
 permissions:
   contents: read
