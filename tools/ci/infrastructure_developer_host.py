@@ -1266,7 +1266,7 @@ def run_infrastructure_reviewer_gate(
             or result["schema_version"] != 1
             or result.get("envelope_sha256") != _sha256(reviewer_envelope)
             or not isinstance(review, Mapping)
-            or type(review.get("approved")) is not bool
+            or type(review.get("candidate_review_approved")) is not bool
             or review.get("candidate_review_approved") is not True
             or review.get("verdict") != "APPROVE"
             or review.get("scope_ok") is not True
