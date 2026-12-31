@@ -59,8 +59,8 @@ def request_result(task=None, plan=None):
 
 
 def proposal_result(task, plan):
-    patch = "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\\n"
-    candidate_content = "VALUE = 2\\n"
+    patch = "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\n"
+    candidate_content = "VALUE = 2\n"
     candidate_rows = [{"path": "tools/agent_runtime/example.py", "size": len(candidate_content.encode("utf-8")),
                        "sha256": hashlib.sha256(candidate_content.encode("utf-8")).hexdigest()}]
     manifest = [
@@ -102,7 +102,7 @@ def proposal_result(task, plan):
     }
 
 def candidate_result(task, plan):
-    content = "VALUE = 2\\n"
+    content = "VALUE = 2\n"
     raw = content.encode("utf-8")
     rows = [{"path": "tools/agent_runtime/example.py", "content": content,
              "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}]
