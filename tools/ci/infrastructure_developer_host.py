@@ -136,14 +136,33 @@ def run_sandbox_phase(
         stderr = getattr(completed, "stderr", b"")
         diagnostic = "sandbox_process_failed"
         if isinstance(stderr, bytes):
-            if b"PermissionError" in stderr or b"Permission denied" in stderr:
-                diagnostic = "sandbox_permission_denied"
-            elif b"No module named" in stderr or b"ModuleNotFoundError" in stderr:
-                diagnostic = "sandbox_module_unavailable"
-            elif b"Read-only file system" in stderr:
-                diagnostic = "sandbox_readonly_violation"
-            elif b"Operation not permitted" in stderr:
-                diagnostic = "sandbox_operation_denied"
+            # Classify only known Docker/Python failure signatures. Never emit
+            # arbitrary stderr because the general worker may handle private code.
+            signatures = (
+                (b"PermissionError", "sandbox_permission_denied"),
+                (b"Permission denied", "sandbox_permission_denied"),
+                (b"No module named", "sandbox_module_unavailable"),
+                (b"ModuleNotFoundError", "sandbox_module_unavailable"),
+                (b"Read-only file system", "sandbox_readonly_violation"),
+                (b"Operation not permitted", "sandbox_operation_denied"),
+                (b"exec format error", "sandbox_image_exec_format"),
+                (b"no matching manifest", "sandbox_image_platform_mismatch"),
+                (b"manifest unknown", "sandbox_image_unavailable"),
+                (b"pull access denied", "sandbox_image_unavailable"),
+                (b"unable to start container process", "sandbox_container_start_failed"),
+                (b"standard_init_linux", "sandbox_container_init_failed"),
+                (b"invalid mount config", "sandbox_mount_invalid"),
+                (b"error while creating mount source path", "sandbox_mount_invalid"),
+                (b"Network is unreachable", "sandbox_network_probe_failed"),
+                (b"AssertionError", "sandbox_integration_assertion_failed"),
+                (b"FileNotFoundError", "sandbox_file_missing"),
+                (b"IsADirectoryError", "sandbox_path_invalid"),
+                (b"MemoryError", "sandbox_memory_limit"),
+            )
+            for signature, code in signatures:
+                if signature.lower() in stderr.lower():
+                    diagnostic = code
+                    break
         raise HostBoundaryError(
             "sandbox process returned a non-zero status (" + diagnostic + ")",
             safe_diagnostic_code=diagnostic,
