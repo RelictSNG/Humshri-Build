@@ -50,7 +50,7 @@ class DispatcherPreflightError(RuntimeError):
         super().__init__(code)
 
 
-def read_canonical_issue_state(token: str, issue_number: int) -> str:
+def read_canonical_issue_state(token: str, issue_number: int) -> dict[str, Any] | str:
     """Read only identity/state from the private Issue; never log or return its body."""
     if not isinstance(token, str) or not token.strip():
         raise DispatcherPreflightError("source_read_token_missing")
