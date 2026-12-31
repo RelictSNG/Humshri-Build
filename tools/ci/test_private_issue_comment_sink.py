@@ -97,7 +97,7 @@ class PrivateIssueCommentSinkTests(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_rejects_invalid_unicode_patch_as_safe_sink_error(self):
-        invalid = dict(proposal(), patch="\\ud800")
+        invalid = dict(proposal(), patch=chr(0xD800))
         with self.assertRaises(PrivateSinkError):
             encode_private_proposal_comment(
                 invalid,
