@@ -937,7 +937,8 @@ print(json.dumps({
 
 class ExactIssueRevalidationAdapterTests(unittest.TestCase):
     def _inputs(self):
-        return ProposalPipelineTests()._v2_task_plan()
+        task, plan, _, _ = ReviewerEnvelopeBuilderTests()._inputs()
+        return task, plan
 
     def test_binds_private_validator_to_original_task_and_accepts_exact_refetch(self):
         task, plan = self._inputs()
