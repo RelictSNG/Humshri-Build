@@ -140,7 +140,7 @@ def main():
         raise SystemExit("private comment adapter did not invoke the fake writer exactly once")
     repository, number, comment_body = comment_calls[0]
     marker = "<!-- HUMSHRI_PRIVATE_INFRA_PROPOSAL_V1 -->"
-    opening, closing = "```json\\n", "\\n```"
+    opening, closing = "```json\n", "\n```"
     start = comment_body.find(opening)
     end = comment_body.rfind(closing)
     if repository != "RelictSNG/Humshri-GPT" or number != issue_number or marker not in comment_body or start < 0 or end <= start:
