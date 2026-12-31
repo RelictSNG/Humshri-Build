@@ -149,7 +149,7 @@ jobs:
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
-              "SYNTHETIC_INFERENCE_CALLS",
+              "SYNTHETIC_DRY_RUN_ORCHESTRATOR",
               "run: python -m tools.ci.test_private_source_handoff",
           ):
               if required not in handoff_job and required not in Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8"):
