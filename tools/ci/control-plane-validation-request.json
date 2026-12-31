@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-developer-duplicate-recovery-guard-20261231",
-  "source_ref": "main",
-  "expected_sha": "33b7d9031bac05e7bf1ad69ead6b5bf954c5cf1c",
+  "request_id": "validate-hum047-onkill-delegate-placement-20261231",
+  "source_ref": "validation/hum047-onkill-delegate-placement",
+  "expected_sha": "9787a9f7645e3369c15db13cd81400f03f0b1386",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged Developer duplicate-recovery guard and full agent control-plane contracts."
+  "reason": "Validate exact PR #358 Developer ContentDelegate placement guard and full private control-plane contracts."
 }
