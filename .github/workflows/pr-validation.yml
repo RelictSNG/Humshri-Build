@@ -138,9 +138,9 @@ jobs:
           if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
-              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-candidate-test-runner-20270101'",
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-reviewer-pipeline-20270101'",
               "repository: RelictSNG/Humshri-GPT",
-              "ref: 6bab995fa829cb244939e73f37a7456e830273cf",
+              "ref: e4dd30c015d1ffe01ccb7f6693e631572dcd79ed",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
@@ -298,7 +298,7 @@ jobs:
           echo "PR validation passed; APK was built for verification only and was not published."
 
   private-source-handoff:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-candidate-test-runner-20270101'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-reviewer-pipeline-20270101'
     name: Actual private worker with synthetic inference and sink
     runs-on: ubuntu-latest
     timeout-minutes: 12
@@ -326,7 +326,7 @@ jobs:
             --header "Authorization: Bearer $SOURCE_READ_TOKEN" \
             --header "Accept: application/vnd.github+json" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/RelictSNG/Humshri-GPT/contents/tools/agent_runtime/infrastructure_developer_sandbox.py?ref=6bab995fa829cb244939e73f37a7456e830273cf")"
+            "https://api.github.com/repos/RelictSNG/Humshri-GPT/contents/tools/agent_runtime/infrastructure_developer_sandbox.py?ref=e4dd30c015d1ffe01ccb7f6693e631572dcd79ed")"
           if [[ "$status" == "200" ]]; then
             echo "authorized=true" >> "$GITHUB_OUTPUT"
           else
@@ -340,7 +340,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 6bab995fa829cb244939e73f37a7456e830273cf
+          ref: e4dd30c015d1ffe01ccb7f6693e631572dcd79ed
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
@@ -358,8 +358,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C private-source rev-parse HEAD)" = "6bab995fa829cb244939e73f37a7456e830273cf"
-          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "0acf1532cf32ff496fafb7fcd8501d0ecb18c82d"
+          test "$(git -C private-source rev-parse HEAD)" = "e4dd30c015d1ffe01ccb7f6693e631572dcd79ed"
+          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "4950b7eb1ed74fbad1a46beb4c00ee9a2637aa10"
           python --version
           docker version
 
