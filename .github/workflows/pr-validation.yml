@@ -140,6 +140,7 @@ jobs:
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
               "SYNTHETIC_INFERENCE_CALLS",
+              "run: python -m tools.ci.test_private_source_handoff",
           ):
               if required not in handoff_job and required not in Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8"):
                   raise SystemExit("private-source handoff gate contract missing: " + required)
@@ -365,7 +366,7 @@ jobs:
         if: steps.source-auth.outputs.authorized == 'true'
         env:
           HUMSHRI_PRIVATE_SOURCE_PATH: ${{ github.workspace }}/private-source
-        run: python tools/ci/test_private_source_handoff.py
+        run: python -m tools.ci.test_private_source_handoff
 
       - name: Record read-only source access blocker
         if: steps.source-auth.outputs.authorized != 'true'
