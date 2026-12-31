@@ -48,6 +48,10 @@ def encode_private_proposal_comment(
     if not isinstance(proposal, Mapping) or set(proposal) != required:
         raise PrivateSinkError("proposal shape is invalid")
     patch = proposal.get("patch")
+    try:
+        patch_bytes = patch.encode("utf-8") if isinstance(patch, str) else b""
+    except UnicodeEncodeError as exc:
+        raise PrivateSinkError("proposal patch is not valid UTF-8") from exc
     if (proposal.get("schema_version") != 1
             or proposal.get("domain") != "infrastructure"
             or proposal.get("repository") != expected_repository
@@ -64,7 +68,7 @@ def encode_private_proposal_comment(
             or not isinstance(proposal.get("patch_sha256"), str)
             or not _SHA256.fullmatch(proposal["patch_sha256"])
             or not isinstance(patch, str)
-            or hashlib.sha256(patch.encode("utf-8")).hexdigest() != proposal["patch_sha256"]):
+            or hashlib.sha256(patch_bytes).hexdigest() != proposal["patch_sha256"]):
         raise PrivateSinkError("proposal identity or no-write invariant is invalid")
 
     payload = {
