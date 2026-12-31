@@ -230,6 +230,34 @@ def main():
     if candidate_test_result.get("tests_run") != 25:
         raise SystemExit("candidate Reviewer contract suite returned an unexpected test count (expected 24)")
 
+    # Exercise the complete issue-intake parser and its transitive protocol
+    # collector closure using candidate paths unique to this fixed registry.
+    intake_paths = sorted([
+        "tests/agent_runtime/test_infrastructure_issue_intake.py",
+        "tools/agent_runtime/infrastructure_issue_intake.py",
+    ])
+    intake_candidate_files = []
+    intake_candidate_manifest = []
+    for path in intake_paths:
+        raw = subprocess.run(
+            ["git", "-C", str(private_root), "show", f"{source_sha}:{path}"],
+            capture_output=True, check=True, timeout=10,
+        ).stdout
+        content = raw.decode("utf-8")
+        row = {
+            "path": path, "content": content, "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+        intake_candidate_files.append(row)
+        intake_candidate_manifest.append({key: row[key] for key in ("path", "size", "sha256")})
+    intake_candidate_digest = hashlib.sha256(canonical(intake_candidate_manifest)).hexdigest()
+    intake_test_result = run_candidate_test_suite(
+        private_root, source_sha, intake_candidate_files, intake_candidate_digest,
+        registry_id="infra-issue-intake-v1", image=IMAGE,
+    )
+    if intake_test_result.get("tests_run", 0) < 1:
+        raise SystemExit("candidate issue-intake suite returned an invalid test count")
+
     # Exercise the merged private Reviewer worker with the exact host-built
     # evidence envelope and synthetic Reviewer output. This path has no sink.
     criteria = [

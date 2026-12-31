@@ -553,6 +553,45 @@ class CandidateTestRunnerTests(unittest.TestCase):
             select_candidate_test_registry(["tests/agent_runtime/../test_infrastructure_task.py"])
         self.assertEqual(traversal.exception.safe_diagnostic_code, "source_path_invalid")
 
+    def test_selects_issue_intake_registry_only_for_its_unique_candidate_paths(self):
+        self.assertEqual(
+            select_candidate_test_registry(["tools/agent_runtime/infrastructure_issue_intake.py"]),
+            "infra-issue-intake-v1",
+        )
+        self.assertEqual(
+            select_candidate_test_registry(["tests/agent_runtime/test_infrastructure_issue_intake.py"]),
+            "infra-issue-intake-v1",
+        )
+        self.assertEqual(
+            select_candidate_test_registry([
+                "tests/agent_runtime/test_infrastructure_issue_intake.py",
+                "tools/agent_runtime/infrastructure_issue_intake.py",
+            ]),
+            "infra-issue-intake-v1",
+        )
+
+    def test_issue_intake_registry_rejects_mixed_unknown_duplicate_and_traversal_paths(self):
+        with self.assertRaises(HostBoundaryError) as mixed:
+            select_candidate_test_registry([
+                "tools/agent_runtime/infrastructure_issue_intake.py",
+                "tools/agent_runtime/infrastructure_task.py",
+            ])
+        self.assertEqual(mixed.exception.safe_diagnostic_code, "candidate_test_registry_mixed")
+        with self.assertRaises(HostBoundaryError) as duplicate:
+            select_candidate_test_registry([
+                "tools/agent_runtime/infrastructure_issue_intake.py",
+                "tools/agent_runtime/infrastructure_issue_intake.py",
+            ])
+        self.assertEqual(duplicate.exception.safe_diagnostic_code, "candidate_snapshot_duplicate_path")
+        with self.assertRaises(HostBoundaryError) as traversal:
+            select_candidate_test_registry([
+                "tests/agent_runtime/../test_infrastructure_issue_intake.py",
+            ])
+        self.assertEqual(traversal.exception.safe_diagnostic_code, "source_path_invalid")
+        with self.assertRaises(HostBoundaryError) as unknown:
+            select_candidate_test_registry(["tests/agent_runtime/test_unregistered_issue_intake.py"])
+        self.assertEqual(unknown.exception.safe_diagnostic_code, "candidate_test_registry_unknown")
+
     def test_runs_task_manifest_registry_with_exact_fixed_command_and_source_closure(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
