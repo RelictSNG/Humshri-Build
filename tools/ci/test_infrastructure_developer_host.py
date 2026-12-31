@@ -165,6 +165,8 @@ class DockerIntegrationTests(unittest.TestCase):
             os.chmod(source, 0o755)
             package = Path(source) / "tools" / "agent_runtime"
             package.mkdir(parents=True)
+            os.chmod(Path(source) / "tools", 0o755)
+            os.chmod(package, 0o755)
             (Path(source) / "tools" / "__init__.py").write_text("", encoding="utf-8")
             (Path(source) / "tools" / "agent_runtime" / "__init__.py").write_text("", encoding="utf-8")
             worker = r'''
@@ -203,7 +205,9 @@ print(json.dumps({
     },
 }, separators=(",", ":")))
 '''
-            (package / "infrastructure_developer_sandbox.py").write_text(worker, encoding="utf-8")
+            worker_path = package / "infrastructure_developer_sandbox.py"
+            worker_path.write_text(worker, encoding="utf-8")
+            os.chmod(worker_path, 0o644)
             result = run_sandbox_phase(
                 source, {"schema_version": 1, "phase": "request"},
                 image=PINNED_PYTHON_IMAGE,
