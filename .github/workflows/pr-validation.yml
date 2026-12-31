@@ -4,6 +4,9 @@ on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
+  push:
+    branches:
+      - "feat/infrastructure-developer-host-sandbox-*"
 
 permissions:
   contents: read
@@ -27,11 +30,14 @@ jobs:
       - name: Detect whether Android build validation is needed
         id: android-changes
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || '' }}
           HEAD_SHA: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
+          if [[ -z "$BASE_SHA" ]]; then
+            BASE_SHA="$(git merge-base origin/main "$HEAD_SHA")"
+          fi
           changed_files="$(git diff --name-only "$BASE_SHA...$HEAD_SHA")"
           printf '%s\n' "$changed_files"
           if grep -Eq '^(app/|gradle/|build[.]gradle([.]kts)?$|settings[.]gradle([.]kts)?$|gradle[.]properties$|buildSrc/|build-logic/|local-maven/|tools/patch_geckoview_aar[.]py$|GECKOVIEW_PATCH_INFO[.]txt$)' <<<"$changed_files"; then
