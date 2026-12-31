@@ -176,6 +176,9 @@ jobs:
                           frame = re.search(r'File "([^"]+)", line ([0-9]+), in ([A-Za-z0-9_<>]+)', line)
                           if frame:
                               print(kind + "_FRAME=" + pathlib.Path(frame.group(1)).name + ":" + frame.group(2) + ":" + frame.group(3))
+                          detail = re.search(r"manifest v2 request AttributeError: ([A-Za-z0-9_'. ]{1,160})", line)
+                          if detail:
+                              print(kind + "_DETAIL=" + detail.group(1))
           if result.testsRun == 0 or not result.wasSuccessful():
               print("INFRA_REVIEWER_TEST_RESULT=FAIL")
               raise SystemExit(1)
