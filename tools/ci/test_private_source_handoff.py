@@ -1,0 +1,139 @@
+"""Trusted-host integration harness for the exact private sandbox worker.
+
+The private checkout is read as Git objects only. Its source is staged into a
+minimal directory and executed only by the pinned networkless Docker worker.
+Inference and private sink adapters are synthetic and in-memory.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import subprocess
+from pathlib import Path
+
+from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline
+
+IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def main():
+    private_root = Path(os.environ["HUMSHRI_PRIVATE_SOURCE_PATH"]).resolve()
+    source_sha = subprocess.run(
+        ["git", "-C", str(private_root), "rev-parse", "--verify", "HEAD"],
+        capture_output=True, check=True, timeout=10,
+    ).stdout.decode("ascii").strip()
+    if len(source_sha) != 40:
+        raise SystemExit("private source commit identity invalid")
+
+    issue_number = 90001
+    updated_at = "2026-12-31T00:00:00Z"
+    scope_paths = ["tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py"]
+    source_paths = [
+        "tools/agent_runtime/infrastructure_developer.py",
+        "tools/agent_runtime/infrastructure_patch_validator.py",
+        "tools/agent_runtime/infrastructure_task.py",
+        "tools/agent_runtime/secret_scanner.py",
+    ]
+    identity = {
+        "domain": "infrastructure",
+        "repository": "RelictSNG/Humshri-GPT",
+        "issue_number": issue_number,
+        "updated_at": updated_at,
+        "source_sha": source_sha,
+        "scope_paths": sorted(scope_paths),
+        "source_paths": sorted(source_paths),
+    }
+    task_fingerprint = hashlib.sha256(canonical(identity)).hexdigest()
+    task = {
+        "repository": "RelictSNG/Humshri-GPT",
+        "issue_number": issue_number,
+        "state": "open",
+        "labels": ["documentation", "github_actions"],
+        "source_url": f"https://github.com/RelictSNG/Humshri-GPT/issues/{issue_number}",
+        "updated_at": updated_at,
+        "title": "[INFRA-PLANNER] Synthetic private-source handoff",
+        "body": "Offline integration fixture; no real task or authorization.",
+        "source_sha": source_sha,
+        "scope_paths": scope_paths,
+        "source_paths": source_paths,
+        "domain": "infrastructure",
+    }
+    plan = {
+        "domain": "infrastructure",
+        "issue_number": issue_number,
+        "source_sha": source_sha,
+        "decision": "READY",
+        "scope_paths": scope_paths,
+        "source_paths": source_paths,
+        "task_fingerprint": task_fingerprint,
+        "summary": "Change one synthetic fixture line to prove the actual sandbox worker.",
+        "block_reason_code": "none",
+    }
+
+    calls = {"infer": 0, "revalidate": 0, "store": 0}
+    stored = []
+
+    def synthetic_inference(request):
+        calls["infer"] += 1
+        if calls["infer"] != 1:
+            raise AssertionError("synthetic inference called more than once")
+        return {
+            "schema_version": 1,
+            "request_sha256": request["request_sha256"],
+            "tool_calls": [{
+                "name": "submit_edits",
+                "arguments": {
+                    "edits": [{
+                        "file_id": "write_01",
+                        "old_text": "VALUE = 1",
+                        "new_text": "VALUE = 2",
+                    }]
+                },
+            }],
+        }
+
+    def synthetic_revalidation(current_task, current_plan):
+        calls["revalidate"] += 1
+        return (
+            current_task["source_sha"] == source_sha
+            and current_plan["source_sha"] == source_sha
+            and current_plan["task_fingerprint"] == task_fingerprint
+        )
+
+    def synthetic_private_sink(proposal):
+        calls["store"] += 1
+        stored.append(proposal)
+        return {"receipt_id": "synthetic-private-sink-1"}
+
+    result = run_checked_out_source_pipeline(
+        task, plan, private_root, source_sha,
+        image=IMAGE,
+        infer=synthetic_inference,
+        revalidate=synthetic_revalidation,
+        store=synthetic_private_sink,
+    )
+    if result.get("status") != "stored" or calls != {"infer": 1, "revalidate": 3, "store": 1}:
+        raise SystemExit("private-source handoff stage contract failed")
+    if len(stored) != 1 or stored[0].get("applied") is not False:
+        raise SystemExit("synthetic sink did not receive exactly one unapplied proposal")
+    if "-VALUE = 1\n+VALUE = 2\n" not in stored[0].get("patch", ""):
+        raise SystemExit("actual private sandbox worker did not produce the expected synthetic patch")
+    if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
+        raise SystemExit("host result leaked proposal data or digest mismatch")
+    print("PRIVATE_SOURCE_HANDOFF=PASS")
+    print(f"PRIVATE_SOURCE_SHA={source_sha}")
+    print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
+    print("SYNTHETIC_INFERENCE_CALLS=1")
+    print("SYNTHETIC_PRIVATE_SINK_WRITES=1")
+    print("PATCH_APPLIED=false")
+    print("COMMANDS_RUN=false")
+    print("TESTS_RUN=false")
+
+
+if __name__ == "__main__":
+    main()
