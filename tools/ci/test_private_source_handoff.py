@@ -12,7 +12,7 @@ import os
 import subprocess
 from pathlib import Path
 
-from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline
+from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline, run_candidate_test_suite
 from tools.ci.private_issue_comment_sink import make_private_issue_comment_sink
 
 IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
@@ -167,9 +167,43 @@ def main():
         raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
     if "-VALUE = 1\n+VALUE = 2\n" not in stored[0].get("patch", ""):
         raise SystemExit("actual private sandbox worker did not produce the expected synthetic patch")
+    # Exercise the fixed candidate test registry against real source bytes from
+    # the exact private commit. This is a no-op candidate snapshot, not a
+    # Developer patch; it proves the test runner can reconstruct and execute
+    # the private Reviewer contract suite without exposing its logs.
+    test_paths = sorted([
+        "tools/agent_runtime/infrastructure_reviewer_contract.py",
+        "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+    ])
+    candidate_files = []
+    candidate_manifest = []
+    for path in test_paths:
+        raw = subprocess.run(
+            ["git", "-C", str(private_root), "show", f"{source_sha}:{path}"],
+            capture_output=True, check=True, timeout=10,
+        ).stdout
+        content = raw.decode("utf-8")
+        row = {
+            "path": path, "content": content, "size": len(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(),
+        }
+        candidate_files.append(row)
+        candidate_manifest.append({key: row[key] for key in ("path", "size", "sha256")})
+    candidate_digest = hashlib.sha256(canonical(candidate_manifest)).hexdigest()
+    candidate_test_result = run_candidate_test_suite(
+        private_root, source_sha, candidate_files, candidate_digest,
+        registry_id="infra-reviewer-contract-v1", image=IMAGE,
+    )
+    if candidate_test_result.get("tests_run") != 21:
+        raise SystemExit("candidate Reviewer contract suite returned an unexpected test count")
+
     if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
         raise SystemExit("host result leaked proposal data or digest mismatch")
     print("PRIVATE_SOURCE_HANDOFF=PASS")
+    print("CANDIDATE_TESTS=PASS")
+    print(f"CANDIDATE_TEST_COUNT={candidate_test_result['tests_run']}")
+    print(f"CANDIDATE_TEST_LOG_SHA256={candidate_test_result['log_sha256']}")
+    print(f"CANDIDATE_TEST_SNAPSHOT_SHA256={candidate_digest}")
     print(f"PRIVATE_SOURCE_SHA={source_sha}")
     print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
     print("SYNTHETIC_INFERENCE_CALLS=1")
