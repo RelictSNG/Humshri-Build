@@ -1,5 +1,5 @@
 {
   "request_id": "private-source-handoff-task-registry-20270101",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "cb3ead09b3f61d4e381e5515df81bca99a5206e5"
 }
