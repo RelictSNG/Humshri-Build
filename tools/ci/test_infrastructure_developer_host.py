@@ -19,6 +19,7 @@ from tools.ci.infrastructure_developer_host import (
     _validate_request,
     _validate_proposal,
     run_candidate_test_suite,
+    build_infrastructure_reviewer_envelope,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -130,6 +131,91 @@ class BoundedProcessTests(unittest.TestCase):
                 b"", 10,
             )
         self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_output_too_large")
+
+
+
+
+class ReviewerEnvelopeBuilderTests(unittest.TestCase):
+    def _inputs(self):
+        source_sha = "a" * 40
+        criteria = ["Validate exact candidate paths.", "Keep physical-device checks external."]
+        gates = ["physical_device_test"]
+        scope = ["tests/agent_runtime/test_infrastructure_reviewer_contract.py"]
+        reads = ["tools/agent_runtime/infrastructure_reviewer_contract.py"]
+        task = {
+            "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+            "issue_number": 293, "state": "open",
+            "labels": ["documentation", "github_actions"],
+            "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/293",
+            "updated_at": "2026-12-31T16:00:00Z",
+            "title": "[INFRA-PLANNER] Synthetic Reviewer envelope",
+            "body": "Synthetic-only test fixture.",
+            "source_sha": source_sha, "scope_paths": scope, "source_paths": reads,
+            "schema_version": 2, "acceptance_criteria": criteria, "external_gate_ids": gates,
+        }
+        identity = {
+            "domain": "infrastructure", "repository": task["repository"],
+            "issue_number": task["issue_number"], "updated_at": task["updated_at"],
+            "source_sha": source_sha, "scope_paths": sorted(scope), "source_paths": sorted(reads),
+            "schema_version": 2, "acceptance_criteria": criteria, "external_gate_ids": gates,
+        }
+        plan = {
+            "domain": "infrastructure", "issue_number": 293, "source_sha": source_sha,
+            "decision": "READY", "scope_paths": scope, "source_paths": reads,
+            "task_fingerprint": hashlib.sha256(json.dumps(
+                identity, sort_keys=True, separators=(",", ":"), allow_nan=False,
+            ).encode()).hexdigest(),
+            "summary": "Synthetic Reviewer envelope fixture.", "block_reason_code": "none",
+            "schema_version": 2, "acceptance_criteria": criteria, "external_gate_ids": gates,
+        }
+        candidate_digest = "b" * 64
+        proposal = {
+            "repository": task["repository"], "issue_number": 293,
+            "issue_updated_at": task["updated_at"], "task_fingerprint": plan["task_fingerprint"],
+            "source_sha": source_sha, "acceptance_criteria": criteria,
+            "external_gate_ids": gates, "candidate_snapshot_sha256": candidate_digest,
+            "patch_sha256": "c" * 64,
+            "validation": {"files": scope, "changed_files": 1},
+            "applied": False, "commands_run": False, "tests_run": False,
+        }
+        test_result = {
+            "candidate_snapshot_sha256": candidate_digest,
+            "test_registry_id": "infra-reviewer-contract-v1",
+            "container_image_digest": "sha256:" + "d" * 64,
+            "exit_code": 0, "log_sha256": "e" * 64,
+            "network_disabled": True, "secrets_mounted": False,
+            "candidate_mount_read_only": True,
+        }
+        return task, plan, proposal, test_result
+
+    def test_builds_exact_reviewer_envelope_from_verified_host_inputs(self):
+        task, plan, proposal, result = self._inputs()
+        envelope = build_infrastructure_reviewer_envelope(
+            task, plan, proposal, result,
+            workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
+        )
+        self.assertEqual(envelope["task_fingerprint"], plan["task_fingerprint"])
+        self.assertEqual(envelope["plan_sha256"], digest(plan))
+        self.assertEqual(envelope["developer_proposal_sha256"], digest(proposal))
+        self.assertEqual(envelope["test_evidence"]["workflow_run_id"], "123456789")
+        self.assertEqual(envelope["test_evidence"]["workflow_run_attempt"], 2)
+        self.assertEqual(envelope["test_evidence"]["job_id"], "987654321")
+        self.assertEqual(envelope["test_evidence"]["candidate_snapshot_sha256"], "b" * 64)
+
+    def test_rejects_candidate_digest_or_workflow_identity_substitution(self):
+        task, plan, proposal, result = self._inputs()
+        for changed, kwargs in (
+            (dict(result, candidate_snapshot_sha256="f" * 64), {}),
+            (result, {"workflow_run_id": "0", "workflow_run_attempt": 2, "job_id": "987654321"}),
+            (result, {"workflow_run_id": "123456789", "workflow_run_attempt": True, "job_id": "987654321"}),
+        ):
+            with self.subTest(kwargs=kwargs), self.assertRaises(HostBoundaryError):
+                build_infrastructure_reviewer_envelope(
+                    task, plan, proposal, changed,
+                    workflow_run_id=kwargs.get("workflow_run_id", "123456789"),
+                    workflow_run_attempt=kwargs.get("workflow_run_attempt", 2),
+                    job_id=kwargs.get("job_id", "987654321"),
+                )
 
 
 
