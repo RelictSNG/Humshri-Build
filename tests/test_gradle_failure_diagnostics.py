@@ -75,6 +75,25 @@ class GradleFailureDiagnosticsTests(unittest.TestCase):
         self.assertNotIn("/home/runner/", output[0])
         self.assertNotIn("privateSourceSnippet", output[0])
 
+    def test_private_diagnostics_include_only_overload_signatures(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "gradle.log"
+            path.write_text(
+                "e: file:///work/project/app/src/main/java/Foo.kt: (517, 17): Overload resolution ambiguity between candidates:\\n"
+                "public final fun recover(tab: BrowserTab, session: GeckoSession): Unit defined in com.example.Controller\\n"
+                "public final fun recover(tab: BrowserTab, session: GeckoSession, reason: String): Unit defined in com.example.Controller\\n"
+                "    recover(tab, session) // private source excerpt\\n"
+                "    ^\\n",
+                encoding="utf-8",
+            )
+            output = private_compiler_diagnostics(path)
+        self.assertEqual(len(output), 3)
+        self.assertIn("Overload resolution ambiguity", output[0])
+        self.assertIn("fun recover(tab: BrowserTab, session: GeckoSession): Unit", output[1])
+        self.assertIn("fun recover(tab: BrowserTab, session: GeckoSession, reason: String): Unit", output[2])
+        self.assertNotIn("private source excerpt", "\\n".join(output))
+        self.assertNotIn("com.example.Controller", "\\n".join(output))
+
     def test_private_diagnostics_are_bounded(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "gradle.log"
