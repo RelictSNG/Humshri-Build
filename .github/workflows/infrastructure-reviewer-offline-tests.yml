@@ -172,6 +172,10 @@ jobs:
                       match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1].strip())
                       if match:
                           print(kind + "_TYPE=" + match.group(1))
+                      for line in lines:
+                          frame = re.search(r'File "([^"]+)", line ([0-9]+), in ([A-Za-z0-9_<>]+)', line)
+                          if frame:
+                              print(kind + "_FRAME=" + pathlib.Path(frame.group(1)).name + ":" + frame.group(2) + ":" + frame.group(3))
           if result.testsRun == 0 or not result.wasSuccessful():
               print("INFRA_REVIEWER_TEST_RESULT=FAIL")
               raise SystemExit(1)
