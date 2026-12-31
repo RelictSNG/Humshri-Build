@@ -319,6 +319,7 @@ def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: 
             or request.get("source_sha") != plan.get("source_sha")
             or request.get("source_sha") != task.get("source_sha")
             or request.get("task_fingerprint") != plan.get("task_fingerprint")
+            or type(request.get("task_manifest_version")) is not int
             or request.get("task_manifest_version") != task.get("schema_version")
             or request.get("acceptance_criteria") != task.get("acceptance_criteria")
             or request.get("external_gate_ids") != task.get("external_gate_ids")
@@ -383,6 +384,7 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
             or proposal.get("issue_number") != task.get("issue_number")
             or proposal.get("issue_updated_at") != task.get("updated_at")
             or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
+            or type(proposal.get("task_manifest_version")) is not int
             or proposal.get("task_manifest_version") != task.get("schema_version")
             or proposal.get("acceptance_criteria") != task.get("acceptance_criteria")
             or proposal.get("acceptance_criteria_sha256") != _sha256(task.get("acceptance_criteria"))
@@ -452,7 +454,8 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
                 or any(not isinstance(item, str) or not _GATE_ID.fullmatch(item) for item in gates)
                 or len(set(gates)) != len(gates)):
             raise HostBoundaryError("manifest criteria or external gates are invalid", safe_diagnostic_code="host_manifest_invalid")
-    if plan.get("schema_version") != version or plan.get("acceptance_criteria") != criteria or plan.get("external_gate_ids") != gates:
+    if (type(plan.get("schema_version")) is not int or plan.get("schema_version") != version
+            or plan.get("acceptance_criteria") != criteria or plan.get("external_gate_ids") != gates):
         raise HostBoundaryError("plan changed the canonical manifest criteria", safe_diagnostic_code="host_manifest_plan_mismatch")
     task_scope, task_reads = task.get("scope_paths"), task.get("source_paths")
     plan_scope, plan_reads = plan.get("scope_paths"), plan.get("source_paths")
