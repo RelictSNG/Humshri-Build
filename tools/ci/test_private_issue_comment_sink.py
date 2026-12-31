@@ -1,5 +1,6 @@
 """Offline contract tests for the private issue-comment proposal sink."""
 import hashlib
+import json
 import unittest
 
 from tools.ci.private_issue_comment_sink import (
@@ -13,7 +14,7 @@ def proposal():
     criteria = []
     candidate_rows = [{"path": "tests/agent_runtime/example.py", "size": 20, "sha256": "d" * 64}]
     criteria_digest = hashlib.sha256(
-        __import__("json").dumps(criteria, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        json.dumps(criteria, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
     ).hexdigest()
     candidate_digest = hashlib.sha256(
         __import__("json").dumps(candidate_rows, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
