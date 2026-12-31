@@ -11,8 +11,10 @@ import hashlib
 import json
 import os
 import re
+import selectors
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -76,12 +78,101 @@ def _sandbox_result(value: Any, *, phase: str) -> Mapping[str, Any]:
     return result
 
 
+class _BoundedOutputOverflow(Exception):
+    pass
+
+
+def _run_bounded_process(command: list[str], payload: bytes, timeout: int) -> subprocess.CompletedProcess:
+    """Run Docker with bounded stdin/stdout/stderr memory and a wall-clock deadline."""
+    process = subprocess.Popen(
+        command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        close_fds=True,
+    )
+    selector = selectors.DefaultSelector()
+    stdout = bytearray()
+    stderr = bytearray()
+    pending = memoryview(payload)
+    deadline = time.monotonic() + timeout
+    streams = {
+        "stdin": process.stdin,
+        "stdout": process.stdout,
+        "stderr": process.stderr,
+    }
+    try:
+        for name, stream in streams.items():
+            os.set_blocking(stream.fileno(), False)
+            selector.register(stream, selectors.EVENT_WRITE if name == "stdin" else selectors.EVENT_READ, name)
+        while selector.get_map():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise subprocess.TimeoutExpired(command, timeout, output=bytes(stdout), stderr=bytes(stderr))
+            events = selector.select(remaining)
+            if not events:
+                raise subprocess.TimeoutExpired(command, timeout, output=bytes(stdout), stderr=bytes(stderr))
+            for key, _ in events:
+                name = key.data
+                stream = key.fileobj
+                if name == "stdin":
+                    if not pending:
+                        selector.unregister(stream)
+                        stream.close()
+                        continue
+                    try:
+                        written = os.write(stream.fileno(), pending[:65536])
+                    except (BrokenPipeError, OSError):
+                        selector.unregister(stream)
+                        stream.close()
+                        pending = memoryview(b"")
+                    else:
+                        pending = pending[written:]
+                        if not pending:
+                            selector.unregister(stream)
+                            stream.close()
+                    continue
+                try:
+                    chunk = os.read(stream.fileno(), 65536)
+                except BlockingIOError:
+                    continue
+                if not chunk:
+                    selector.unregister(stream)
+                    stream.close()
+                elif name == "stdout":
+                    if len(stdout) + len(chunk) > MAX_OUTPUT_BYTES:
+                        raise _BoundedOutputOverflow()
+                    stdout.extend(chunk)
+                else:
+                    stderr.extend(chunk)
+                    if len(stderr) > 8192:
+                        del stderr[:-8192]
+        remaining = max(0.01, deadline - time.monotonic())
+        returncode = process.wait(timeout=remaining)
+        return subprocess.CompletedProcess(command, returncode, bytes(stdout), bytes(stderr))
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait()
+        raise
+    except _BoundedOutputOverflow as exc:
+        process.kill()
+        process.wait()
+        raise HostBoundaryError("sandbox stdout exceeded the byte limit",
+                                safe_diagnostic_code="sandbox_output_too_large") from exc
+    except Exception:
+        process.kill()
+        process.wait()
+        raise
+    finally:
+        selector.close()
+        for stream in streams.values():
+            if stream is not None and not stream.closed:
+                stream.close()
+
+
 def run_sandbox_phase(
     source_dir: str | Path,
     envelope: Mapping[str, Any],
     *,
     image: str,
-    runner: Callable[..., Any] = subprocess.run,
+    runner: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Run the fixed private JSON worker in a pinned, networkless container."""
     if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
@@ -118,13 +209,16 @@ def run_sandbox_phase(
         "python3", "-m", "tools.agent_runtime.infrastructure_developer_sandbox",
     ]
     try:
-        completed = runner(
-            command,
-            input=payload,
-            capture_output=True,
-            timeout=SANDBOX_TIMEOUT_SECONDS,
-            check=False,
-        )
+        if runner is None:
+            completed = _run_bounded_process(command, payload, SANDBOX_TIMEOUT_SECONDS)
+        else:
+            completed = runner(
+                command,
+                input=payload,
+                capture_output=True,
+                timeout=SANDBOX_TIMEOUT_SECONDS,
+                check=False,
+            )
     except subprocess.TimeoutExpired as exc:
         raise HostBoundaryError("sandbox execution timed out", safe_diagnostic_code="sandbox_timeout") from exc
     except (OSError, subprocess.SubprocessError) as exc:
@@ -576,7 +670,7 @@ def run_checked_out_source_pipeline(
     infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
     store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
-    runner: Callable[..., Any] = subprocess.run,
+    runner: Callable[..., Any] | None = None,
 ) -> dict[str, str]:
     """Run the actual pinned private worker from a minimal staged source snapshot.
 
