@@ -1,5 +1,5 @@
 {
-  "request_id": "infra-reviewer-tests-exact-source-20261231",
+  "request_id": "infra-reviewer-tests-final-head-20261231",
   "enabled": true,
-  "source_sha": "81008daa5f3862a71375f784e9a3589e88ae55c5"
+  "source_sha": "bc60dd5c8bed55151e4c5a8928b14882c549b69c"
 }
