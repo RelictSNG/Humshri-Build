@@ -17,6 +17,7 @@ from tools.project_dispatcher_preflight import (
 
 def project(*, public=False):
     return {
+        "id": "PVT_kwHOAAA",
         "title": "Humshri Development",
         "closed": False,
         "public": public,
@@ -104,6 +105,7 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["task_manifest_gate"], "not_evaluated")
         self.assertEqual(report["ready_manifest_validated_count"], 0)
         self.assertFalse(report["execution_authorized"])
+        self.assertRegex(report["project_schema_fingerprint"], r"^[0-9a-f]{64}$")
 
     def test_closed_and_unavailable_issues_are_not_candidates(self):
         report = build_preflight_report(
