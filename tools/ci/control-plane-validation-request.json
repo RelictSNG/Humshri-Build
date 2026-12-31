@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-publisher-fetcher-merged-20261231",
-  "source_ref": "main",
-  "expected_sha": "882895f983499e654e02ce4a3d989d6cc927c274",
+  "request_id": "validate-hum047-baseline-pr-search-20261231",
+  "source_ref": "fix/publisher-baseline-pr-search",
+  "expected_sha": "6d586c826bcb66fa2920a1e517917c914693804f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact PR #359 publisher fetch adapter and regression tests."
+  "reason": "Validate exact PR #360 baseline PR search allowlist and URL encoding fix."
 }
