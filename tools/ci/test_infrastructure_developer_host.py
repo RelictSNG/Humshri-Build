@@ -174,6 +174,11 @@ import json
 import os
 import socket
 import sys
+stage = "module_startup"
+def diagnostic_hook(exc_type, exc_value, traceback):
+    sys.stderr.write("HUMSHRI_SANDBOX_DIAGNOSTIC=" + stage + "\\n")
+sys.excepthook = diagnostic_hook
+stage = "network_probe"
 network_blocked = True
 try:
     connection = socket.create_connection(("1.1.1.1", 443), timeout=1)
@@ -181,18 +186,22 @@ try:
     network_blocked = False
 except OSError:
     pass
+stage = "readonly_probe"
 source_readonly = False
 try:
     with open("/workspace/source-write-probe", "w", encoding="utf-8") as stream:
         stream.write("unexpected")
 except OSError:
     source_readonly = True
+stage = "tmpfs_probe"
 with open("/tmp/sandbox-write-probe", "w", encoding="utf-8") as stream:
     stream.write("tmpfs")
+stage = "environment_probe"
 secret_env_absent = not any(
     key.startswith(("GITHUB_", "HUMSHRI_", "CLOUDFLARE_"))
     for key in os.environ
 )
+stage = "unknown"
 payload = json.load(sys.stdin)
 print(json.dumps({
     "ok": True,
@@ -205,6 +214,9 @@ print(json.dumps({
     },
 }, separators=(",", ":")))
 '''
+            sitecustomize = 'import sys\\nsys.excepthook = lambda *args: sys.stderr.write("HUMSHRI_SANDBOX_DIAGNOSTIC=module_startup\\\\n")\\n'
+            (Path(source) / "sitecustomize.py").write_text(sitecustomize, encoding="utf-8")
+            os.chmod(Path(source) / "sitecustomize.py", 0o644)
             worker_path = package / "infrastructure_developer_sandbox.py"
             worker_path.write_text(worker, encoding="utf-8")
             os.chmod(worker_path, 0o644)
