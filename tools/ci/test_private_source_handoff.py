@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -25,6 +26,83 @@ IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7
 
 def canonical(value):
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def run_synthetic_planner(private_root, task):
+    # Execute the real private Planner module in an isolated interpreter. Its
+    # read-only source executor is replaced with a fixture that reads only the
+    # exact pinned Git blobs; its model response is deterministic and synthetic.
+    script = r"""
+import hashlib
+import json
+import subprocess
+from types import SimpleNamespace
+import tools.agent_runtime.infrastructure_planner as planner
+
+payload = json.loads(__import__("sys").stdin.read())
+task = payload["task"]
+source_sha = task["source_sha"]
+class FixtureExecutor:
+    def __init__(self, fetch_response, *, repository, pinned_commit_sha, domain):
+        if repository != "RelictSNG/Humshri-GPT" or pinned_commit_sha != source_sha or domain != "infrastructure":
+            raise RuntimeError("planner fixture identity mismatch")
+    def read_files_excerpt(self, paths, *, excerpt_terms):
+        rows = []
+        for path in paths:
+            raw = subprocess.run(
+                ["git", "show", f"{source_sha}:{path}"],
+                capture_output=True, check=True, timeout=10,
+            ).stdout
+            blob = subprocess.run(
+                ["git", "rev-parse", f"{source_sha}:{path}"],
+                capture_output=True, check=True, timeout=10,
+            ).stdout.decode("ascii").strip()
+            rows.append({
+                "path": path, "commit_sha": source_sha, "blob_sha": blob,
+                "sha256": hashlib.sha256(raw).hexdigest(),
+                "content": raw.decode("utf-8"),
+            })
+        return {"ok": True, "result": {"files": rows}}
+
+planner.ReadOnlyToolExecutor = FixtureExecutor
+model_plan = {
+    "block_reason_code": "none",
+    "domain": "infrastructure",
+    "issue_number": task["issue_number"],
+    "source_sha": source_sha,
+    "decision": "READY",
+    "scope_paths": task["scope_paths"],
+    "source_paths": task["source_paths"],
+    "summary": "Validate the synthetic private-source handoff through Reviewer and Draft Publisher.",
+}
+model = SimpleNamespace(
+    generate=lambda messages: SimpleNamespace(
+        response=json.dumps(model_plan, ensure_ascii=False, separators=(",", ":")),
+        tool_calls=(), usage=None,
+    )
+)
+result = planner.plan_infrastructure_task(
+    task, fetch_response=lambda _path: None, model=model,
+)
+print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", script],
+        input=json.dumps({"task": task}, ensure_ascii=False, separators=(",", ":")),
+        text=True, capture_output=True, timeout=30, cwd=private_root,
+        env={"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"},
+    )
+    if completed.returncode != 0 or len(completed.stdout.splitlines()) != 1:
+        raise SystemExit("synthetic infrastructure Planner failed closed")
+    try:
+        plan = json.loads(completed.stdout)
+    except (ValueError, TypeError):
+        raise SystemExit("synthetic infrastructure Planner returned invalid output")
+    if (not isinstance(plan, dict) or plan.get("decision") != "READY"
+            or plan.get("source_sha") != task.get("source_sha")
+            or plan.get("issue_number") != task.get("issue_number")):
+        raise SystemExit("synthetic infrastructure Planner result did not bind to the task")
+    return plan
 
 
 def main():
@@ -80,20 +158,9 @@ def main():
         "acceptance_criteria": acceptance_criteria,
         "external_gate_ids": external_gate_ids,
     }
-    plan = {
-        "domain": "infrastructure",
-        "issue_number": issue_number,
-        "source_sha": source_sha,
-        "decision": "READY",
-        "scope_paths": scope_paths,
-        "source_paths": source_paths,
-        "task_fingerprint": task_fingerprint,
-        "schema_version": 2,
-        "acceptance_criteria": acceptance_criteria,
-        "external_gate_ids": external_gate_ids,
-        "summary": "Change one synthetic fixture line and validate the Reviewer gate.",
-        "block_reason_code": "none",
-    }
+    plan = run_synthetic_planner(private_root, task)
+    if plan.get("task_fingerprint") != task_fingerprint:
+        raise SystemExit("Planner did not preserve the canonical task fingerprint")
 
     calls = {"infer": 0, "revalidate": 0, "store": 0}
     stored = []
@@ -319,6 +386,7 @@ def main():
             or len(result["proposal_sha256"]) != 64
             or any(character not in "0123456789abcdef" for character in result["proposal_sha256"])):
         raise SystemExit("host result leaked proposal data or digest metadata is invalid")
+    print("INFRASTRUCTURE_PLANNER=PASS")
     print("PRIVATE_SOURCE_HANDOFF=PASS")
     print("CANDIDATE_TESTS=PASS")
     print(f"CANDIDATE_TEST_COUNT={result['candidate_tests_run']}")
