@@ -1252,6 +1252,7 @@ def run_infrastructure_reviewer_gate(
         "reviewer_envelope_sha256": _sha256(reviewer_envelope),
         "review_sha256": _sha256(dict(review)),
         "criterion_coverage": list(review["criterion_coverage"]),
+        "candidate_tests_run": test_result["tests_run"],
     }
 
 
