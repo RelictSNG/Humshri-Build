@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import (
@@ -21,6 +22,7 @@ from tools.ci.infrastructure_developer_host import (
     run_candidate_test_suite,
     build_infrastructure_reviewer_envelope,
     run_infrastructure_reviewer_gate,
+    _git_blob_sha,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -309,6 +311,19 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
 
 
 class CandidateTestRunnerTests(unittest.TestCase):
+    def setUp(self):
+        fixture_blob = _git_blob_sha(b"# pinned fixture\\n")
+        self.runtime_pin_patch = patch(
+            "tools.ci.infrastructure_developer_host._REVIEWER_RUNTIME_BLOBS",
+            {
+                "tools/agent_runtime/infrastructure_reviewer_contract.py": fixture_blob,
+                "tools/agent_runtime/infrastructure_task.py": fixture_blob,
+                "tools/agent_runtime/secret_scanner.py": fixture_blob,
+            },
+        )
+        self.runtime_pin_patch.start()
+        self.addCleanup(self.runtime_pin_patch.stop)
+
     def _git(self, root, *args):
         return subprocess.run(
             ["git", "-C", str(root), *args],
@@ -384,6 +399,31 @@ class CandidateTestRunnerTests(unittest.TestCase):
                 (root / "tools/agent_runtime/infrastructure_reviewer_contract.py").read_text(encoding="utf-8"),
                 "# pinned fixture\n",
             )
+
+    def test_rejects_unpinned_candidate_test_dependency_before_docker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "VALUE = 2\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tools/agent_runtime/infrastructure_reviewer_contract.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            manifest = [{"path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"]}]
+            snapshot_digest = hashlib.sha256(canonical(manifest)).hexdigest()
+            with patch(
+                "tools.ci.infrastructure_developer_host._REVIEWER_RUNTIME_BLOBS",
+                {"tools/agent_runtime/infrastructure_reviewer_contract.py": "0" * 40},
+            ):
+                with self.assertRaises(HostBoundaryError) as caught:
+                    run_candidate_test_suite(
+                        root, source_sha, candidate, snapshot_digest,
+                        registry_id="infra-reviewer-contract-v1",
+                        image=PINNED_PYTHON_IMAGE,
+                        runner=lambda *args, **kwargs: self.fail("Docker must not start"),
+                    )
+            self.assertEqual(caught.exception.safe_diagnostic_code, "candidate_test_dependency_pin_mismatch")
 
     def test_rejects_unknown_registry_and_uncovered_candidate_path_before_docker(self):
         with tempfile.TemporaryDirectory() as temporary:
