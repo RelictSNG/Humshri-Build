@@ -51,14 +51,14 @@ jobs:
               raise SystemExit("Offline request enabled flag must be boolean.")
           if not request["enabled"]:
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-                  output.write("run_tests=false\\n")
+                  output.write("run_tests=false\n")
               print("Reviewer v3 offline request is disabled.")
               raise SystemExit(0)
           if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Invalid exact private source SHA.")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("source_sha=" + request["source_sha"] + "\\n")
-              output.write("run_tests=true\\n")
+              output.write("source_sha=" + request["source_sha"] + "\n")
+              output.write("run_tests=true\n")
           print("Validated exact-source request; no inference or repository writes are enabled.")
           PY
 
@@ -97,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           docker pull python:3.12-slim
-          docker run --rm \
+          docker run -i --rm \
             --network none \
             --read-only \
             --user 65532:65532 \
