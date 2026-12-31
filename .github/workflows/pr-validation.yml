@@ -128,7 +128,9 @@ jobs:
               raise SystemExit("exact APK installation timeout must remain 300 seconds")
           private_handoff = Path(".github/workflows/pr-validation.yml").read_text(encoding="utf-8")
           handoff_job = private_handoff.rsplit("  private-source-handoff:", 1)[1]
-          if r"\${{" in handoff_job or r"\${SOURCE_READ_TOKEN" in handoff_job:
+          escaped_expression = chr(92) + chr(36) + "{{"
+          escaped_bash_variable = chr(92) + chr(36) + "{SOURCE_READ_TOKEN"
+          if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
               "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'",
