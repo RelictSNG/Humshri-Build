@@ -1121,6 +1121,107 @@ def build_infrastructure_reviewer_envelope(
     }
 
 
+
+
+def run_infrastructure_reviewer_gate(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    proposal: Mapping[str, Any],
+    test_result: Mapping[str, Any],
+    *,
+    sandbox: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    reviewer_infer: Callable[[Mapping[str, Any]], str],
+    workflow_run_id: str,
+    workflow_run_attempt: int,
+    job_id: str,
+) -> dict[str, Any]:
+    """Run the pinned worker's Reviewer input/result phases before any sink call.
+
+    The Reviewer adapter receives only the host-built, candidate-bound envelope.
+    This function never stores or publishes a proposal; callers must gate their
+    private sink on the returned, independently checked approval.
+    """
+    if not callable(sandbox) or not callable(reviewer_infer):
+        raise HostBoundaryError("Reviewer adapters are incomplete",
+                                safe_diagnostic_code="reviewer_adapter_missing")
+    reviewer_envelope = build_infrastructure_reviewer_envelope(
+        task, plan, proposal, test_result,
+        workflow_run_id=workflow_run_id,
+        workflow_run_attempt=workflow_run_attempt,
+        job_id=job_id,
+    )
+    registry_id = test_result["test_registry_id"]
+    registry_entry = _CANDIDATE_TEST_REGISTRY[registry_id]
+    trusted_registry = {
+        registry_id: " ".join(registry_entry["command"]),
+    }
+    common = {
+        "schema_version": 1,
+        "reviewer_envelope": reviewer_envelope,
+        "allowed_paths": list(plan["scope_paths"]),
+        "allowed_gates": list(task["external_gate_ids"]),
+        "workflow_run_id": workflow_run_id,
+        "workflow_run_attempt": workflow_run_attempt,
+        "job_id": job_id,
+        "test_registry": trusted_registry,
+    }
+    input_envelope = dict(common, phase="reviewer-input")
+    try:
+        input_result = _sandbox_result(sandbox(input_envelope), phase="reviewer-input")
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer input validation failed",
+                                safe_diagnostic_code="reviewer_input_failed") from exc
+    if (set(input_result) != {"schema_version", "phase", "envelope_sha256", "test_registry_id"}
+            or type(input_result.get("schema_version")) is not int
+            or input_result["schema_version"] != 1
+            or input_result.get("envelope_sha256") != _sha256(reviewer_envelope)
+            or input_result.get("test_registry_id") != registry_id):
+        raise HostBoundaryError("Reviewer worker did not validate the exact host envelope",
+                                safe_diagnostic_code="reviewer_input_attestation_invalid")
+
+    try:
+        raw_review = reviewer_infer(reviewer_envelope)
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer adapter failed; no retry was attempted",
+                                safe_diagnostic_code="reviewer_inference_failed") from exc
+    if not isinstance(raw_review, str) or not 1 <= len(raw_review.encode("utf-8")) <= 8 * 1024:
+        raise HostBoundaryError("Reviewer adapter response is missing or oversized",
+                                safe_diagnostic_code="reviewer_response_invalid")
+
+    result_envelope = dict(common, phase="reviewer-result", raw_review=raw_review)
+    try:
+        result = _sandbox_result(sandbox(result_envelope), phase="reviewer-result")
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer result validation failed",
+                                safe_diagnostic_code="reviewer_result_failed") from exc
+    review = result.get("review")
+    if (set(result) != {"schema_version", "phase", "envelope_sha256", "review"}
+            or type(result.get("schema_version")) is not int
+            or result["schema_version"] != 1
+            or result.get("envelope_sha256") != _sha256(reviewer_envelope)
+            or not isinstance(review, Mapping)
+            or type(review.get("approved")) is not bool
+            or review.get("approved") is not True
+            or review.get("verdict") != "APPROVE"
+            or review.get("scope_ok") is not True
+            or review.get("security_review") != "PASS"
+            or review.get("findings") != []
+            or not isinstance(review.get("criterion_coverage"), list)
+            or len(review["criterion_coverage"]) != len(task["acceptance_criteria"])):
+        raise HostBoundaryError("Reviewer did not approve the exact candidate and every criterion",
+                                safe_diagnostic_code="reviewer_rejected")
+    return {
+        "status": "approved",
+        "reviewer_envelope_sha256": _sha256(reviewer_envelope),
+        "review_sha256": _sha256(dict(review)),
+        "criterion_coverage": list(review["criterion_coverage"]),
+    }
+
+
 def run_checked_out_source_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
