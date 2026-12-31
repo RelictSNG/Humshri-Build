@@ -16,7 +16,7 @@ from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import (
     run_synthetic_infrastructure_dry_run, run_candidate_test_suite,
-    run_infrastructure_reviewer_gate, run_sandbox_phase,
+    run_infrastructure_reviewer_gate, run_checked_out_source_pipeline, run_sandbox_phase,
     _read_pinned_git_blob, _git_blob_sha, _stage_source_snapshot,
 )
 
