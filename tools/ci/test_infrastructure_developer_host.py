@@ -13,6 +13,7 @@ from pathlib import Path
 from tools.ci.infrastructure_developer_host import (
     HostBoundaryError,
     run_proposal_pipeline,
+    run_synthetic_infrastructure_dry_run,
     run_sandbox_phase,
     _checkout_snapshot,
     _run_bounded_process,
@@ -116,6 +117,54 @@ def candidate_result(task, plan):
         "schema_version": 1, "phase": "candidate", "candidate_files": rows,
         "candidate_snapshot_sha256": digest(manifest),
     }}
+
+
+class SyntheticDryRunOrchestratorTests(unittest.TestCase):
+    def _inputs(self):
+        return ReviewerEnvelopeBuilderTests()._inputs()
+
+    def test_rejects_empty_developer_fixture_before_pipeline_or_side_effects(self):
+        task, plan, _, _ = self._inputs()
+        with patch("tools.ci.infrastructure_developer_host.run_checked_out_source_pipeline") as pipeline:
+            with self.assertRaises(HostBoundaryError) as caught:
+                run_synthetic_infrastructure_dry_run(
+                    task, plan, ".", task["source_sha"],
+                    image=PINNED_PYTHON_IMAGE,
+                    developer_tool_calls=[], reviewer_response="{}",
+                    workflow_run_id="123", workflow_run_attempt=1, job_id="456",
+                )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "dry_run_developer_fixture_invalid")
+        pipeline.assert_not_called()
+
+    def test_rejects_missing_reviewer_fixture_before_pipeline_or_side_effects(self):
+        task, plan, _, _ = self._inputs()
+        with patch("tools.ci.infrastructure_developer_host.run_checked_out_source_pipeline") as pipeline:
+            with self.assertRaises(HostBoundaryError) as caught:
+                run_synthetic_infrastructure_dry_run(
+                    task, plan, ".", task["source_sha"],
+                    image=PINNED_PYTHON_IMAGE,
+                    developer_tool_calls=[{"name": "submit_edits", "arguments": {"edits": []}}],
+                    reviewer_response="",
+                    workflow_run_id="123", workflow_run_attempt=1, job_id="456",
+                )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "dry_run_reviewer_fixture_invalid")
+        pipeline.assert_not_called()
+
+    def test_rejects_untrusted_workflow_identity_before_pipeline_or_side_effects(self):
+        task, plan, _, _ = self._inputs()
+        with patch("tools.ci.infrastructure_developer_host.run_checked_out_source_pipeline") as pipeline:
+            with self.assertRaises(HostBoundaryError) as caught:
+                run_synthetic_infrastructure_dry_run(
+                    task, plan, ".", task["source_sha"],
+                    image=PINNED_PYTHON_IMAGE,
+                    developer_tool_calls=[{"name": "submit_edits", "arguments": {"edits": []}}],
+                    reviewer_response="{}",
+                    workflow_run_id="not-a-run-id", workflow_run_attempt=1, job_id="456",
+                )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "dry_run_workflow_identity_invalid")
+        pipeline.assert_not_called()
+
+
 
 
 class BoundedProcessTests(unittest.TestCase):

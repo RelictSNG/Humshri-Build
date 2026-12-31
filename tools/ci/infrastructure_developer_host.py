@@ -729,6 +729,158 @@ def run_proposal_pipeline(
     }
 
 
+def run_synthetic_infrastructure_dry_run(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    source_dir: str | Path,
+    source_sha: str,
+    *,
+    image: str,
+    developer_tool_calls: list[Mapping[str, Any]],
+    reviewer_response: str,
+    workflow_run_id: str,
+    workflow_run_attempt: int,
+    job_id: str,
+) -> dict[str, Any]:
+    """Run the full infrastructure handoff with static synthetic agent outputs.
+
+    This entrypoint has no model, queue, lease, GitHub-write, or storage adapter.
+    It executes the pinned networkless Developer/Reviewer/Attestor workers and
+    fixed candidate test registry. The only agent outputs are caller-supplied
+    bounded fixtures; any attempt to invoke the generic storage callback fails.
+    """
+    _validate_host_task_plan(task, plan)
+    if "physical_device_test" not in task.get("external_gate_ids", []):
+        raise HostBoundaryError(
+            "synthetic dry-run requires the physical-device gate to remain pending",
+            safe_diagnostic_code="dry_run_physical_gate_required",
+        )
+    if (not isinstance(source_sha, str) or source_sha != task.get("source_sha")
+            or source_sha != plan.get("source_sha") or not _SHA40.fullmatch(source_sha)):
+        raise HostBoundaryError("dry-run source pin does not match the task and plan",
+                                safe_diagnostic_code="dry_run_source_pin_invalid")
+    if (not isinstance(developer_tool_calls, list) or not 1 <= len(developer_tool_calls) <= 4):
+        raise HostBoundaryError("synthetic Developer response is outside its bounds",
+                                safe_diagnostic_code="dry_run_developer_fixture_invalid")
+    try:
+        fixture_bytes = _canonical_bytes(developer_tool_calls)
+    except HostBoundaryError as exc:
+        raise HostBoundaryError("synthetic Developer fixture is not valid JSON",
+                                safe_diagnostic_code="dry_run_developer_fixture_invalid") from exc
+    if len(fixture_bytes) > 32 * 1024:
+        raise HostBoundaryError("synthetic Developer fixture exceeds its byte limit",
+                                safe_diagnostic_code="dry_run_developer_fixture_invalid")
+    if (not isinstance(reviewer_response, str)
+            or not 1 <= len(reviewer_response.encode("utf-8")) <= 8 * 1024):
+        raise HostBoundaryError("synthetic Reviewer response is outside its bounds",
+                                safe_diagnostic_code="dry_run_reviewer_fixture_invalid")
+    if (not isinstance(workflow_run_id, str) or not re.fullmatch(r"[0-9]{1,20}", workflow_run_id)
+            or type(workflow_run_attempt) is not int or not 1 <= workflow_run_attempt <= 100
+            or not isinstance(job_id, str) or not re.fullmatch(r"[0-9]{1,20}", job_id)):
+        raise HostBoundaryError("dry-run workflow identity is invalid",
+                                safe_diagnostic_code="dry_run_workflow_identity_invalid")
+
+    calls = {"developer_fixture": 0, "reviewer_fixture": 0, "store": 0, "revalidate": 0}
+
+    def synthetic_inference(request: Mapping[str, Any]) -> Mapping[str, Any]:
+        calls["developer_fixture"] += 1
+        if calls["developer_fixture"] != 1:
+            raise HostBoundaryError("synthetic Developer fixture was requested more than once",
+                                    safe_diagnostic_code="dry_run_duplicate_developer_call")
+        return {
+            "schema_version": 1,
+            "request_sha256": request["request_sha256"],
+            "tool_calls": developer_tool_calls,
+        }
+
+    def synthetic_reviewer_inference(_envelope: Mapping[str, Any]) -> str:
+        calls["reviewer_fixture"] += 1
+        if calls["reviewer_fixture"] != 1:
+            raise HostBoundaryError("synthetic Reviewer fixture was requested more than once",
+                                    safe_diagnostic_code="dry_run_duplicate_reviewer_call")
+        return reviewer_response
+
+    def revalidate_pinned_checkout(current_task: Mapping[str, Any],
+                                   current_plan: Mapping[str, Any]) -> bool:
+        calls["revalidate"] += 1
+        try:
+            root = Path(source_dir).resolve(strict=True)
+            head = subprocess.run(
+                ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+                capture_output=True, timeout=10, check=False,
+            )
+            current_head = head.stdout.decode("ascii").strip() if head.returncode == 0 else ""
+        except (OSError, RuntimeError, UnicodeError, subprocess.SubprocessError):
+            return False
+        return (
+            current_head == source_sha
+            and current_task.get("source_sha") == source_sha
+            and current_plan.get("source_sha") == source_sha
+            and current_plan.get("task_fingerprint") == plan.get("task_fingerprint")
+            and current_task.get("issue_number") == task.get("issue_number")
+        )
+
+    def forbidden_store(_proposal: Mapping[str, Any]) -> Mapping[str, Any]:
+        calls["store"] += 1
+        raise HostBoundaryError("dry-run cannot write proposals to a sink",
+                                safe_diagnostic_code="dry_run_storage_forbidden")
+
+    result = run_checked_out_source_pipeline(
+        task, plan, source_dir, source_sha,
+        image=image,
+        infer=synthetic_inference,
+        revalidate=revalidate_pinned_checkout,
+        store=forbidden_store,
+        reviewer_infer=synthetic_reviewer_inference,
+        workflow_run_id=workflow_run_id,
+        workflow_run_attempt=workflow_run_attempt,
+        job_id=job_id,
+    )
+    publication = result.get("publication") if isinstance(result, Mapping) else None
+    if (calls != {"developer_fixture": 1, "reviewer_fixture": 1, "store": 0, "revalidate": 3}
+            or result.get("status") != "draft_ready"
+            or result.get("candidate_review_approved") is not True
+            or result.get("task_acceptance_complete") is not False
+            or not isinstance(publication, Mapping)
+            or publication.get("draft") is not True
+            or publication.get("auto_merge") is not False
+            or publication.get("task_acceptance_complete") is not False
+            or "physical_device_test" not in publication.get("body", "")):
+        raise HostBoundaryError("synthetic dry-run did not preserve all no-write and external-gate invariants",
+                                safe_diagnostic_code="dry_run_invariant_failed")
+    for field in ("proposal_sha256", "reviewer_envelope_sha256", "review_sha256"):
+        if not isinstance(result.get(field), str) or not _SHA256.fullmatch(result[field]):
+            raise HostBoundaryError("synthetic dry-run returned invalid evidence metadata",
+                                    safe_diagnostic_code="dry_run_evidence_invalid")
+    if type(result.get("candidate_tests_run")) is not int or result["candidate_tests_run"] < 1:
+        raise HostBoundaryError("synthetic dry-run did not execute candidate tests",
+                                safe_diagnostic_code="dry_run_tests_missing")
+
+    # Return metadata only. Candidate patch, Reviewer body and draft PR body
+    # never leave the isolated worker boundary through this entrypoint.
+    return {
+        "status": "synthetic_dry_run_ready",
+        "source_sha": source_sha,
+        "task_fingerprint": plan["task_fingerprint"],
+        "proposal_sha256": result["proposal_sha256"],
+        "reviewer_envelope_sha256": result["reviewer_envelope_sha256"],
+        "review_sha256": result["review_sha256"],
+        "candidate_tests_run": result["candidate_tests_run"],
+        "candidate_review_approved": True,
+        "draft": True,
+        "auto_merge": False,
+        "task_acceptance_complete": False,
+        "pending_external_gate_ids": list(task["external_gate_ids"]),
+        "developer_fixture_calls": calls["developer_fixture"],
+        "reviewer_fixture_calls": calls["reviewer_fixture"],
+        "storage_writes": calls["store"],
+        "local_revalidations": calls["revalidate"],
+        "live_model_requests": 0,
+        "lease_acquisitions": 0,
+        "github_writes": 0,
+    }
+
+
 _SOURCE_ROOTS = ("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_runtime/",
                  "tests/agent_protocol/", "tools/ci/", "PROJECT_MEMORY/")
 _MAX_SOURCE_FILES = 12

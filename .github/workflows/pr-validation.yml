@@ -15,6 +15,7 @@ on:
       - "fix/infrastructure-reviewer-runtime-pins-*"
       - "fix/attestor-publisher-clean-integration-*"
       - "feat/synthetic-planner-full-handoff-*"
+      - "feat/synthetic-dry-run-orchestrator-*"
 
 permissions:
   contents: read
@@ -142,13 +143,13 @@ jobs:
           if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
-              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/synthetic-planner-full-handoff-20261231'",
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/synthetic-dry-run-orchestrator-20261231'",
               "repository: RelictSNG/Humshri-GPT",
               "ref: 987caaaae78805a94d65329c0020fe331c5e04be",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
-              "SYNTHETIC_INFERENCE_CALLS",
+              "SYNTHETIC_DRY_RUN_ORCHESTRATOR",
               "run: python -m tools.ci.test_private_source_handoff",
           ):
               if required not in handoff_job and required not in Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8"):
@@ -302,7 +303,7 @@ jobs:
           echo "PR validation passed; APK was built for verification only and was not published."
 
   private-source-handoff:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/synthetic-planner-full-handoff-20261231'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/synthetic-dry-run-orchestrator-20261231'
     name: Actual private worker with synthetic inference and sink
     runs-on: ubuntu-latest
     timeout-minutes: 12
