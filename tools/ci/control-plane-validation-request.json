@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-onkill-delegate-placement-20261231",
-  "source_ref": "validation/hum047-onkill-delegate-placement",
-  "expected_sha": "9787a9f7645e3369c15db13cd81400f03f0b1386",
+  "request_id": "validate-hum047-onkill-merged-20261231",
+  "source_ref": "validation/hum047-onkill-merged",
+  "expected_sha": "fa0b989313a7e6fca9f573d2a6b983c32c1f8005",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact PR #358 Developer ContentDelegate placement guard and full private control-plane contracts."
+  "reason": "Validate exact merged HUM-047 ContentDelegate placement guard."
 }
