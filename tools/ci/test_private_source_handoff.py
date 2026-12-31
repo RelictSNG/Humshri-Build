@@ -140,10 +140,7 @@ def main():
     updated_at = "2026-12-31T00:00:00Z"
     scope_paths = ["tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py"]
     source_paths = [
-        "tools/agent_runtime/infrastructure_developer.py",
-        "tools/agent_runtime/infrastructure_patch_validator.py",
         "tools/agent_runtime/infrastructure_task.py",
-        "tools/agent_runtime/secret_scanner.py",
     ]
     acceptance_criteria = [
         "Candidate snapshot is bound to the approved fixture path and fixed test registry.",
