@@ -986,11 +986,16 @@ def run_candidate_test_suite(
         if completed.returncode != 0:
             raise HostBoundaryError("candidate test suite failed; private logs were not published",
                                     safe_diagnostic_code="candidate_tests_failed")
+        counts = re.findall(rb"Ran ([0-9]+) tests?", stdout + b"\\n" + stderr)
+        if len(counts) != 1 or int(counts[0]) < 1:
+            raise HostBoundaryError("candidate test runner did not produce a bounded test count",
+                                    safe_diagnostic_code="candidate_test_count_missing")
         return {
             "schema_version": 1,
             "test_registry_id": registry_id,
             "container_image_digest": image.rsplit("@", 1)[1],
             "exit_code": 0,
+            "tests_run": int(counts[0]),
             "log_sha256": log_digest,
             "network_disabled": True,
             "secrets_mounted": False,
