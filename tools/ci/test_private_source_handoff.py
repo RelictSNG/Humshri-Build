@@ -173,32 +173,16 @@ def main():
         workflow_run_attempt=1,
         job_id="888001",
     )
-    if result.get("status") != "stored" or calls != {"infer": 1, "revalidate": 3, "store": 1}:
-        raise SystemExit("private-source handoff stage contract failed")
-    if len(stored) != 1 or stored[0].get("applied") is not False:
-        raise SystemExit("synthetic sink did not receive exactly one unapplied proposal")
-    if len(comment_calls) != 1:
-        raise SystemExit("private comment adapter did not invoke the fake writer exactly once")
-    repository, number, comment_body = comment_calls[0]
-    marker = "<!-- HUMSHRI_PRIVATE_INFRA_PROPOSAL_V1 -->"
-    opening, closing = "```json\n", "\n```"
-    start = comment_body.find(opening)
-    end = comment_body.rfind(closing)
-    if repository != "RelictSNG/Humshri-GPT" or number != issue_number or marker not in comment_body or start < 0 or end <= start:
-        raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
-    try:
-        payload = json.loads(comment_body[start + len(opening):end])
-    except (ValueError, TypeError):
-        raise SystemExit("private comment adapter emitted invalid JSON")
-    encoded = payload.get("proposal") if isinstance(payload, dict) else None
-    if (payload.get("kind") != "humshri.infrastructure.developer.proposal"
-            or payload.get("repository") != repository or payload.get("issue_number") != number
-            or not isinstance(encoded, dict) or encoded.get("patch") != stored[0]["patch"]
-            or encoded.get("applied") is not False
-            or encoded.get("commands_run") is not False or encoded.get("tests_run") is not False):
-        raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
-    if "-VALUE = 1\n+VALUE = 2\n" not in stored[0].get("patch", ""):
-        raise SystemExit("actual private sandbox worker did not produce the expected synthetic patch")
+    if result.get("status") != "draft_ready" or calls != {"infer": 1, "revalidate": 3, "store": 0}:
+        raise SystemExit("Attestor/Draft Publisher pipeline stage contract failed")
+    if stored or comment_calls:
+        raise SystemExit("Draft Publisher path unexpectedly invoked the private sink")
+    publication = result.get("publication")
+    if (not isinstance(publication, dict) or publication.get("draft") is not True
+            or publication.get("auto_merge") is not False
+            or publication.get("task_acceptance_complete") is not False
+            or "physical_device_test" not in publication.get("body", "")):
+        raise SystemExit("Attestor/Draft Publisher did not preserve the pending external gate")
     # Exercise the fixed candidate test registry against real source bytes from
     # the exact private commit. This is a no-op candidate snapshot, not a
     # Developer patch; it proves the test runner can reconstruct and execute
@@ -286,6 +270,8 @@ def main():
     runtime_paths = [
         "tools/agent_runtime/infrastructure_developer_sandbox.py",
         "tools/agent_runtime/infrastructure_reviewer_contract.py",
+        "tools/agent_runtime/infrastructure_attestor.py",
+        "tools/agent_runtime/infrastructure_draft_publisher.py",
         *reviewer_sources,
     ]
     staged_rows = []
@@ -329,8 +315,10 @@ def main():
     if reviewer_result.get("status") != "candidate_review_approved" or len(reviewer_result.get("criterion_coverage", [])) != 2:
         raise SystemExit("actual private Reviewer worker did not approve the synthetic exact-evidence fixture")
 
-    if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
-        raise SystemExit("host result leaked proposal data or digest mismatch")
+    if ("patch" in result or not isinstance(result.get("proposal_sha256"), str)
+            or len(result["proposal_sha256"]) != 64
+            or any(character not in "0123456789abcdef" for character in result["proposal_sha256"])):
+        raise SystemExit("host result leaked proposal data or digest metadata is invalid")
     print("PRIVATE_SOURCE_HANDOFF=PASS")
     print("CANDIDATE_TESTS=PASS")
     print(f"CANDIDATE_TEST_COUNT={result['candidate_tests_run']}")
@@ -345,9 +333,10 @@ def main():
     print(f"PRIVATE_SOURCE_SHA={source_sha}")
     print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
     print("SYNTHETIC_INFERENCE_CALLS=1")
-    print("SYNTHETIC_PRIVATE_SINK_WRITES=1")
-    print("PRIVATE_COMMENT_ADAPTER=PASS")
-    print("PRIVATE_COMMENT_WRITER_CALLS=1")
+    print("DRAFT_PUBLISHER_PRIVATE_SINK_WRITES=0")
+    print("DRAFT_PUBLICATION=true")
+    print("AUTO_MERGE=false")
+    print("TASK_ACCEPTANCE_COMPLETE=false")
     print("PATCH_APPLIED=false")
     print("COMMANDS_RUN=false")
     print("TESTS_RUN=false")

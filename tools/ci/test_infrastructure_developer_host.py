@@ -1073,6 +1073,34 @@ class ProposalPipelineTests(unittest.TestCase):
         self.assertNotIn("store", events)
         self.assertEqual(events[-1], "attest-publish")
 
+    def test_invalid_draft_metadata_fails_closed_without_private_sink(self):
+        events = []
+        def reviewer_gate(task, plan, proposal, candidate_rows):
+            return {
+                "status": "candidate_review_approved", "reviewer_envelope_sha256": "a" * 64,
+                "review_sha256": "b" * 64, "criterion_coverage": [],
+                "candidate_tests_run": 21,
+                "reviewer_input_envelope": {}, "reviewer_result": {}, "test_evidence": {},
+            }
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+                reviewer_gate=reviewer_gate,
+                draft_publisher=lambda *_: {
+                    "title": "not draft", "body": "unsafe",
+                    "draft": False, "auto_merge": True,
+                    "task_acceptance_complete": True, "attestation_sha256": "c" * 64,
+                },
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "draft_publisher_result_invalid")
+        self.assertNotIn("store", events)
+
     def test_missing_reviewer_gate_fails_closed_before_private_sink(self):
         events = []
         with self.assertRaises(HostBoundaryError) as caught:
