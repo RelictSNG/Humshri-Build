@@ -71,6 +71,16 @@ def _sha256(value: Any) -> str:
     return hashlib.sha256(_canonical_bytes(value)).hexdigest()
 
 
+def _task_fingerprint(identity: Mapping[str, Any]) -> str:
+    # Match infrastructure_task_fingerprint() in the private source exactly:
+    # json.dumps defaults to ensure_ascii=True there.
+    try:
+        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise HostBoundaryError("task identity is not canonical JSON", safe_diagnostic_code="host_task_identity_invalid") from exc
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _sandbox_result(value: Any, *, phase: str) -> Mapping[str, Any]:
     if not isinstance(value, Mapping) or set(value) != {"ok", "result"} or value.get("ok") is not True:
         raise HostBoundaryError("sandbox rejected the envelope", safe_diagnostic_code="sandbox_rejected")
@@ -482,7 +492,7 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
         "acceptance_criteria": criteria,
         "external_gate_ids": gates,
     }
-    fingerprint = hashlib.sha256(_canonical_bytes(identity)).hexdigest()
+    fingerprint = _task_fingerprint(identity)
     if plan.get("task_fingerprint") != fingerprint:
         raise HostBoundaryError("plan fingerprint is stale for the current task",
                                 safe_diagnostic_code="host_task_fingerprint_mismatch")
