@@ -48,6 +48,9 @@ def main():
         "source_sha": source_sha,
         "scope_paths": sorted(scope_paths),
         "source_paths": sorted(source_paths),
+        "schema_version": 1,
+        "acceptance_criteria": [],
+        "external_gate_ids": [],
     }
     task_fingerprint = hashlib.sha256(canonical(identity)).hexdigest()
     task = {
@@ -63,6 +66,9 @@ def main():
         "scope_paths": scope_paths,
         "source_paths": source_paths,
         "domain": "infrastructure",
+        "schema_version": 1,
+        "acceptance_criteria": [],
+        "external_gate_ids": [],
     }
     plan = {
         "domain": "infrastructure",
@@ -72,6 +78,9 @@ def main():
         "scope_paths": scope_paths,
         "source_paths": source_paths,
         "task_fingerprint": task_fingerprint,
+        "schema_version": 1,
+        "acceptance_criteria": [],
+        "external_gate_ids": [],
         "summary": "Change one synthetic fixture line to prove the actual sandbox worker.",
         "block_reason_code": "none",
     }

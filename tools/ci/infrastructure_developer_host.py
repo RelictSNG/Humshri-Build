@@ -344,7 +344,7 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
         "schema_version", "domain", "repository", "issue_number", "issue_updated_at",
         "task_fingerprint", "source_sha", "task_manifest_version", "acceptance_criteria",
         "acceptance_criteria_sha256", "external_gate_ids", "scope_paths", "source_paths",
-        "source_manifest", "source_manifest_sha256", "patch", "patch_sha256",
+        "source_manifest", "source_manifest_sha256", "candidate_snapshot_sha256", "patch", "patch_sha256",
         "validation", "applied", "commands_run", "tests_run",
     }
     if not isinstance(proposal, Mapping) or set(proposal) != required or not isinstance(proposal_digest, str) or not _SHA256.fullmatch(proposal_digest):
@@ -363,6 +363,33 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
         raise HostBoundaryError("sandbox patch is not valid UTF-8", safe_diagnostic_code="sandbox_proposal_invalid") from exc
     if len(patch_raw) > 256 * 1024:
         raise HostBoundaryError("sandbox patch exceeds the host byte limit", safe_diagnostic_code="sandbox_proposal_invalid")
+    validation = proposal.get("validation")
+    if (not isinstance(validation, Mapping) or set(validation) != {"files", "changed_files", "preflight"}
+            or not isinstance(validation.get("files"), list)
+            or isinstance(validation.get("changed_files"), bool)
+            or not isinstance(validation.get("changed_files"), int)):
+        raise HostBoundaryError("sandbox candidate validation metadata is invalid", safe_diagnostic_code="sandbox_candidate_manifest_invalid")
+    preflight = validation.get("preflight")
+    candidate_rows = preflight.get("files") if isinstance(preflight, Mapping) else None
+    if (not isinstance(preflight, Mapping) or set(preflight) != {"applied_in_memory", "files"}
+            or preflight.get("applied_in_memory") is not True
+            or not isinstance(candidate_rows, list) or not 1 <= len(candidate_rows) <= 20):
+        raise HostBoundaryError("sandbox candidate snapshot metadata is invalid", safe_diagnostic_code="sandbox_candidate_manifest_invalid")
+    candidate_paths = []
+    for row in candidate_rows:
+        if (not isinstance(row, Mapping) or set(row) != {"path", "size", "sha256"}
+                or not isinstance(row.get("path"), str)
+                or not isinstance(row.get("sha256"), str) or not _SHA256.fullmatch(row["sha256"])
+                or isinstance(row.get("size"), bool) or not isinstance(row.get("size"), int)
+                or not 0 <= row["size"] <= 128 * 1024):
+            raise HostBoundaryError("sandbox candidate manifest row is invalid", safe_diagnostic_code="sandbox_candidate_manifest_invalid")
+        candidate_paths.append(row["path"])
+    if (candidate_paths != sorted(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths)
+            or validation.get("files") != candidate_paths
+            or validation.get("changed_files") != len(candidate_paths)
+            or not set(candidate_paths).issubset(set(plan.get("scope_paths", [])))):
+        raise HostBoundaryError("sandbox candidate manifest paths do not match the exact write scope", safe_diagnostic_code="sandbox_candidate_manifest_invalid")
+    candidate_digest = _sha256(candidate_rows)
     manifest_paths = []
     for row in manifest:
         if (not isinstance(row, Mapping) or set(row) != {"path", "blob_sha", "sha256", "size"}
@@ -393,6 +420,7 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
             or proposal.get("scope_paths") != sorted(plan.get("scope_paths", []))
             or proposal.get("source_paths") != sorted(plan.get("source_paths", []))
             or proposal.get("source_manifest_sha256") != manifest_digest
+            or proposal.get("candidate_snapshot_sha256") != candidate_digest
             or proposal.get("patch_sha256") != hashlib.sha256(patch_raw).hexdigest()
             or _sha256(dict(proposal)) != proposal_digest
             or proposal.get("applied") is not False

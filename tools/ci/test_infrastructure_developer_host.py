@@ -80,9 +80,10 @@ def proposal_result(task, plan):
         "source_paths": plan["source_paths"],
         "source_manifest": manifest,
         "source_manifest_sha256": digest(sorted(manifest, key=lambda row: row["path"])),
+        "candidate_snapshot_sha256": digest([{"path": "tools/agent_runtime/example.py", "size": 20, "sha256": "9" * 64}]),
         "patch": patch,
         "patch_sha256": hashlib.sha256(patch.encode("utf-8")).hexdigest(),
-        "validation": {"files": ["tools/agent_runtime/example.py"], "changed_files": 1, "preflight": "valid"},
+        "validation": {"files": ["tools/agent_runtime/example.py"], "changed_files": 1, "preflight": {"applied_in_memory": True, "files": [{"path": "tools/agent_runtime/example.py", "size": 20, "sha256": "9" * 64}]}},
         "applied": False,
         "commands_run": False,
         "tests_run": False,
@@ -677,6 +678,49 @@ class ProposalPipelineTests(unittest.TestCase):
         self.assertEqual(caught.exception.safe_diagnostic_code, "inference_failed")
         self.assertEqual(events.count("infer"), 1)
         self.assertNotIn("store", events)
+
+    def test_candidate_snapshot_digest_mismatch_never_reaches_sink(self):
+        events = []
+        def sandbox(envelope):
+            if envelope["phase"] == "request":
+                return request_result(self.task, self.plan)
+            result = proposal_result(self.task, self.plan)
+            proposal = result["result"]["proposal"]
+            proposal["candidate_snapshot_sha256"] = "0" * 64
+            result["result"]["proposal_sha256"] = digest(proposal)
+            return result
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=sandbox,
+                infer=lambda request: {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]},
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_proposal_identity_invalid")
+        self.assertEqual(events, [])
+
+    def test_candidate_snapshot_manifest_cannot_expand_write_scope(self):
+        events = []
+        def sandbox(envelope):
+            if envelope["phase"] == "request":
+                return request_result(self.task, self.plan)
+            result = proposal_result(self.task, self.plan)
+            proposal = result["result"]["proposal"]
+            row = {"path": "tools/agent_runtime/outside.py", "size": 20, "sha256": "9" * 64}
+            proposal["validation"]["files"] = [row["path"]]
+            proposal["validation"]["preflight"]["files"] = [row]
+            proposal["candidate_snapshot_sha256"] = digest([row])
+            result["result"]["proposal_sha256"] = digest(proposal)
+            return result
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=sandbox,
+                infer=lambda request: {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]},
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_candidate_manifest_invalid")
+        self.assertEqual(events, [])
 
     def test_invalid_proposal_digest_never_reaches_sink(self):
         events = []
