@@ -877,7 +877,7 @@ def run_synthetic_infrastructure_dry_run(
         job_id=job_id,
     )
     publication = result.get("publication") if isinstance(result, Mapping) else None
-    if (calls != {"developer_fixture": 1, "reviewer_fixture": 1, "store": 0, "revalidate": 3}
+    if (calls != {"developer_fixture": 1, "reviewer_fixture": 1, "store": 0, "revalidate": 6}
             or result.get("status") != "draft_ready"
             or result.get("candidate_review_approved") is not True
             or result.get("task_acceptance_complete") is not False
