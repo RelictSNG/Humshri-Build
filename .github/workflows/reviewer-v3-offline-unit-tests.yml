@@ -1,0 +1,197 @@
+name: Humshri Reviewer v3 offline unit tests
+
+# Trusted workflow on public main only. Checks out one exact private SHA with a
+# read-only token, then executes an explicit Python unit-test allowlist in a
+# network-disabled, read-only container with no credentials or write mounts.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/reviewer-v3-offline-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: reviewer-v3-offline-unit-tests
+  cancel-in-progress: false
+
+jobs:
+  offline-unit-tests:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact one-shot source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/reviewer-v3-offline-test-request.json").read_text(encoding="utf-8"))
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("Invalid Reviewer v3 offline request shape.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"reviewer-v3-tests-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Invalid Reviewer v3 request ID.")
+          if not isinstance(request["enabled"], bool):
+              raise SystemExit("Offline request enabled flag must be boolean.")
+          if not request["enabled"]:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("run_tests=false\\n")
+              print("Reviewer v3 offline request is disabled.")
+              raise SystemExit(0)
+          if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Invalid exact private source SHA.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + request["source_sha"] + "\\n")
+              output.write("run_tests=true\\n")
+          print("Validated exact-source request; no inference or repository writes are enabled.")
+          PY
+
+      - name: Checkout exact private source commit
+        if: steps.request.outputs.run_tests == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact source pin
+        if: steps.request.outputs.run_tests == 'true'
+        id: source
+        shell: bash
+        working-directory: private-source
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_SOURCE_SHA" ]]; then
+            echo "::error::Private source checkout did not match the requested SHA."
+            exit 1
+          fi
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Verified exact private source commit."
+
+      - name: Run explicit offline unit-test allowlist in isolated container
+        if: steps.request.outputs.run_tests == 'true'
+        id: tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker pull python:3.12-slim
+          docker run --rm \
+            --network none \
+            --read-only \
+            --user 65532:65532 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 128 \
+            --memory 1g \
+            --cpus 2 \
+            --tmpfs /tmp:rw,noexec,nosuid,size=128m \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/private-source,dst=/src,readonly" \
+            --workdir /src \
+            python:3.12-slim python3 - <<'PY'
+          import contextlib, io, pathlib, re, unittest
+
+          production = [
+              "tools/agent_runtime/task_registry.py",
+              "tools/agent_runtime/agent_coordinator.py",
+              "tools/agent_runtime/candidate_bundle.py",
+              "tools/agent_runtime/developer_agent.py",
+              "tools/agent_runtime/draft_pr_publisher.py",
+              "tools/agent_runtime/reviewer_agent.py",
+              "tools/agent_runtime/run_agent_attestor.py",
+              "tools/agent_runtime/run_developer_agent.py",
+              "tools/agent_runtime/run_issue_planner.py",
+              "tools/agent_runtime/run_reviewer_agent.py",
+          ]
+          test_names = [
+              "test_task_registry.py",
+              "test_agent_coordinator.py",
+              "test_candidate_bundle.py",
+              "test_developer_agent.py",
+              "test_draft_pr_publisher.py",
+              "test_reviewer_agent.py",
+              "test_run_agent_attestor.py",
+              "test_run_developer_agent.py",
+              "test_run_issue_planner.py",
+              "test_run_reviewer_agent.py",
+              "test_issue_queue.py",
+          ]
+          quiet = io.StringIO()
+          try:
+              with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+                  for name in production + ["tests/agent_runtime/" + item for item in test_names]:
+                      source = pathlib.Path(name).read_text(encoding="utf-8")
+                      compile(source, name, "exec")
+                  suites = []
+                  loader = unittest.defaultTestLoader
+                  for pattern in test_names:
+                      suites.append(loader.discover("tests/agent_runtime", pattern=pattern))
+                  result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(unittest.TestSuite(suites))
+          except BaseException as exc:
+              print("REVIEWER_V3_TEST_RESULT=ERROR")
+              print("REVIEWER_V3_TEST_ERROR_TYPE=" + type(exc).__name__)
+              raise SystemExit(1)
+
+          print("REVIEWER_V3_TESTS=" + str(result.testsRun))
+          print("REVIEWER_V3_FAILURES=" + str(len(result.failures)))
+          print("REVIEWER_V3_ERRORS=" + str(len(result.errors)))
+          print("REVIEWER_V3_SKIPPED=" + str(len(result.skipped)))
+          def safe_name(test):
+              name = getattr(test, "_testMethodName", None)
+              return name if isinstance(name, str) else type(test).__name__
+          for kind, rows in (("FAILED", result.failures), ("ERROR", result.errors)):
+              for test, trace in rows:
+                  print(kind + "_TEST=" + safe_name(test))
+                  lines = [line for line in trace.splitlines() if line.strip()]
+                  if lines:
+                      match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1].strip())
+                      if match:
+                          print(kind + "_TYPE=" + match.group(1))
+                  for line in lines:
+                      frame = re.search(r'File "([^"]+)", line ([0-9]+), in ([A-Za-z0-9_<>]+)', line)
+                      if frame:
+                          print(kind + "_FRAME=" + pathlib.Path(frame.group(1)).name + ":" + frame.group(2) + ":" + frame.group(3))
+          if result.testsRun == 0 or not result.wasSuccessful():
+              print("REVIEWER_V3_TEST_RESULT=FAIL")
+              raise SystemExit(1)
+          print("REVIEWER_V3_TEST_RESULT=PASS")
+          PY
+
+      - name: Publish sanitized summary
+        if: always()
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        shell: bash
+        run: |
+          {
+            echo "## Reviewer v3 offline unit validation"
+            echo
+            echo "- Exact private source SHA: ${SOURCE_SHA:-not checked out}"
+            echo "- Unit-test outcome: ${TEST_OUTCOME:-not started}"
+            echo "- Scope: explicit Python unit-test allowlist only."
+            echo "- Android build, Android smoke, and physical-device gates are not run and remain pending."
+            echo "- No inference, lease, repository write, APK build, or artifact upload."
+            echo "- Private source and raw test output are not published."
+          } >> "$GITHUB_STEP_SUMMARY"
