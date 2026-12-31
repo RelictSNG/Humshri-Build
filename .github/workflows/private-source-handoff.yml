@@ -97,6 +97,10 @@ jobs:
           PYTHONNOUSERSITE: "1"
         run: |
           set -euo pipefail
+          (
+            cd private-source
+            python3 -m unittest tests.agent_runtime.test_infrastructure_task tests.agent_runtime.test_infrastructure_reviewer_contract tests.agent_runtime.test_infrastructure_attestor -v
+          )
           python3 tools/ci/test_private_source_handoff.py
           python3 tools/ci/test_infrastructure_draft_runner_integration.py
 
