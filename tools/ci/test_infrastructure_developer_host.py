@@ -26,6 +26,8 @@ from tools.ci.infrastructure_developer_host import (
     make_exact_issue_revalidator,
     make_environment_issue_revalidator,
     _git_blob_sha,
+    select_candidate_test_registry,
+    _CANDIDATE_TEST_REGISTRY,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -396,6 +398,16 @@ class CandidateTestRunnerTests(unittest.TestCase):
         )
         self.runtime_pin_patch.start()
         self.addCleanup(self.runtime_pin_patch.stop)
+        fixture_registry = dict(_CANDIDATE_TEST_REGISTRY["infra-task-manifest-v1"])
+        fixture_registry["pinned_blobs"] = {
+            "tools/agent_runtime/infrastructure_task.py": fixture_blob,
+            "tests/agent_runtime/test_infrastructure_task.py": fixture_blob,
+        }
+        self.registry_patch = patch.dict(
+            _CANDIDATE_TEST_REGISTRY, {"infra-task-manifest-v1": fixture_registry},
+        )
+        self.registry_patch.start()
+        self.addCleanup(self.registry_patch.stop)
 
     def _git(self, root, *args):
         return subprocess.run(
@@ -410,6 +422,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
             "tools/agent_runtime/secret_scanner.py",
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
             "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
+            "tests/agent_runtime/test_infrastructure_task.py",
         )
         for path in registry_paths:
             target = root / path
