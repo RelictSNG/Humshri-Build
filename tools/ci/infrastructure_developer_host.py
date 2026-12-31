@@ -1186,8 +1186,8 @@ def run_candidate_test_suite(
     candidate_files: list[Mapping[str, Any]],
     candidate_snapshot_sha256: str,
     *,
-    registry_id: str | None = None,
     image: str,
+    registry_id: str | None = None,
     runner: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
     """Run one fixed infrastructure test suite against a staged candidate tree.
@@ -1397,6 +1397,7 @@ def build_infrastructure_reviewer_envelope(
         "schema_version", "test_registry_id", "container_image_digest", "exit_code",
         "tests_run", "log_sha256", "network_disabled", "secrets_mounted",
         "candidate_mount_read_only", "candidate_snapshot_sha256",
+        "test_command", "test_command_sha256", "source_closure", "source_closure_sha256",
     }
     registry_id = test_result.get("test_registry_id")
     if (set(test_result) != expected_test_fields
@@ -1409,6 +1410,14 @@ def build_infrastructure_reviewer_envelope(
             or not isinstance(test_result.get("log_sha256"), str) or not _SHA256.fullmatch(test_result["log_sha256"])
             or not isinstance(expected_candidate_digest, str) or not _SHA256.fullmatch(expected_candidate_digest)
             or test_result.get("candidate_snapshot_sha256") != expected_candidate_digest
+            or test_result.get("test_command") != list(_CANDIDATE_TEST_REGISTRY[registry_id]["command"])
+            or test_result.get("test_command_sha256") != _sha256(list(_CANDIDATE_TEST_REGISTRY[registry_id]["command"]))
+            or not isinstance(test_result.get("source_closure"), list)
+            or not 1 <= len(test_result["source_closure"]) <= 20
+            or any(not isinstance(row, Mapping) or set(row) != {"path", "blob_sha"}
+                   or not isinstance(row.get("path"), str) or not _SHA40.fullmatch(row.get("blob_sha", ""))
+                   for row in test_result["source_closure"])
+            or test_result.get("source_closure_sha256") != _sha256(test_result["source_closure"])
             or test_result.get("network_disabled") is not True
             or test_result.get("secrets_mounted") is not False
             or test_result.get("candidate_mount_read_only") is not True):
@@ -1439,6 +1448,10 @@ def build_infrastructure_reviewer_envelope(
         "workflow_run_attempt": workflow_run_attempt,
         "job_id": job_id,
         "test_registry_id": test_result["test_registry_id"],
+        "test_command": list(test_result["test_command"]),
+        "test_command_sha256": test_result["test_command_sha256"],
+        "source_closure": [dict(row) for row in test_result["source_closure"]],
+        "source_closure_sha256": test_result["source_closure_sha256"],
         "container_image_digest": test_result["container_image_digest"],
         "exit_code": 0,
         "log_sha256": test_result["log_sha256"],
