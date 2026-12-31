@@ -98,7 +98,7 @@ def run_sandbox_phase(
         raise HostBoundaryError("private source mount path is invalid", safe_diagnostic_code="sandbox_source_unavailable")
 
     command = [
-        "docker", "run", "--rm",
+        "docker", "run", "--rm", "--interactive",
         "--network", "none",
         "--read-only",
         "--cap-drop=ALL",
