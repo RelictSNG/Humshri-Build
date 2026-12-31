@@ -139,12 +139,22 @@ def main():
     if len(comment_calls) != 1:
         raise SystemExit("private comment adapter did not invoke the fake writer exactly once")
     repository, number, comment_body = comment_calls[0]
-    if (repository != "RelictSNG/Humshri-GPT" or number != issue_number
-            or "HUMSHRI_PRIVATE_INFRA_PROPOSAL_V1" not in comment_body
-            or '"applied":false' not in comment_body
-            or '"commands_run":false' not in comment_body
-            or '"tests_run":false' not in comment_body
-            or stored[0]["patch"] not in comment_body):
+    marker = "<!-- HUMSHRI_PRIVATE_INFRA_PROPOSAL_V1 -->"
+    opening, closing = "```json\\n", "\\n```"
+    start = comment_body.find(opening)
+    end = comment_body.rfind(closing)
+    if repository != "RelictSNG/Humshri-GPT" or number != issue_number or marker not in comment_body or start < 0 or end <= start:
+        raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
+    try:
+        payload = json.loads(comment_body[start + len(opening):end])
+    except (ValueError, TypeError):
+        raise SystemExit("private comment adapter emitted invalid JSON")
+    encoded = payload.get("proposal") if isinstance(payload, dict) else None
+    if (payload.get("kind") != "humshri.infrastructure.developer.proposal"
+            or payload.get("repository") != repository or payload.get("issue_number") != number
+            or not isinstance(encoded, dict) or encoded.get("patch") != stored[0]["patch"]
+            or encoded.get("applied") is not False
+            or encoded.get("commands_run") is not False or encoded.get("tests_run") is not False):
         raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
     if "-VALUE = 1\n+VALUE = 2\n" not in stored[0].get("patch", ""):
         raise SystemExit("actual private sandbox worker did not produce the expected synthetic patch")
