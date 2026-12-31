@@ -1419,10 +1419,10 @@ def run_checked_out_source_pipeline(
                     "source_paths", "schema_version", "acceptance_criteria",
                     "external_gate_ids",
                 }
-                if set(current_task) not in (
+                if (set(current_task) - {"domain"}) not in (
                     attestor_task_fields - {"schema_version", "acceptance_criteria", "external_gate_ids"},
                     attestor_task_fields,
-                ):
+                ) or current_task.get("domain") != "infrastructure":
                     raise HostBoundaryError(
                         "host task cannot be projected to the canonical Attestor manifest",
                         safe_diagnostic_code="attestor_task_projection_invalid",
