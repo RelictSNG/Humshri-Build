@@ -34,6 +34,10 @@ def request_result(task=None, plan=None):
         "schema_version": 1,
         "source_sha": (task or {}).get("source_sha", "1" * 40),
         "task_fingerprint": (plan or {}).get("task_fingerprint", "2" * 64),
+        "task_manifest_version": (task or {}).get("schema_version", 1),
+        "acceptance_criteria": (task or {}).get("acceptance_criteria", []),
+        "acceptance_criteria_sha256": digest((task or {}).get("acceptance_criteria", [])),
+        "external_gate_ids": (task or {}).get("external_gate_ids", []),
         "source_manifest_sha256": "3" * 64,
         "messages": [{"role": "user", "content": "synthetic-only"}],
         "tools": [{"name": "submit_edits"}],
@@ -65,6 +69,10 @@ def proposal_result(task, plan):
         "issue_updated_at": task["updated_at"],
         "task_fingerprint": plan["task_fingerprint"],
         "source_sha": plan["source_sha"],
+        "task_manifest_version": task["schema_version"],
+        "acceptance_criteria": task["acceptance_criteria"],
+        "acceptance_criteria_sha256": digest(task["acceptance_criteria"]),
+        "external_gate_ids": task["external_gate_ids"],
         "scope_paths": plan["scope_paths"],
         "source_paths": plan["source_paths"],
         "source_manifest": manifest,
@@ -223,6 +231,8 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
@@ -269,6 +279,8 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Oversized Git blob test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tests/agent_runtime/large.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 42,
@@ -355,6 +367,8 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Synthetic symlink test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/link.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
@@ -458,6 +472,8 @@ class ProposalPipelineTests(unittest.TestCase):
             "body": "Synthetic-only contract test.", "source_sha": "1" * 40,
             "scope_paths": ["tools/agent_runtime/example.py"],
             "source_paths": ["tools/agent_runtime/readme.py"],
+            "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
+            "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
         }
         identity = {
             "domain": "infrastructure", "repository": self.task["repository"],
@@ -465,6 +481,7 @@ class ProposalPipelineTests(unittest.TestCase):
             "source_sha": self.task["source_sha"],
             "scope_paths": sorted(self.task["scope_paths"]),
             "source_paths": sorted(self.task["source_paths"]),
+        "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
         }
         self.plan = {
             "domain": "infrastructure", "issue_number": 999, "decision": "READY",
