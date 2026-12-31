@@ -1127,7 +1127,6 @@ _CANDIDATE_TEST_REGISTRY = {
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
             "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         ),
-        "pinned_blobs": _REVIEWER_RUNTIME_BLOBS,
     },
     "infra-task-manifest-v1": {
         "command": (
@@ -1253,7 +1252,9 @@ def run_candidate_test_suite(
     base_rows = []
     for relative in entry["paths"]:
         raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
-        expected_blob = entry["pinned_blobs"].get(relative)
+        expected_blob = (_REVIEWER_RUNTIME_BLOBS.get(relative)
+                         if registry_id == "infra-reviewer-contract-v1"
+                         else entry["pinned_blobs"].get(relative))
         if expected_blob is not None and blob_sha != expected_blob:
             raise HostBoundaryError("candidate test dependency differs from the reviewed runtime pin",
                                     safe_diagnostic_code="candidate_test_dependency_pin_mismatch")
