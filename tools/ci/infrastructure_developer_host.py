@@ -282,10 +282,11 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
             or type(number) is not int or not 1 <= number <= 2**31 - 1
             or task.get("state") != "open"
             or task.get("source_url") != f"https://github.com/RelictSNG/Humshri-GPT/issues/{number}"
-            or not isinstance(task.get("title"), str) or not task["title"].startswith("[INFRA-PLANNER] ")
+            or not isinstance(task.get("title"), str) or not 1 <= len(task["title"]) <= 256 or not task["title"].startswith("[INFRA-PLANNER] ")
             or not isinstance(task.get("body"), str) or len(task["body"]) > 20_000
             or not isinstance(task.get("updated_at"), str) or not 1 <= len(task["updated_at"]) <= 64
             or not isinstance(task.get("labels"), list)
+            or any(not isinstance(label, str) for label in task["labels"])
             or not {"documentation", "github_actions"}.issubset(set(task["labels"]))
             or {"agent-task", "ai-ready"}.intersection(set(task["labels"]))):
         raise HostBoundaryError("task identity or infrastructure authorization is invalid",
@@ -479,6 +480,7 @@ def _read_pinned_git_blob(root: Path, source_sha: str, relative: str) -> tuple[b
 def _checkout_snapshot(source_dir: str | Path, source_sha: str,
                        task: Mapping[str, Any], plan: Mapping[str, Any]) -> list[dict[str, Any]]:
     """Read only the exact Planner-approved files from an already pinned checkout."""
+    _validate_host_task_plan(task, plan)
     if (not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha)
             or source_sha != task.get("source_sha") or source_sha != plan.get("source_sha")
             or plan.get("domain") != "infrastructure" or plan.get("decision") != "READY"
