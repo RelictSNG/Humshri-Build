@@ -133,19 +133,19 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
         if re.search(r"overload resolution ambiguity|none of the following functions", message, re.I):
             signatures = 0
             for candidate_line in continuation[:8]:
-                candidate = re.sub(r"\\x1b\\[[0-9;]*m", "", candidate_line).strip()
+                candidate = re.sub(r"\x1b\[[0-9;]*m", "", candidate_line).strip()
                 if " defined in " not in candidate:
                     continue
                 signature = candidate.split(" defined in ", 1)[0].strip()
                 if not re.match(
-                    r"^(?:(?:public|private|internal|protected)\\s+)?"
-                    r"(?:(?:final|open|override|inline|suspend|operator|infix|external|tailrec)\\s+)*"
-                    r"fun\\s+.{1,240}\\)$",
+                    r"^(?:(?:public|private|internal|protected)\s+)"
+                    r"(?:(?:final|open|override|inline|suspend|operator|infix|external|tailrec)\s+)*"
+                    r"fun\s+.{1,240}\)$",
                     signature,
                 ):
                     continue
-                safe_signature = re.sub(r"[\\x00-\\x1f\\x7f]", " ", signature)
-                safe_signature = re.sub(r"\\s+", " ", safe_signature)
+                safe_signature = re.sub(r"[\x00-\x1f\x7f]", " ", signature)
+                safe_signature = re.sub(r"\s+", " ", safe_signature)
                 item = "Kotlin overload candidate: " + safe_signature[:300]
                 if item not in found:
                     found.append(item)
