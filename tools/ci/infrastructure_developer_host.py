@@ -1410,10 +1410,27 @@ def run_checked_out_source_pipeline(
                     workflow_run_attempt=workflow_run_attempt, job_id=job_id,
                 )
             def draft_publisher(current_task, current_plan, proposal, reviewer_receipt):
+                # The host task envelope includes a routing-only "domain" field;
+                # the private Attestor accepts only the canonical task manifest.
+                # Project the exact manifest fields instead of weakening its schema.
+                attestor_task_fields = {
+                    "repository", "issue_number", "state", "labels", "source_url",
+                    "updated_at", "title", "body", "source_sha", "scope_paths",
+                    "source_paths", "schema_version", "acceptance_criteria",
+                    "external_gate_ids",
+                }
+                if set(current_task) not in (
+                    attestor_task_fields - {"schema_version", "acceptance_criteria", "external_gate_ids"},
+                    attestor_task_fields,
+                ):
+                    raise HostBoundaryError(
+                        "host task cannot be projected to the canonical Attestor manifest",
+                        safe_diagnostic_code="attestor_task_projection_invalid",
+                    )
                 envelope = {
                     "schema_version": 1,
                     "phase": "attest-publish",
-                    "task": dict(current_task),
+                    "task": {key: current_task[key] for key in sorted(set(current_task) & attestor_task_fields)},
                     "proposal": dict(proposal),
                     "reviewer_input_envelope": dict(reviewer_receipt["reviewer_input_envelope"]),
                     "reviewer_result": dict(reviewer_receipt["reviewer_result"]),
