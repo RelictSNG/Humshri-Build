@@ -1160,10 +1160,6 @@ _CANDIDATE_TEST_REGISTRY = {
             "-v",
         ),
         "paths": (
-            "tests/agent_protocol/__init__.py",
-            "tests/agent_runtime/__init__.py",
-            "tools/agent_protocol/__init__.py",
-            "tools/agent_runtime/__init__.py",
             "tools/agent_protocol/diff_identity.py",
             "tools/agent_protocol/git_tree_paths.py",
             "tools/agent_protocol/github_api_collector.py",
@@ -1190,10 +1186,6 @@ _CANDIDATE_TEST_REGISTRY = {
             "tools/agent_runtime/infrastructure_issue_intake.py",
         ),
         "pinned_blobs": {
-            "tests/agent_protocol/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-            "tests/agent_runtime/__init__.py": "2a79870e80b2a18e4d1a109365d3b97aa8ab0443",
-            "tools/agent_protocol/__init__.py": "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391",
-            "tools/agent_runtime/__init__.py": "80919a77beeb3803f862753c67d07f707dd05391",
             "tools/agent_protocol/diff_identity.py": "fbe0333bd0c257528ea6f2b4b6e3711f880a0e89",
             "tools/agent_protocol/git_tree_paths.py": "99a69125aba74d9eab038d64e70659630dd38c9d",
             "tools/agent_protocol/github_api_collector.py": "b3649b958ae63619dc126fb675875a3327484c60",
