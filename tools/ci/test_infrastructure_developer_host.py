@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import (
@@ -232,6 +233,51 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             self.assertEqual(read_row["content"], "PINNED = 1\n")
             self.assertEqual(read_row["commit_sha"], source_sha)
             self.assertNotIn(".env", [row["path"] for row in rows])
+
+    def test_rejects_oversized_git_blob_before_reading_its_contents(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "tools/agent_runtime").mkdir(parents=True)
+            (root / "tests/agent_runtime").mkdir(parents=True)
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\\n", encoding="utf-8")
+            large_path = root / "tests/agent_runtime/large.py"
+            large_path.write_bytes(b"x" * (128 * 1024 + 1))
+            self._git(root, "init", "-b", "main")
+            self._git(root, "config", "user.email", "ci@example.invalid")
+            self._git(root, "config", "user.name", "CI")
+            self._git(root, "add", ".")
+            self._git(root, "commit", "-m", "oversized blob fixture")
+            source_sha = self._git(root, "rev-parse", "HEAD")
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 42, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/42",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Oversized Git blob test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tests/agent_runtime/large.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 42,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
+            plan = {
+                "domain": "infrastructure", "issue_number": 42, "decision": "READY",
+                "source_sha": source_sha, "scope_paths": task["scope_paths"],
+                "source_paths": task["source_paths"], "task_fingerprint": digest(identity),
+                "summary": "Reject oversized source before reading its blob.",
+                "block_reason_code": "none",
+            }
+            with patch("tools.ci.infrastructure_developer_host.subprocess.run", wraps=subprocess.run) as run:
+                with self.assertRaises(HostBoundaryError) as caught:
+                    _checkout_snapshot(root, source_sha, task, plan)
+            self.assertEqual(caught.exception.safe_diagnostic_code, "source_blob_too_large")
+            commands = [call.args[0] for call in run.call_args_list]
+            self.assertTrue(any(command[3:5] == ["cat-file", "-s"] for command in commands))
+            self.assertFalse(any(command[3:5] == ["cat-file", "blob"] for command in commands))
+
 
     def test_rejects_checkout_head_mismatch(self):
         with tempfile.TemporaryDirectory() as temporary:
