@@ -1,5 +1,5 @@
 {
   "request_id": "private-source-handoff-worker-split-r2-20261231",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "ceaed26326674cfb2d1057a2689c99d9cb47c4bb"
 }
