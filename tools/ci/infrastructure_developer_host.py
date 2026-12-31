@@ -349,6 +349,8 @@ _SOURCE_ROOTS = ("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_r
 _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
+_SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
+_SANDBOX_WORKER_BLOB_SHA = "eff910c1c6caff1ed8779e50cd7b4c39185016b2"
 
 
 def _source_path(value: Any) -> str:
@@ -484,12 +486,31 @@ def run_checked_out_source_pipeline(
     synthetic inference and a fake private sink; no adapter runs implicitly.
     """
     rows = _checkout_snapshot(source_dir, source_sha, task, plan)
+    root = Path(source_dir).resolve(strict=True)
+    worker = root.joinpath(*_SANDBOX_WORKER_PATH.split("/"))
+    if worker.is_symlink() or not worker.is_file():
+        raise HostBoundaryError("pinned sandbox worker is unavailable", safe_diagnostic_code="sandbox_worker_unavailable")
+    worker_raw = worker.read_bytes()
+    if _git_blob_sha(worker_raw) != _SANDBOX_WORKER_BLOB_SHA:
+        raise HostBoundaryError("sandbox worker does not match the reviewed runtime pin",
+                                safe_diagnostic_code="sandbox_worker_pin_mismatch")
+    try:
+        worker_content = worker_raw.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HostBoundaryError("pinned sandbox worker is not UTF-8",
+                                safe_diagnostic_code="sandbox_worker_encoding_invalid") from exc
+    worker_row = {
+        "path": _SANDBOX_WORKER_PATH, "content": worker_content,
+        "blob_sha": _git_blob_sha(worker_raw), "sha256": hashlib.sha256(worker_raw).hexdigest(),
+        "size": len(worker_raw), "commit_sha": source_sha,
+    }
     with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
         staged = Path(temporary) / "source"
-        _stage_source_snapshot(rows, staged)
+        _stage_source_snapshot(rows + [worker_row], staged)
         def sandbox(envelope):
             return run_sandbox_phase(staged, envelope, image=image, runner=runner)
+        worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
         return run_proposal_pipeline(
-            task, plan, rows, sandbox=sandbox, infer=infer,
+            task, plan, worker_input, sandbox=sandbox, infer=infer,
             revalidate=revalidate, store=store,
         )
