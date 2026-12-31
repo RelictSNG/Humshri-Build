@@ -334,6 +334,45 @@ def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: 
     return request
 
 
+def _validate_candidate_snapshot(
+    result: Mapping[str, Any], proposal: Mapping[str, Any], plan: Mapping[str, Any],
+) -> list[Mapping[str, Any]]:
+    wrapped = _sandbox_result(result, phase="candidate")
+    if (set(wrapped) != {"schema_version", "phase", "candidate_files", "candidate_snapshot_sha256"}
+            or type(wrapped.get("schema_version")) is not int or wrapped["schema_version"] != 1):
+        raise HostBoundaryError("sandbox candidate envelope is invalid", safe_diagnostic_code="sandbox_candidate_invalid")
+    rows = wrapped.get("candidate_files")
+    if not isinstance(rows, list) or not 1 <= len(rows) <= 20:
+        raise HostBoundaryError("sandbox candidate file list is invalid", safe_diagnostic_code="sandbox_candidate_invalid")
+    paths = []
+    manifest = []
+    total = 0
+    for row in rows:
+        if (not isinstance(row, Mapping) or set(row) != {"path", "content", "size", "sha256"}
+                or not isinstance(row.get("path"), str) or not isinstance(row.get("content"), str)
+                or isinstance(row.get("size"), bool) or not isinstance(row.get("size"), int)
+                or not isinstance(row.get("sha256"), str) or not _SHA256.fullmatch(row["sha256"])):
+            raise HostBoundaryError("sandbox candidate file row is invalid", safe_diagnostic_code="sandbox_candidate_invalid")
+        try:
+            raw = row["content"].encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise HostBoundaryError("sandbox candidate content is not UTF-8", safe_diagnostic_code="sandbox_candidate_invalid") from exc
+        total += len(raw)
+        if (len(raw) > 128 * 1024 or total > 512 * 1024
+                or row["size"] != len(raw) or row["sha256"] != hashlib.sha256(raw).hexdigest()):
+            raise HostBoundaryError("sandbox candidate file digest or size mismatch", safe_diagnostic_code="sandbox_candidate_invalid")
+        paths.append(row["path"])
+        manifest.append({"path": row["path"], "size": row["size"], "sha256": row["sha256"]})
+    if (paths != sorted(paths) or len(set(paths)) != len(paths)
+            or not set(paths).issubset(set(plan.get("scope_paths", [])))):
+        raise HostBoundaryError("sandbox candidate paths exceed the exact write scope", safe_diagnostic_code="sandbox_candidate_invalid")
+    digest = _sha256(manifest)
+    if (wrapped.get("candidate_snapshot_sha256") != digest
+            or proposal.get("candidate_snapshot_sha256") != digest):
+        raise HostBoundaryError("sandbox candidate snapshot digest mismatch", safe_diagnostic_code="sandbox_candidate_digest_mismatch")
+    return rows
+
+
 def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan: Mapping[str, Any]) -> tuple[Mapping[str, Any], str]:
     wrapped = _sandbox_result(result, phase="proposal")
     if set(wrapped) != {"schema_version", "phase", "proposal", "proposal_sha256"} or type(wrapped.get("schema_version")) is not int or wrapped["schema_version"] != 1:
@@ -593,6 +632,19 @@ def run_proposal_pipeline(
     except Exception as exc:
         raise HostBoundaryError("sandbox response phase failed", safe_diagnostic_code="sandbox_response_failed") from exc
 
+    candidate_envelope = {
+        "schema_version": 1, "phase": "candidate",
+        "task": dict(task), "plan": dict(plan), "files": files,
+        "response": dict(response),
+    }
+    try:
+        candidate_result = sandbox(candidate_envelope)
+        _validate_candidate_snapshot(candidate_result, proposal, plan)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("sandbox candidate phase failed", safe_diagnostic_code="sandbox_candidate_failed") from exc
+
     try:
         fresh_before_store = revalidate(task, plan)
     except Exception as exc:
@@ -617,7 +669,7 @@ _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
-_SANDBOX_WORKER_BLOB_SHA = "eff910c1c6caff1ed8779e50cd7b4c39185016b2"
+_SANDBOX_WORKER_BLOB_SHA = "0acf1532cf32ff496fafb7fcd8501d0ecb18c82d"
 
 
 def _source_path(value: Any) -> str:
