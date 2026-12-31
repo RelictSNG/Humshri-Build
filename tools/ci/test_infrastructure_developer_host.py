@@ -161,6 +161,8 @@ class DockerIntegrationTests(unittest.TestCase):
     @unittest.skipUnless(os.environ.get("HUMSHRI_DOCKER_INTEGRATION") == "1", "Docker integration is enabled only for the host-boundary PR")
     def test_real_container_has_no_network_or_writable_source_or_host_secrets(self):
         with tempfile.TemporaryDirectory() as source:
+            # Docker runs as UID 65532; TemporaryDirectory defaults to 0700.
+            os.chmod(source, 0o755)
             package = Path(source) / "tools" / "agent_runtime"
             package.mkdir(parents=True)
             (Path(source) / "tools" / "__init__.py").write_text("", encoding="utf-8")
