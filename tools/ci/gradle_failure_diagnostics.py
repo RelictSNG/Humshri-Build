@@ -136,8 +136,9 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
             signatures = 0
             for candidate_line in continuation[:8]:
                 candidate = re.sub(r"\x1b\[[0-9;]*m", "", candidate_line).strip()
-                if " defined in " not in candidate:
-                    continue
+                # Kotlin CLI versions differ: some append "defined in <owner>",
+                # while others emit only the rendered declaration. The strict
+                # declaration grammar below is the allowlist in both formats.
                 signature = candidate.split(" defined in ", 1)[0].strip()
                 if not re.match(
                     r"^(?:(?:public|private|internal|protected)\s+)?"
