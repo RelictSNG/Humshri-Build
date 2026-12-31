@@ -99,14 +99,15 @@ class _PinnedGitFixtureExecutor:
 
     def __init__(self, _fetch_response, *, repository: str, pinned_commit_sha: str, domain: str):
         if (repository != "RelictSNG/Humshri-GPT"
-                or pinned_commit_sha != SOURCE_SHA
+                or not re.fullmatch(r"[0-9a-f]{40}", pinned_commit_sha)
                 or domain != "infrastructure"):
             raise RuntimeError("Planner fixture identity mismatch")
+        self.source_sha = pinned_commit_sha
 
     def read_files_excerpt(self, paths: list[str], *, excerpt_terms: list[str]):
         if paths != SOURCE_PATHS or not excerpt_terms:
             return {"ok": False, "diagnostic_code": "planner_fixture_read_set_invalid"}
-        return {"ok": True, "result": {"files": [_read_pinned_file(SOURCE_SHA, path) for path in paths]}}
+        return {"ok": True, "result": {"files": [_read_pinned_file(self.source_sha, path) for path in paths]}}
 
 
 class _OneShotModel:
