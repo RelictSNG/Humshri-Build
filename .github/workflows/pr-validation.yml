@@ -113,6 +113,26 @@ jobs:
               raise SystemExit("TCG/Linux acceleration overrides must not be used on macOS Hypervisor")
           if 'timeout=300' not in smoke_script:
               raise SystemExit("exact APK installation timeout must remain 300 seconds")
+          private_handoff = Path(".github/workflows/pr-validation.yml").read_text(encoding="utf-8")
+          handoff_job = private_handoff.split("  private-source-handoff:", 1)[1]
+          for required in (
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'",
+              "repository: RelictSNG/Humshri-GPT",
+              "ref: cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe",
+              "secrets.HUMSHRI_SOURCE_READ_TOKEN",
+              "persist-credentials: false",
+              "PRIVATE_SOURCE_HANDOFF",
+              "SYNTHETIC_INFERENCE_CALLS",
+          ):
+              if required not in handoff_job and required not in Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8"):
+                  raise SystemExit("private-source handoff gate contract missing: " + required)
+          for forbidden in ("HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN", "contents: write"):
+              if forbidden in handoff_job:
+                  raise SystemExit("private-source handoff must not contain: " + forbidden)
+          private_handoff_script = Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8")
+          for forbidden in ("HUMSHRI_SOURCE_READ_TOKEN", "HUMSHRI_SOURCE_WRITE_TOKEN", "CLOUDFLARE_API_TOKEN"):
+              if forbidden in private_handoff_script:
+                  raise SystemExit("synthetic private-source harness must not access credentials: " + forbidden)
           control_plane = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
           expected_suite_binding = "SUITE: " + chr(36) + "{{ steps.request.outputs.suite }}"
           if expected_suite_binding not in control_plane:
@@ -170,7 +190,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml .github/workflows/pr-validation.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
