@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -12,6 +13,7 @@ from tools.ci.infrastructure_developer_host import (
     run_proposal_pipeline,
     run_sandbox_phase,
     _checkout_snapshot,
+    _run_bounded_process,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -82,6 +84,24 @@ def proposal_result(task, plan):
             "proposal_sha256": digest(proposal),
         },
     }
+
+class BoundedProcessTests(unittest.TestCase):
+    def test_bounded_process_transfers_stdin_and_captures_small_stdout(self):
+        result = _run_bounded_process(
+            [sys.executable, "-c", "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"],
+            b"bounded-input", 10,
+        )
+        self.assertEqual(result.returncode, 0)
+        self.assertEqual(result.stdout, b"bounded-input")
+
+    def test_bounded_process_stops_before_capturing_oversized_stdout(self):
+        with self.assertRaises(HostBoundaryError) as caught:
+            _run_bounded_process(
+                [sys.executable, "-c", "import sys; sys.stdout.buffer.write(b'x' * (1024 * 1024 + 1))"],
+                b"", 10,
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_output_too_large")
+
 
 class SandboxCommandTests(unittest.TestCase):
     def test_runs_private_worker_with_hardened_networkless_read_only_container(self):
