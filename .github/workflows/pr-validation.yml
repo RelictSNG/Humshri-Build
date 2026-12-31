@@ -14,6 +14,7 @@ on:
       - "feat/infrastructure-reviewer-diff-host-*"
       - "fix/infrastructure-reviewer-runtime-pins-*"
       - "fix/attestor-publisher-clean-integration-*"
+      - "feat/synthetic-planner-full-handoff-*"
 
 permissions:
   contents: read
@@ -141,7 +142,7 @@ jobs:
           if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
-              "if: github.event_name == 'push' && github.ref == 'refs/heads/fix/attestor-publisher-clean-integration-20261231'",
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/synthetic-planner-full-handoff-20261231'",
               "repository: RelictSNG/Humshri-GPT",
               "ref: 987caaaae78805a94d65329c0020fe331c5e04be",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
@@ -301,7 +302,7 @@ jobs:
           echo "PR validation passed; APK was built for verification only and was not published."
 
   private-source-handoff:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/attestor-publisher-clean-integration-20261231'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/synthetic-planner-full-handoff-20261231'
     name: Actual private worker with synthetic inference and sink
     runs-on: ubuntu-latest
     timeout-minutes: 12
