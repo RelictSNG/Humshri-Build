@@ -176,7 +176,7 @@ import socket
 import sys
 stage = "module_startup"
 def diagnostic_hook(exc_type, exc_value, traceback):
-    sys.stderr.write("HUMSHRI_SANDBOX_DIAGNOSTIC=" + stage + "\\n")
+    sys.stderr.write("HUMSHRI_SANDBOX_DIAGNOSTIC=" + stage + "\n")
 sys.excepthook = diagnostic_hook
 stage = "network_probe"
 network_blocked = True
