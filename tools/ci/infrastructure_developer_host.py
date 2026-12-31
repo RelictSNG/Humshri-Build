@@ -1127,10 +1127,57 @@ _CANDIDATE_TEST_REGISTRY = {
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
             "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         ),
+        "pinned_blobs": _REVIEWER_RUNTIME_BLOBS,
+    },
+    "infra-task-manifest-v1": {
+        "command": (
+            "python3", "-m", "unittest",
+            "tests.agent_runtime.test_infrastructure_task", "-v",
+        ),
+        "paths": (
+            "tools/agent_runtime/infrastructure_task.py",
+            "tests/agent_runtime/test_infrastructure_task.py",
+        ),
+        "candidate_paths": (
+            "tools/agent_runtime/infrastructure_task.py",
+            "tests/agent_runtime/test_infrastructure_task.py",
+        ),
+        "pinned_blobs": {
+            "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
+            "tests/agent_runtime/test_infrastructure_task.py": "ac776f3d2634de59fbf065046608fb1a1609ef8a",
+        },
     },
 }
 _CANDIDATE_TEST_TIMEOUT_SECONDS = 120
 _CANDIDATE_TEST_MAX_LOG_BYTES = 1024 * 1024
+
+
+def select_candidate_test_registry(candidate_paths: list[str]) -> str:
+    """Select exactly one host-owned registry from canonical candidate paths."""
+    if not isinstance(candidate_paths, list) or not 1 <= len(candidate_paths) <= 20:
+        raise HostBoundaryError("candidate path set is invalid", safe_diagnostic_code="candidate_snapshot_invalid")
+    normalized = [_source_path(path) for path in candidate_paths]
+    if len(set(normalized)) != len(normalized):
+        raise HostBoundaryError("candidate paths contain duplicates", safe_diagnostic_code="candidate_snapshot_duplicate_path")
+    touched = {
+        registry_id
+        for registry_id, entry in _CANDIDATE_TEST_REGISTRY.items()
+        if set(normalized) & set(entry["candidate_paths"])
+    }
+    matches = [
+        registry_id for registry_id, entry in _CANDIDATE_TEST_REGISTRY.items()
+        if set(normalized).issubset(set(entry["candidate_paths"]))
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1 or len(touched) > 1:
+        raise HostBoundaryError("candidate spans incompatible fixed test registries",
+                                safe_diagnostic_code="candidate_test_registry_mixed")
+    if len(touched) == 1:
+        raise HostBoundaryError("candidate includes paths outside its fixed test registry",
+                                safe_diagnostic_code="candidate_snapshot_registry_mismatch")
+    raise HostBoundaryError("candidate paths match no fixed test registry",
+                            safe_diagnostic_code="candidate_test_registry_unknown")
 
 
 def run_candidate_test_suite(
@@ -1139,7 +1186,7 @@ def run_candidate_test_suite(
     candidate_files: list[Mapping[str, Any]],
     candidate_snapshot_sha256: str,
     *,
-    registry_id: str,
+    registry_id: str | None = None,
     image: str,
     runner: Callable[..., Any] | None = None,
 ) -> dict[str, Any]:
@@ -1153,9 +1200,6 @@ def run_candidate_test_suite(
         raise HostBoundaryError("candidate source pin is invalid", safe_diagnostic_code="candidate_source_invalid")
     if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
         raise HostBoundaryError("candidate test image must be digest-pinned", safe_diagnostic_code="candidate_test_image_unpinned")
-    entry = _CANDIDATE_TEST_REGISTRY.get(registry_id) if isinstance(registry_id, str) else None
-    if not isinstance(entry, Mapping):
-        raise HostBoundaryError("candidate test registry ID is not allowlisted", safe_diagnostic_code="candidate_test_registry_unknown")
     if not isinstance(candidate_files, list) or not 1 <= len(candidate_files) <= 20:
         raise HostBoundaryError("candidate file list is invalid", safe_diagnostic_code="candidate_snapshot_invalid")
 
@@ -1183,8 +1227,13 @@ def run_candidate_test_suite(
         candidate_paths.append(path)
         candidate_rows.append({"path": path, "content": row["content"], "size": len(raw), "sha256": digest})
         candidate_manifest.append({"path": path, "size": len(raw), "sha256": digest})
-    if (candidate_paths != sorted(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths)
-            or set(candidate_paths) - set(entry["candidate_paths"])
+    selected_registry_id = select_candidate_test_registry(candidate_paths)
+    if registry_id is not None and registry_id != selected_registry_id:
+        raise HostBoundaryError("caller registry does not match host path selection",
+                                safe_diagnostic_code="candidate_test_registry_mismatch")
+    registry_id = selected_registry_id
+    entry = _CANDIDATE_TEST_REGISTRY[registry_id]
+    if (candidate_paths != sorted(candidate_paths)
             or hashlib.sha256(_canonical_bytes(candidate_manifest)).hexdigest() != candidate_snapshot_sha256):
         raise HostBoundaryError("candidate snapshot is not covered by the fixed test registry or digest",
                                 safe_diagnostic_code="candidate_snapshot_registry_mismatch")
@@ -1204,7 +1253,7 @@ def run_candidate_test_suite(
     base_rows = []
     for relative in entry["paths"]:
         raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
-        expected_blob = _REVIEWER_RUNTIME_BLOBS.get(relative)
+        expected_blob = entry["pinned_blobs"].get(relative)
         if expected_blob is not None and blob_sha != expected_blob:
             raise HostBoundaryError("candidate test dependency differs from the reviewed runtime pin",
                                     safe_diagnostic_code="candidate_test_dependency_pin_mismatch")
@@ -1290,6 +1339,16 @@ def run_candidate_test_suite(
             "secrets_mounted": False,
             "candidate_mount_read_only": True,
             "candidate_snapshot_sha256": candidate_snapshot_sha256,
+            "test_command": list(entry["command"]),
+            "test_command_sha256": _sha256(list(entry["command"])),
+            "source_closure": [
+                {"path": row["path"], "blob_sha": row["blob_sha"]}
+                for row in base_rows
+            ],
+            "source_closure_sha256": _sha256([
+                {"path": row["path"], "blob_sha": row["blob_sha"]}
+                for row in base_rows
+            ]),
         }
 
 
@@ -1607,7 +1666,7 @@ def run_checked_out_source_pipeline(
             def reviewer_gate(current_task, current_plan, proposal, candidate_rows):
                 test_result = run_candidate_test_suite(
                     root, source_sha, candidate_rows, proposal["candidate_snapshot_sha256"],
-                    registry_id="infra-reviewer-contract-v1", image=image, runner=candidate_runner,
+                    image=image, runner=candidate_runner,
                 )
                 return run_infrastructure_reviewer_gate(
                     current_task, current_plan, proposal, test_result,
