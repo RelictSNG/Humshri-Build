@@ -45,6 +45,11 @@ def main():
         "tools/agent_runtime/infrastructure_task.py",
         "tools/agent_runtime/secret_scanner.py",
     ]
+    acceptance_criteria = [
+        "Candidate snapshot is bound to the approved fixture path and fixed test registry.",
+        "Physical POCO verification remains an external gate.",
+    ]
+    external_gate_ids = ["physical_device_test"]
     identity = {
         "domain": "infrastructure",
         "repository": "RelictSNG/Humshri-GPT",
@@ -53,9 +58,9 @@ def main():
         "source_sha": source_sha,
         "scope_paths": sorted(scope_paths),
         "source_paths": sorted(source_paths),
-        "schema_version": 1,
-        "acceptance_criteria": [],
-        "external_gate_ids": [],
+        "schema_version": 2,
+        "acceptance_criteria": acceptance_criteria,
+        "external_gate_ids": external_gate_ids,
     }
     task_fingerprint = hashlib.sha256(canonical(identity)).hexdigest()
     task = {
@@ -71,9 +76,9 @@ def main():
         "scope_paths": scope_paths,
         "source_paths": source_paths,
         "domain": "infrastructure",
-        "schema_version": 1,
-        "acceptance_criteria": [],
-        "external_gate_ids": [],
+        "schema_version": 2,
+        "acceptance_criteria": acceptance_criteria,
+        "external_gate_ids": external_gate_ids,
     }
     plan = {
         "domain": "infrastructure",
@@ -83,10 +88,10 @@ def main():
         "scope_paths": scope_paths,
         "source_paths": source_paths,
         "task_fingerprint": task_fingerprint,
-        "schema_version": 1,
-        "acceptance_criteria": [],
-        "external_gate_ids": [],
-        "summary": "Change one synthetic fixture line to prove the actual sandbox worker.",
+        "schema_version": 2,
+        "acceptance_criteria": acceptance_criteria,
+        "external_gate_ids": external_gate_ids,
+        "summary": "Change one synthetic fixture line and validate the Reviewer gate.",
         "block_reason_code": "none",
     }
 
@@ -145,6 +150,28 @@ def main():
         infer=synthetic_inference,
         revalidate=synthetic_revalidation,
         store=synthetic_private_sink,
+        reviewer_infer=lambda envelope: json.dumps({
+            "verdict": "APPROVE", "scope_ok": True, "security_review": "PASS",
+            "criterion_coverage": [
+                {
+                    "criterion_index": 0, "criterion": acceptance_criteria[0],
+                    "disposition": "implemented_and_tested",
+                    "evidence": [
+                        "path:tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
+                        "test:infra-reviewer-contract-v1",
+                    ],
+                },
+                {
+                    "criterion_index": 1, "criterion": acceptance_criteria[1],
+                    "disposition": "pending_external_gate",
+                    "evidence": ["gate:physical_device_test"],
+                },
+            ],
+            "findings": [], "rationale": "Synthetic Reviewer approval; no live model call.",
+        }, ensure_ascii=False, separators=(",", ":")),
+        workflow_run_id="777001",
+        workflow_run_attempt=1,
+        job_id="888001",
     )
     if result.get("status") != "stored" or calls != {"infer": 1, "revalidate": 3, "store": 1}:
         raise SystemExit("private-source handoff stage contract failed")
@@ -304,7 +331,7 @@ def main():
         raise SystemExit("host result leaked proposal data or digest mismatch")
     print("PRIVATE_SOURCE_HANDOFF=PASS")
     print("CANDIDATE_TESTS=PASS")
-    print(f"CANDIDATE_TEST_COUNT={candidate_test_result['tests_run']}")
+    print(f"CANDIDATE_TEST_COUNT={result['candidate_tests_run']}")
     print(f"CANDIDATE_TEST_LOG_SHA256={candidate_test_result['log_sha256']}")
     print(f"CANDIDATE_TEST_SNAPSHOT_SHA256={candidate_digest}")
     print("PRIVATE_REVIEWER_GATE=PASS")
@@ -312,6 +339,7 @@ def main():
     print(f"PRIVATE_REVIEWER_RESULT_SHA256={reviewer_result['review_sha256']}")
     print("PRIVATE_REVIEWER_CRITERIA=2")
     print("PRIVATE_REVIEWER_SINK_WRITES=0")
+    print("DEVELOPER_REVIEWER_STORE_ORDER=PASS")
     print(f"PRIVATE_SOURCE_SHA={source_sha}")
     print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
     print("SYNTHETIC_INFERENCE_CALLS=1")
