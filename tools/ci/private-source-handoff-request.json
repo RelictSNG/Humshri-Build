@@ -1,5 +1,5 @@
 {
-  "request_id": "private-source-handoff-full-draft-runner-20261231",
-  "enabled": false,
-  "source_sha": "ceaed26326674cfb2d1057a2689c99d9cb47c4bb"
+  "request_id": "private-source-handoff-task-registry-20270101",
+  "enabled": true,
+  "source_sha": "cb3ead09b3f61d4e381e5515df81bca99a5206e5"
 }
