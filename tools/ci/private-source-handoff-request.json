@@ -1,5 +1,5 @@
 {
-  "request_id": "private-source-handoff-project-ledger-20270101",
-  "enabled": true,
+  "request_id": "private-source-handoff-project-ledger-disarmed-20270101",
+  "enabled": false,
   "source_sha": "2ae4e56dbc306b4cdbb1aa3ccdce2ef5505c359a"
 }
