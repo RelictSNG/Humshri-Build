@@ -99,6 +99,9 @@ jobs:
           docker pull python:3.12-slim
           docker run -i --rm \
             --network none \
+            --env PYTHONDONTWRITEBYTECODE=1 \
+            --env HOME=/tmp \
+            --env TMPDIR=/tmp \
             --read-only \
             --user 65532:65532 \
             --cap-drop ALL \
