@@ -1,5 +1,5 @@
 {
-  "request_id": "infra-reviewer-tests-envelope-size-worker-20261231",
+  "request_id": "infra-reviewer-tests-envelope-size-main-20261231",
   "enabled": true,
-  "source_sha": "c332d0aaddfe3e45fba1bb3e7d82e93c67004248"
+  "source_sha": "31b29709d582a6da888c3173f634ec7fe444de5f"
 }
