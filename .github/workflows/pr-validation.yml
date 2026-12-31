@@ -13,6 +13,7 @@ on:
       - "feat/infrastructure-developer-reviewer-pipeline-*"
       - "feat/infrastructure-reviewer-diff-host-*"
       - "fix/infrastructure-reviewer-runtime-pins-*"
+      - "feat/infrastructure-attestor-publisher-host-validation-*"
 
 permissions:
   contents: read
@@ -140,7 +141,7 @@ jobs:
           if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
-              "if: github.event_name == 'push' && github.ref == 'refs/heads/fix/infrastructure-reviewer-runtime-pins-20261231'",
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-attestor-publisher-host-validation-20261231'",
               "repository: RelictSNG/Humshri-GPT",
               "ref: 7f234d4c77b18783c62da55b2d92d0842357d019",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
