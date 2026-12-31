@@ -6,14 +6,15 @@ from tools.projects_v2 import parse_source_issue_pointer
 
 
 def snapshot():
-    return {"schema_version": 1, "source_commit_sha": "6445c149d540585e34c8ef43b841fde22c102081",
+    return {"schema_version": 1, "source_commit_sha": "2f10f990f04be50e42c0ad40e585ac0bdf731574",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40, "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
         "registry_blob_sha": "b" * 40, "eligible_task_count": 1,
         "eligible_tasks": [{"task_id": "HUM-047", "issue_number": 47, "priority": "P0",
             "target_build": "next", "manifest_sha256": "c" * 64,
             "manifest_source_file_count": 5, "manifest_candidate_write_path_count": 4,
-            "requires_physical_device": True, "dependency_count": 0,
+            "requires_physical_device": True, "issue_title_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+            "issue_updated_at_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "dependency_count": 0,
             "dependencies_satisfied": True, "write_path_hashes": ["d" * 64, "e" * 64],
             "worker_lane": "lane-0123456789ab"}]}
 
