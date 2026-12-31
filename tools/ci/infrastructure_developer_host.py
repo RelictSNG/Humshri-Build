@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -340,3 +342,154 @@ def run_proposal_pipeline(
             or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", receipt["receipt_id"])):
         raise HostBoundaryError("private proposal receipt is invalid", safe_diagnostic_code="proposal_sink_receipt_invalid")
     return {"status": "stored", "receipt_id": receipt["receipt_id"], "proposal_sha256": proposal_digest}
+
+
+_SOURCE_ROOTS = ("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_runtime/",
+                 "tests/agent_protocol/", "tools/ci/", "PROJECT_MEMORY/")
+_MAX_SOURCE_FILES = 12
+_MAX_SOURCE_FILE_BYTES = 128 * 1024
+_MAX_SOURCE_TOTAL_BYTES = 512 * 1024
+
+
+def _source_path(value: Any) -> str:
+    if (not isinstance(value, str) or not 1 <= len(value) <= 500
+            or value.startswith("/") or "\\" in value
+            or any(part in {"", ".", ".."} for part in value.split("/"))
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            or not value.startswith(_SOURCE_ROOTS)):
+        raise HostBoundaryError("source path is outside the pinned infrastructure allowlist",
+                                safe_diagnostic_code="source_path_invalid")
+    if any(part.casefold() in {".git", ".github", "app", "build", "dist", "secrets", "credentials",
+                               "signing", "keystore", "node_modules"} for part in value.split("/")):
+        raise HostBoundaryError("source path enters a forbidden directory",
+                                safe_diagnostic_code="source_path_invalid")
+    return value
+
+
+def _git_blob_sha(raw: bytes) -> str:
+    return hashlib.sha1(b"blob " + str(len(raw)).encode("ascii") + b"\0" + raw).hexdigest()
+
+
+def _checkout_snapshot(source_dir: str | Path, source_sha: str,
+                       task: Mapping[str, Any], plan: Mapping[str, Any]) -> list[dict[str, Any]]:
+    """Read only the exact Planner-approved files from an already pinned checkout."""
+    if (not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha)
+            or source_sha != task.get("source_sha") or source_sha != plan.get("source_sha")
+            or plan.get("domain") != "infrastructure" or plan.get("decision") != "READY"
+            or plan.get("issue_number") != task.get("issue_number")):
+        raise HostBoundaryError("checkout commit does not match the READY task plan",
+                                safe_diagnostic_code="source_commit_mismatch")
+    paths = plan.get("scope_paths")
+    reads = plan.get("source_paths")
+    if not isinstance(paths, list) or not isinstance(reads, list):
+        raise HostBoundaryError("plan source path lists are invalid", safe_diagnostic_code="source_plan_invalid")
+    selected = sorted({_source_path(path) for path in paths + reads})
+    if not 1 <= len(selected) <= _MAX_SOURCE_FILES:
+        raise HostBoundaryError("plan source file count is outside bounds", safe_diagnostic_code="source_plan_invalid")
+    try:
+        root = Path(source_dir).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise HostBoundaryError("pinned checkout is unavailable", safe_diagnostic_code="source_checkout_unavailable") from exc
+    if not root.is_dir():
+        raise HostBoundaryError("pinned checkout is not a directory", safe_diagnostic_code="source_checkout_unavailable")
+    rows = []
+    total = 0
+    for relative in selected:
+        candidate = root
+        for part in relative.split("/"):
+            candidate = candidate / part
+            if candidate.is_symlink():
+                raise HostBoundaryError("source snapshot contains a symlink",
+                                        safe_diagnostic_code="source_symlink_rejected")
+        try:
+            resolved = candidate.resolve(strict=True)
+            resolved.relative_to(root)
+            if not resolved.is_file():
+                raise OSError("not a regular file")
+            raw = resolved.read_bytes()
+        except (OSError, RuntimeError, ValueError) as exc:
+            raise HostBoundaryError("pinned source file is unavailable",
+                                    safe_diagnostic_code="source_file_unavailable") from exc
+        total += len(raw)
+        if len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES:
+            raise HostBoundaryError("pinned source snapshot exceeds bounds",
+                                    safe_diagnostic_code="source_snapshot_too_large")
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise HostBoundaryError("pinned source is not UTF-8",
+                                    safe_diagnostic_code="source_encoding_invalid") from exc
+        rows.append({
+            "path": relative, "content": content, "blob_sha": _git_blob_sha(raw),
+            "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
+        })
+    return rows
+
+
+def _stage_source_snapshot(rows: list[Mapping[str, Any]], destination: str | Path) -> Path:
+    """Materialize only validated snapshot files; never mount the checkout or its .git."""
+    root = Path(destination).resolve()
+    root.mkdir(mode=0o755, parents=True, exist_ok=True)
+    os.chmod(root, 0o755)
+    total = 0
+    seen = set()
+    for row in rows:
+        path = _source_path(row.get("path"))
+        if path in seen or set(row) != {"path", "content", "blob_sha", "sha256", "size", "commit_sha"}:
+            raise HostBoundaryError("source snapshot row is malformed", safe_diagnostic_code="source_snapshot_invalid")
+        seen.add(path)
+        content = row.get("content")
+        if not isinstance(content, str):
+            raise HostBoundaryError("source snapshot content is invalid", safe_diagnostic_code="source_snapshot_invalid")
+        raw = content.encode("utf-8")
+        total += len(raw)
+        if (len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES
+                or row.get("size") != len(raw)
+                or row.get("sha256") != hashlib.sha256(raw).hexdigest()
+                or row.get("blob_sha") != _git_blob_sha(raw)
+                or not isinstance(row.get("commit_sha"), str) or not _SHA40.fullmatch(row["commit_sha"])):
+            raise HostBoundaryError("source snapshot digest or size mismatch",
+                                    safe_diagnostic_code="source_snapshot_digest_invalid")
+        target = root.joinpath(*path.split("/"))
+        target.parent.mkdir(mode=0o755, parents=True, exist_ok=True)
+        cursor = target.parent
+        while cursor != root:
+            os.chmod(cursor, 0o755)
+            cursor = cursor.parent
+        try:
+            with target.open("xb") as stream:
+                stream.write(raw)
+            os.chmod(target, 0o644)
+        except OSError as exc:
+            raise HostBoundaryError("source snapshot could not be staged",
+                                    safe_diagnostic_code="source_stage_failed") from exc
+    return root
+
+
+def run_checked_out_source_pipeline(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    source_dir: str | Path,
+    source_sha: str,
+    *,
+    image: str,
+    infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    runner: Callable[..., Any] = subprocess.run,
+) -> dict[str, str]:
+    """Run the actual pinned private worker from a minimal staged source snapshot.
+
+    infer, revalidate, and store are trusted-host adapters. Tests inject
+    synthetic inference and a fake private sink; no adapter runs implicitly.
+    """
+    rows = _checkout_snapshot(source_dir, source_sha, task, plan)
+    with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
+        staged = Path(temporary) / "source"
+        _stage_source_snapshot(rows, staged)
+        def sandbox(envelope):
+            return run_sandbox_phase(staged, envelope, image=image, runner=runner)
+        return run_proposal_pipeline(
+            task, plan, rows, sandbox=sandbox, infer=infer,
+            revalidate=revalidate, store=store,
+        )
