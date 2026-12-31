@@ -13,6 +13,7 @@ import subprocess
 from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline
+from tools.ci.private_issue_comment_sink import make_private_issue_comment_sink
 
 IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
 
@@ -77,6 +78,20 @@ def main():
 
     calls = {"infer": 0, "revalidate": 0, "store": 0}
     stored = []
+    comment_calls = []
+
+    def fake_post_comment(repository, number, body):
+        comment_calls.append((repository, number, body))
+        return {
+            "id": 123456,
+            "html_url": f"https://github.com/{repository}/issues/{number}#issuecomment-123456",
+        }
+
+    private_sink = make_private_issue_comment_sink(
+        fake_post_comment,
+        expected_repository="RelictSNG/Humshri-GPT",
+        expected_issue_number=issue_number,
+    )
 
     def synthetic_inference(request):
         calls["infer"] += 1
@@ -108,7 +123,7 @@ def main():
     def synthetic_private_sink(proposal):
         calls["store"] += 1
         stored.append(proposal)
-        return {"receipt_id": "synthetic-private-sink-1"}
+        return private_sink(proposal)
 
     result = run_checked_out_source_pipeline(
         task, plan, private_root, source_sha,
@@ -121,6 +136,16 @@ def main():
         raise SystemExit("private-source handoff stage contract failed")
     if len(stored) != 1 or stored[0].get("applied") is not False:
         raise SystemExit("synthetic sink did not receive exactly one unapplied proposal")
+    if len(comment_calls) != 1:
+        raise SystemExit("private comment adapter did not invoke the fake writer exactly once")
+    repository, number, comment_body = comment_calls[0]
+    if (repository != "RelictSNG/Humshri-GPT" or number != issue_number
+            or "HUMSHRI_PRIVATE_INFRA_PROPOSAL_V1" not in comment_body
+            or '"applied":false' not in comment_body
+            or '"commands_run":false' not in comment_body
+            or '"tests_run":false' not in comment_body
+            or stored[0]["patch"] not in comment_body):
+        raise SystemExit("private comment adapter did not preserve the bound unapplied proposal")
     if "-VALUE = 1\n+VALUE = 2\n" not in stored[0].get("patch", ""):
         raise SystemExit("actual private sandbox worker did not produce the expected synthetic patch")
     if "patch" in result or result.get("proposal_sha256") != hashlib.sha256(canonical(stored[0])).hexdigest():
@@ -130,6 +155,8 @@ def main():
     print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
     print("SYNTHETIC_INFERENCE_CALLS=1")
     print("SYNTHETIC_PRIVATE_SINK_WRITES=1")
+    print("PRIVATE_COMMENT_ADAPTER=PASS")
+    print("PRIVATE_COMMENT_WRITER_CALLS=1")
     print("PATCH_APPLIED=false")
     print("COMMANDS_RUN=false")
     print("TESTS_RUN=false")
