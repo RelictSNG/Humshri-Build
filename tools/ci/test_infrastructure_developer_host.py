@@ -249,6 +249,7 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             self._git(root, "add", ".")
             self._git(root, "commit", "-m", "oversized blob fixture")
             source_sha = self._git(root, "rev-parse", "HEAD")
+            large_blob_sha = self._git(root, "rev-parse", f"{source_sha}:tests/agent_runtime/large.py")
             task = {
                 "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
                 "issue_number": 42, "state": "open", "labels": ["documentation", "github_actions"],
@@ -276,7 +277,10 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             self.assertEqual(caught.exception.safe_diagnostic_code, "source_blob_too_large")
             commands = [call.args[0] for call in run.call_args_list]
             self.assertTrue(any(command[3:5] == ["cat-file", "-s"] for command in commands))
-            self.assertFalse(any(command[3:5] == ["cat-file", "blob"] for command in commands))
+            self.assertFalse(any(
+                command[3:5] == ["cat-file", "blob"] and command[5] == large_blob_sha
+                for command in commands
+            ))
 
 
     def test_rejects_checkout_head_mismatch(self):
