@@ -11,7 +11,6 @@ WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encodin
 VALIDATION_WORKFLOW = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
 FIXTURE_WORKFLOW = Path(".github/workflows/automation-fixture.yml").read_text(encoding="utf-8")
 MANUAL_PREFLIGHT_WORKFLOW = Path(".github/workflows/manual-agent-no-write-preflight.yml").read_text(encoding="utf-8")
-FINALIZER_DISPATCH_WORKFLOW = Path(".github/workflows/lease-v2-finalizer-push-dispatch.yml").read_text(encoding="utf-8")
 
 
 def canonical_baseline_sha():
@@ -29,15 +28,10 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
-    def test_lease_finalizer_dispatch_requires_completed_explicitly_enabled_pipeline(self):
-        trigger = FINALIZER_DISPATCH_WORKFLOW.split("jobs:", 1)[0]
-        self.assertIn("workflow_run:", trigger)
-        self.assertIn("types: [completed]", trigger)
-        self.assertNotIn("\n  push:", trigger)
-        self.assertIn("github.event.workflow_run.head_branch == 'main'", FINALIZER_DISPATCH_WORKFLOW)
-        self.assertIn("request.get(\"execute\") is True", FINALIZER_DISPATCH_WORKFLOW)
-        self.assertIn("if: steps.intent.outputs.dispatch == 'true'", FINALIZER_DISPATCH_WORKFLOW)
-        self.assertIn("github.event.workflow_run.head_sha", FINALIZER_DISPATCH_WORKFLOW)
+    def test_lease_finalizer_push_dispatcher_is_removed_until_safe_workflow_call(self):
+        self.assertFalse(Path(".github/workflows/lease-v2-finalizer-push-dispatch.yml").exists())
+        finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", finalizer)
 
     def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
         base = {
