@@ -19,6 +19,7 @@ try:
         ProjectsV2Client,
         parse_source_issue_pointer,
     )
+    from tools.project_schema_fingerprint import build_project_schema_fingerprint
 except ModuleNotFoundError as exc:
     if exc.name != "tools":
         raise
@@ -27,6 +28,7 @@ except ModuleNotFoundError as exc:
         ProjectsV2Client,
         parse_source_issue_pointer,
     )
+    from project_schema_fingerprint import build_project_schema_fingerprint
 
 PROJECT_OWNER = "RelictSNG"
 PROJECT_NUMBER = 1
@@ -403,6 +405,7 @@ def build_preflight_report(
 
     return {
         "result": "read_only_preflight_complete",
+        "project_schema_fingerprint": build_project_schema_fingerprint(project),
         "lifecycle_reconciliation": "complete",
         "project_private": True, "lifecycle_schema": "valid", **counts,
         "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
