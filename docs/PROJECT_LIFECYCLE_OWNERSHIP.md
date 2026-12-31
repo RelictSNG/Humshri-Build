@@ -75,7 +75,8 @@ The trusted Build reconciler may read:
 - Project identity, visibility, field schema and option IDs;
 - pointer-only DraftIssue cards and their Lifecycle values;
 - canonical Issue identity and open/closed/unavailable state;
-- sanitized registry and manifest proof counters.
+- sanitized registry and manifest proof counters, including the exact private source checkout SHA, application baseline SHA, registry blob SHA, task-manifest digest, verified source-blob pins, dependency eligibility and opaque candidate-write-path fingerprints;
+- canonical Issue title and `updated_at` fingerprints, checked against a fresh read of the exact Issue endpoint. The private snapshot builder also reuses the production task-approval preflight to validate Issue title, freshness and exact acceptance-criteria equality against the canonical manifest. Raw Issue content is never emitted to Project or public logs.
 
 It reports, without mutating:
 
@@ -104,7 +105,7 @@ The current production state remains `execute=false`. Project field changes, inc
 
 ## Rollout boundary
 
-Current state: canonical pointer projection is live. The projector now initializes only missing Lifecycle values to Backlog and verifies the write; existing human-selected values are preserved. Full lifecycle transition reconciliation remains read-only. No agent execution is authorized.
+Current state: canonical pointer projection is live. The projector now initializes only missing Lifecycle values to Backlog and verifies the write; existing human-selected values are preserved. The read-only dispatcher now validates the exact private source pin and compares live canonical Issue title/freshness fingerprints against the registry snapshot before counting a Ready card as manifest-validated. The latest live read-only run found one Ready card, one validated manifest/Issue identity, no duplicate or malformed pointers, and no lifecycle conflicts. Full lifecycle transition reconciliation remains read-only. No agent execution is authorized.
 
 Not yet enabled: automated In Progress/Review/Testing/Done transitions, lease acquisition from Project cards, Planner inference, Developer/Reviewer/Attestor/Publisher execution, PR publication, Android builds and releases.
 
