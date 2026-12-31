@@ -23,6 +23,7 @@ from tools.ci.infrastructure_developer_host import (
     run_candidate_test_suite,
     build_infrastructure_reviewer_envelope,
     run_infrastructure_reviewer_gate,
+    make_exact_issue_revalidator,
     _git_blob_sha,
 )
 
@@ -934,6 +935,54 @@ print(json.dumps({
             self.assertFalse((Path(source) / "source-write-probe").exists())
 
 
+class ExactIssueRevalidationAdapterTests(unittest.TestCase):
+    def _inputs(self):
+        task, plan, _, _ = ReviewerEnvelopeBuilderTests()._inputs()
+        return task, plan
+
+    def test_binds_private_validator_to_original_task_and_accepts_exact_refetch(self):
+        task, plan = self._inputs()
+        paths = []
+        def fetch(path):
+            paths.append(path)
+            return {"status": 200}
+        def private_revalidate(fetch_response, original_task):
+            self.assertIs(fetch_response, fetch)
+            self.assertIs(original_task, task)
+            response = fetch_response(f"/repos/{original_task['repository']}/issues/{original_task['issue_number']}")
+            self.assertEqual(response["status"], 200)
+            return {key: value for key, value in task.items() if key != "domain"}
+        callback = make_exact_issue_revalidator(fetch, private_revalidate)
+        self.assertTrue(callback(task, plan))
+        self.assertEqual(paths, ["/repos/RelictSNG/Humshri-GPT/issues/293"])
+
+    def test_rejects_any_refetched_identity_or_manifest_change(self):
+        task, plan = self._inputs()
+        for field, value in (
+            ("labels", ["documentation"]),
+            ("updated_at", "2026-12-31T17:00:00Z"),
+            ("title", "[INFRA-PLANNER] changed"),
+            ("body", "changed body"),
+            ("source_sha", "f" * 40),
+            ("scope_paths", ["tools/agent_runtime/other.py"]),
+        ):
+            def private_revalidate(_fetch, original_task, field=field, value=value):
+                refreshed = {key: item for key, item in original_task.items() if key != "domain"}
+                refreshed[field] = value
+                return refreshed
+            callback = make_exact_issue_revalidator(lambda _: None, private_revalidate)
+            with self.subTest(field=field):
+                self.assertFalse(callback(task, plan))
+
+    def test_propagates_private_validator_transport_or_contract_failure(self):
+        task, plan = self._inputs()
+        def fail(_fetch, _task):
+            raise RuntimeError("private response details must not escape")
+        callback = make_exact_issue_revalidator(lambda _: None, fail)
+        with self.assertRaises(RuntimeError):
+            callback(task, plan)
+
+
 class ProposalPipelineTests(unittest.TestCase):
     def setUp(self):
         self.task = {
@@ -1075,8 +1124,8 @@ class ProposalPipelineTests(unittest.TestCase):
             self.task, self.plan, self.files, sandbox=self._sandbox(events),
             infer=infer, revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
         )
-        self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
-                                  "sandbox-response", "sandbox-candidate", "reviewer-gate",
+        self.assertEqual(events, ["revalidate", "sandbox-request", "revalidate", "infer", "revalidate",
+                                  "sandbox-response", "sandbox-candidate", "revalidate", "reviewer-gate",
                                   "revalidate", "store"])
         self.assertEqual(len(stored), 1)
         self.assertEqual(result["status"], "stored")
@@ -1204,11 +1253,11 @@ class ProposalPipelineTests(unittest.TestCase):
                 revalidate=revalidate, store=lambda proposal: events.append("store"),
             )
         self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
-        self.assertEqual(events, ["sandbox-request", "revalidate"])
+        self.assertEqual(events, ["revalidate"])
 
     def test_stale_after_inference_prevents_sink(self):
         events = []
-        checks = iter([True, False])
+        checks = iter([True, True, False])
         def revalidate(task, plan):
             events.append("revalidate")
             return next(checks)
@@ -1222,6 +1271,59 @@ class ProposalPipelineTests(unittest.TestCase):
                 },
                 revalidate=revalidate, store=lambda proposal: events.append("store"),
             )
+        self.assertNotIn("store", events)
+
+    def test_stale_before_reviewer_prevents_reviewer_and_publisher(self):
+        events = []
+        checks = iter([True, True, True, False])
+        def revalidate(*_):
+            events.append("revalidate")
+            return next(checks)
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+                reviewer_gate=lambda *_: events.append("reviewer"),
+                draft_publisher=lambda *_: events.append("publisher"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
+        self.assertNotIn("reviewer", events)
+        self.assertNotIn("publisher", events)
+        self.assertNotIn("store", events)
+
+    def test_stale_before_attestor_and_draft_publisher_prevents_publication(self):
+        events = []
+        checks = iter([True, True, True, True, False])
+        def revalidate(*_):
+            events.append("revalidate")
+            return next(checks)
+        def reviewer_gate(*_):
+            events.append("reviewer")
+            return {
+                "status": "candidate_review_approved", "reviewer_envelope_sha256": "a" * 64,
+                "review_sha256": "b" * 64, "criterion_coverage": [],
+                "candidate_tests_run": 21,
+                "reviewer_input_envelope": {"candidate_snapshot_sha256": "c" * 64},
+                "reviewer_result": {"phase": "reviewer-result"}, "test_evidence": {"exit_code": 0},
+            }
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+                reviewer_gate=reviewer_gate,
+                draft_publisher=lambda *_: events.append("publisher"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
+        self.assertIn("reviewer", events)
+        self.assertNotIn("publisher", events)
         self.assertNotIn("store", events)
 
     def test_inference_failure_is_not_retried_and_never_stores(self):

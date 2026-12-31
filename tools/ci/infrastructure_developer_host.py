@@ -568,6 +568,55 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
                                 safe_diagnostic_code="host_task_fingerprint_mismatch")
 
 
+def _require_fresh_task(
+    revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    *,
+    stage: str,
+) -> None:
+    """Fail closed when the exact original issue no longer matches its plan."""
+    try:
+        fresh = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError(
+            "task freshness check failed " + stage,
+            safe_diagnostic_code="task_freshness_failed",
+        ) from exc
+    if fresh is not True:
+        raise HostBoundaryError(
+            "task changed " + stage,
+            safe_diagnostic_code="task_stale",
+        )
+
+
+def make_exact_issue_revalidator(
+    fetch_response: Callable[[str], Any],
+    revalidate_issue: Callable[[Callable[[str], Any], Mapping[str, Any]], Mapping[str, Any]],
+) -> Callable[[Mapping[str, Any], Mapping[str, Any]], bool]:
+    """Bind the private exact-issue validator to a fixed read-only fetch adapter.
+
+    The private validator constructs the sole repository/issue endpoint from the
+    original task. This wrapper accepts only an exact refreshed task envelope;
+    it never accepts model-selected identity or endpoint fields.
+    """
+    if not callable(fetch_response) or not callable(revalidate_issue):
+        raise HostBoundaryError(
+            "exact issue revalidation adapters are incomplete",
+            safe_diagnostic_code="task_revalidation_adapter_missing",
+        )
+
+    def revalidate(task: Mapping[str, Any], plan: Mapping[str, Any]) -> bool:
+        _validate_host_task_plan(task, plan)
+        refreshed = revalidate_issue(fetch_response, task)
+        if not isinstance(refreshed, Mapping):
+            return False
+        original = {key: value for key, value in task.items() if key != "domain"}
+        return dict(refreshed) == original
+
+    return revalidate
+
+
 def run_proposal_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
@@ -587,6 +636,8 @@ def run_proposal_pipeline(
         raise HostBoundaryError("host task input is invalid", safe_diagnostic_code="host_input_invalid")
     _validate_host_task_plan(task, plan)
 
+    # Revalidate before any sandbox request is constructed from task/source data.
+    _require_fresh_task(revalidate, task, plan, stage="before developer request")
     request_envelope = {"schema_version": 1, "phase": "request", "task": dict(task), "plan": dict(plan), "files": files}
     try:
         request_result = sandbox(request_envelope)
@@ -596,12 +647,7 @@ def run_proposal_pipeline(
     except Exception as exc:
         raise HostBoundaryError("sandbox request phase failed", safe_diagnostic_code="sandbox_request_failed") from exc
 
-    try:
-        fresh_before = revalidate(task, plan)
-    except Exception as exc:
-        raise HostBoundaryError("task freshness check failed", safe_diagnostic_code="task_freshness_failed") from exc
-    if fresh_before is not True:
-        raise HostBoundaryError("task changed before inference", safe_diagnostic_code="task_stale")
+    _require_fresh_task(revalidate, task, plan, stage="before inference")
 
     try:
         response = infer(request)
@@ -614,12 +660,7 @@ def run_proposal_pipeline(
             or not isinstance(response.get("tool_calls"), list)):
         raise HostBoundaryError("inference response envelope is invalid", safe_diagnostic_code="inference_response_invalid")
 
-    try:
-        fresh_after_inference = revalidate(task, plan)
-    except Exception as exc:
-        raise HostBoundaryError("task freshness check failed after inference", safe_diagnostic_code="task_freshness_failed") from exc
-    if fresh_after_inference is not True:
-        raise HostBoundaryError("task changed during inference", safe_diagnostic_code="task_stale")
+    _require_fresh_task(revalidate, task, plan, stage="after inference")
 
     response_envelope = {
         "schema_version": 1, "phase": "response",
@@ -650,6 +691,7 @@ def run_proposal_pipeline(
     if not callable(reviewer_gate):
         raise HostBoundaryError("Reviewer approval is required before private storage",
                                 safe_diagnostic_code="reviewer_adapter_missing")
+    _require_fresh_task(revalidate, task, plan, stage="before Reviewer")
     try:
         reviewer_result = reviewer_gate(task, plan, proposal, candidate_rows)
     except HostBoundaryError:
@@ -675,12 +717,10 @@ def run_proposal_pipeline(
         raise HostBoundaryError("Reviewer approval receipt is invalid; proposal was not stored",
                                 safe_diagnostic_code="reviewer_receipt_invalid")
 
-    try:
-        fresh_before_store = revalidate(task, plan)
-    except Exception as exc:
-        raise HostBoundaryError("task freshness check failed before private storage", safe_diagnostic_code="task_freshness_failed") from exc
-    if fresh_before_store is not True:
-        raise HostBoundaryError("task changed before private storage", safe_diagnostic_code="task_stale")
+    if callable(draft_publisher):
+        _require_fresh_task(revalidate, task, plan, stage="before Attestor and Draft Publisher")
+    else:
+        _require_fresh_task(revalidate, task, plan, stage="before private storage")
 
     if callable(draft_publisher):
         try:
@@ -837,7 +877,7 @@ def run_synthetic_infrastructure_dry_run(
         job_id=job_id,
     )
     publication = result.get("publication") if isinstance(result, Mapping) else None
-    if (calls != {"developer_fixture": 1, "reviewer_fixture": 1, "store": 0, "revalidate": 3}
+    if (calls != {"developer_fixture": 1, "reviewer_fixture": 1, "store": 0, "revalidate": 6}
             or result.get("status") != "draft_ready"
             or result.get("candidate_review_approved") is not True
             or result.get("task_acceptance_complete") is not False
@@ -1496,6 +1536,8 @@ def run_checked_out_source_pipeline(
     Reviewer inference and test execution are explicit trusted-host adapters.
     Missing Reviewer configuration fails closed before storage.
     """
+    _validate_host_task_plan(task, plan)
+    _require_fresh_task(revalidate, task, plan, stage="before pinned source reads")
     rows = _checkout_snapshot(source_dir, source_sha, task, plan)
     root = Path(source_dir).resolve(strict=True)
     worker_raw, worker_blob_sha = _read_pinned_git_blob(root, source_sha, _SANDBOX_WORKER_PATH)
