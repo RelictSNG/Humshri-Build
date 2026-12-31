@@ -321,6 +321,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
             "tools/agent_runtime/infrastructure_task.py",
             "tools/agent_runtime/secret_scanner.py",
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         )
         for path in registry_paths:
             target = root / path
