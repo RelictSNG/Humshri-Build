@@ -172,7 +172,7 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
             "schema_version": 2, "acceptance_criteria": criteria, "external_gate_ids": gates,
         }
         candidate_digest = "b" * 64
-        patch = "diff --git a/tests/agent_runtime/test_infrastructure_reviewer_contract.py b/tests/agent_runtime/test_infrastructure_reviewer_contract.py\\n+candidate change\\n"
+        patch = "diff --git a/tests/agent_runtime/test_infrastructure_reviewer_contract.py b/tests/agent_runtime/test_infrastructure_reviewer_contract.py\n+candidate change\n"
         proposal = {
             "repository": task["repository"], "issue_number": 293,
             "issue_updated_at": task["updated_at"], "task_fingerprint": plan["task_fingerprint"],
