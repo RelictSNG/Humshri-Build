@@ -1,5 +1,5 @@
 {
   "request_id": "private-source-handoff-task-registry-retry-20270101",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "3dd347d67561c24c84da432fde25d5875082cb64"
 }
