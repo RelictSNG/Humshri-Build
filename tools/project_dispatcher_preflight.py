@@ -5,6 +5,7 @@ It emits only aggregate counters and sanitized reason codes.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
@@ -36,7 +37,7 @@ LIFECYCLE_OPTIONS = {
     "Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"
 }
 EXPECTED_BASELINE_REF = "ci/humshri-0045-baseline"
-EXPECTED_PRIVATE_SOURCE_SHA = "6445c149d540585e34c8ef43b841fde22c102081"
+EXPECTED_PRIVATE_SOURCE_SHA = "2f10f990f04be50e42c0ad40e585ac0bdf731574"
 EXPECTED_REGISTRY_PATH = "PROJECT_MEMORY/PATCH_BACKLOG.md"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -87,8 +88,17 @@ def read_canonical_issue_state(token: str, issue_number: int) -> str:
         or payload.get("pull_request") is not None
         or payload.get("state") not in {"open", "closed"}
     ):
-        return "unavailable"
-    return payload["state"]
+        return {"state": "unavailable"}
+    title = payload.get("title")
+    updated_at = payload.get("updated_at")
+    if (not isinstance(title, str) or not 1 <= len(title) <= 256
+            or not isinstance(updated_at, str) or not 1 <= len(updated_at) <= 64):
+        return {"state": "unavailable"}
+    return {
+        "state": payload["state"],
+        "issue_title_sha256": hashlib.sha256(title.encode("utf-8")).hexdigest(),
+        "issue_updated_at_sha256": hashlib.sha256(updated_at.encode("utf-8")).hexdigest(),
+    }
 
 
 
@@ -124,7 +134,8 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
         expected_task_keys = {
             "task_id", "issue_number", "priority", "target_build", "manifest_sha256",
             "manifest_source_file_count", "manifest_candidate_write_path_count",
-            "requires_physical_device", "dependency_count", "dependencies_satisfied",
+            "requires_physical_device", "issue_title_sha256", "issue_updated_at_sha256",
+            "dependency_count", "dependencies_satisfied",
             "write_path_hashes", "worker_lane",
         }
         if not isinstance(task, dict) or set(task) != expected_task_keys:
@@ -146,6 +157,10 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             or type(task["manifest_candidate_write_path_count"]) is not int
             or not 1 <= task["manifest_candidate_write_path_count"] <= 12
             or type(task["requires_physical_device"]) is not bool
+            or not isinstance(task["issue_title_sha256"], str)
+            or not _SHA256.fullmatch(task["issue_title_sha256"])
+            or not isinstance(task["issue_updated_at_sha256"], str)
+            or not _SHA256.fullmatch(task["issue_updated_at_sha256"])
             or type(task["dependency_count"]) is not int
             or not 0 <= task["dependency_count"] <= 100
             or task["dependencies_satisfied"] is not True
@@ -169,6 +184,8 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
             "manifest_source_file_count": task["manifest_source_file_count"],
             "manifest_candidate_write_path_count": task["manifest_candidate_write_path_count"],
             "requires_physical_device": task["requires_physical_device"],
+            "issue_title_sha256": task["issue_title_sha256"],
+            "issue_updated_at_sha256": task["issue_updated_at_sha256"],
             "dependency_count": task["dependency_count"],
             "dependencies_satisfied": True,
             "write_path_hashes": list(task["write_path_hashes"]),
@@ -314,16 +331,21 @@ def build_preflight_report(
 
     # Read each canonical Issue once. Duplicate cards are reported but never
     # treated as candidates; unavailable source state is a hard reconciliation warning.
-    state_by_issue: dict[int, str] = {}
+    state_by_issue: dict[int, dict[str, Any]] = {}
     for issue_number, _pointer, _status in rows:
         if issue_number not in state_by_issue and pointer_counts[issue_number] == 1:
-            state = issue_state_reader(issue_number)
-            state_by_issue[issue_number] = state if state in {"open", "closed"} else "unavailable"
+            observed = issue_state_reader(issue_number)
+            if isinstance(observed, str):
+                observed = {"state": observed}
+            if not isinstance(observed, dict) or observed.get("state") not in {"open", "closed"}:
+                observed = {"state": "unavailable"}
+            state_by_issue[issue_number] = observed
 
     for issue_number, _pointer, status in rows:
         if pointer_counts[issue_number] > 1:
             continue
-        state = state_by_issue[issue_number]
+        issue_observation = state_by_issue[issue_number]
+        state = issue_observation["state"]
         if state == "open":
             counts["source_issue_open_count"] += 1
         elif state == "closed":
@@ -354,12 +376,23 @@ def build_preflight_report(
             if registry is not None and issue_number in eligible_by_issue and state == "open":
                 counts["ready_registry_candidate_count"] += 1
                 proof = eligible_by_issue[issue_number]
-                if (_SHA256.fullmatch(proof["manifest_sha256"])
+                identity_matches = (
+                    issue_observation.get("issue_title_sha256") == proof["issue_title_sha256"]
+                    and issue_observation.get("issue_updated_at_sha256") == proof["issue_updated_at_sha256"]
+                )
+                if identity_matches:
+                    counts["ready_issue_identity_validated_count"] += 1
+                else:
+                    counts["ready_issue_identity_blocked_count"] += 1
+                    counts["ready_manifest_blocked_count"] += 1
+                    counts["ready_registry_blocked_count"] += 1
+                if (identity_matches
+                    and _SHA256.fullmatch(proof["manifest_sha256"])
                     and proof["dependencies_satisfied"] is True
                     and proof["manifest_source_file_count"] > 0
                     and proof["manifest_candidate_write_path_count"] > 0):
                     counts["ready_manifest_validated_count"] += 1
-                else:
+                elif identity_matches:
                     counts["ready_manifest_blocked_count"] += 1
                     counts["ready_registry_blocked_count"] += 1
             elif registry is not None:
