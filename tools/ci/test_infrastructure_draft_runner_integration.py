@@ -30,10 +30,10 @@ def main() -> None:
     from tools.ci.infrastructure_draft_runner import run_exact_task_draft
 
     issue_number = 90003
-    scope_path = "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py"
+    scope_path = "tests/agent_runtime/test_infrastructure_task.py"
     source_path = "tools/agent_runtime/infrastructure_task.py"
     criteria = [
-        "The candidate changes only the authorized synthetic infrastructure fixture.",
+        "The candidate changes only the authorized infrastructure task-manifest test.",
         "Physical-device validation remains pending.",
     ]
     gates = ["physical_device_test"]
@@ -81,7 +81,7 @@ def main() -> None:
         "decision": "READY",
         "scope_paths": [scope_path],
         "source_paths": [source_path],
-        "summary": "Add a synthetic marker to the explicitly authorized infrastructure fixture.",
+        "summary": "Add a synthetic marker to the explicitly authorized task-manifest contract test.",
     }
 
     class PlannerModel:
@@ -104,8 +104,8 @@ def main() -> None:
                     "arguments": {
                         "edits": [{
                             "file_id": "write_01",
-                            "old_text": "VALUE = 1\n",
-                            "new_text": "VALUE = 1\n# Synthetic one-shot draft-runner integration.\n",
+                            "old_text": "\"\"\"Offline tests for the isolated infrastructure task contract.\"\"\"\n",
+                            "new_text": "\"\"\"Offline tests for the isolated infrastructure task contract.\"\"\"\n# Synthetic one-shot draft-runner integration.\n",
                         }],
                     },
                 },),
