@@ -41,8 +41,9 @@ def encode_private_proposal_comment(
         raise PrivateSinkError("private sink issue number is invalid")
     required = {
         "schema_version", "domain", "repository", "issue_number", "issue_updated_at",
-        "task_fingerprint", "source_sha", "scope_paths", "source_paths",
-        "source_manifest", "source_manifest_sha256", "patch", "patch_sha256",
+        "task_fingerprint", "source_sha", "task_manifest_version", "acceptance_criteria",
+        "acceptance_criteria_sha256", "external_gate_ids", "scope_paths", "source_paths",
+        "source_manifest", "source_manifest_sha256", "candidate_snapshot_sha256", "patch", "patch_sha256",
         "validation", "applied", "commands_run", "tests_run",
     }
     if not isinstance(proposal, Mapping) or set(proposal) != required:
@@ -70,6 +71,51 @@ def encode_private_proposal_comment(
             or not isinstance(patch, str)
             or hashlib.sha256(patch_bytes).hexdigest() != proposal["patch_sha256"]):
         raise PrivateSinkError("proposal identity or no-write invariant is invalid")
+
+    version = proposal.get("task_manifest_version") if isinstance(proposal, Mapping) else None
+    criteria = proposal.get("acceptance_criteria") if isinstance(proposal, Mapping) else None
+    gates = proposal.get("external_gate_ids") if isinstance(proposal, Mapping) else None
+    if (type(version) is not int or version not in {1, 2}
+            or (version == 1 and (criteria != [] or gates != []))
+            or (version == 2 and (
+                not isinstance(criteria, list) or not 1 <= len(criteria) <= 20
+                or any(not isinstance(item, str) or not 1 <= len(item) <= 500 or not item.strip()
+                       or item.strip() != item for item in criteria)
+                or len(set(criteria)) != len(criteria)
+                or not isinstance(gates, list) or len(gates) > 10
+                or any(not isinstance(item, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", item) for item in gates)
+                or len(set(gates)) != len(gates)))):
+        raise PrivateSinkError("proposal manifest metadata is invalid")
+    if (not isinstance(proposal.get("acceptance_criteria_sha256"), str)
+            or proposal["acceptance_criteria_sha256"] != hashlib.sha256(_canonical_json(criteria)).hexdigest()
+            or not isinstance(proposal.get("candidate_snapshot_sha256"), str)
+            or not _SHA256.fullmatch(proposal["candidate_snapshot_sha256"])):
+        raise PrivateSinkError("proposal candidate or criteria digest is invalid")
+    validation = proposal.get("validation")
+    preflight = validation.get("preflight") if isinstance(validation, Mapping) else None
+    rows = preflight.get("files") if isinstance(preflight, Mapping) else None
+    if (not isinstance(validation, Mapping) or set(validation) != {"files", "changed_files", "preflight"}
+            or not isinstance(preflight, Mapping) or set(preflight) != {"applied_in_memory", "files"}
+            or preflight.get("applied_in_memory") is not True
+            or not isinstance(rows, list) or not 1 <= len(rows) <= 20):
+        raise PrivateSinkError("proposal candidate manifest is invalid")
+    paths = []
+    for row in rows:
+        if (not isinstance(row, Mapping) or set(row) != {"path", "size", "sha256"}
+                or not isinstance(row.get("path"), str)
+                or not isinstance(row.get("size"), int) or isinstance(row.get("size"), bool)
+                or not 0 <= row["size"] <= 128 * 1024
+                or not isinstance(row.get("sha256"), str) or not _SHA256.fullmatch(row["sha256"])):
+            raise PrivateSinkError("proposal candidate manifest row is invalid")
+        paths.append(row["path"])
+    if (paths != sorted(paths) or len(set(paths)) != len(paths)
+            or validation.get("files") != paths
+            or isinstance(validation.get("changed_files"), bool)
+            or validation.get("changed_files") != len(paths)
+            or not isinstance(proposal.get("scope_paths"), list)
+            or not set(paths).issubset(set(proposal["scope_paths"]))
+            or proposal["candidate_snapshot_sha256"] != hashlib.sha256(_canonical_json(rows)).hexdigest()):
+        raise PrivateSinkError("proposal candidate snapshot binding is invalid")
 
     payload = {
         "schema_version": 1,
