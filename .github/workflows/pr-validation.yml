@@ -301,7 +301,7 @@ jobs:
           echo "PR validation passed; APK was built for verification only and was not published."
 
   private-source-handoff:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/fix/infrastructure-reviewer-runtime-pins-20261231'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-attestor-publisher-host-validation-20261231'
     name: Actual private worker with synthetic inference and sink
     runs-on: ubuntu-latest
     timeout-minutes: 12
