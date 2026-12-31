@@ -982,11 +982,28 @@ class ExactIssueRevalidationAdapterTests(unittest.TestCase):
         def private_revalidate(fetch_response, original_task):
             response = fetch_response(f"/repos/{original_task['repository']}/issues/{original_task['issue_number']}")
             paths.append(response["url"])
-            return {key: value for key, value in original_task.items() if key != "domain"}
+            return dict(original_task)
         callback = make_environment_issue_revalidator(environment, private_revalidate)
         self.assertNotIn("HUMSHRI_ISSUE_READ_TOKEN", environment)
         self.assertTrue(callback(task, plan))
         self.assertEqual(paths, ["https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/293"])
+
+    def test_exact_revalidator_accepts_private_validator_domain_marker(self):
+        task, plan = self._inputs()
+        callback = make_exact_issue_revalidator(
+            lambda _path: None,
+            lambda _fetch, original_task: dict(original_task),
+        )
+        self.assertTrue(callback(task, plan))
+
+    def test_exact_revalidator_rejects_wrong_private_domain_marker(self):
+        task, plan = self._inputs()
+        def wrong_domain(_fetch, original_task):
+            refreshed = dict(original_task)
+            refreshed["domain"] = "application"
+            return refreshed
+        callback = make_exact_issue_revalidator(lambda _path: None, wrong_domain)
+        self.assertFalse(callback(task, plan))
 
     def test_propagates_private_validator_transport_or_contract_failure(self):
         task, plan = self._inputs()
