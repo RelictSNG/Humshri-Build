@@ -15,6 +15,7 @@ from tools.project_orchestrator_preflight import build_orchestrator_report
 def registry_snapshot():
     return {
         "schema_version": 1,
+        "source_commit_sha": "6445c149d540585e34c8ef43b841fde22c102081",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
