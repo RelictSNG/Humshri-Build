@@ -9,6 +9,7 @@ on:
       - "feat/infrastructure-developer-host-sandbox-*"
       - "feat/infrastructure-candidate-snapshot-host-*"
       - "feat/infrastructure-candidate-phase-host-*"
+      - "feat/infrastructure-candidate-test-runner-*"
 
 permissions:
   contents: read
