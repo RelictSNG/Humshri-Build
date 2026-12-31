@@ -68,10 +68,7 @@ class PrivateIssueCommentSinkTests(unittest.TestCase):
         )
         receipt = sink(proposal())
         self.assertEqual(len(calls), 1)
-        self.assertEqual(receipt, {
-            "receipt_id": "1234",
-            "receipt_url": "https://github.com/RelictSNG/Humshri-GPT/issues/271#issuecomment-1234",
-        })
+        self.assertEqual(receipt, {"receipt_id": "1234"})
 
     def test_rejects_malformed_receipt(self):
         sink = make_private_issue_comment_sink(
