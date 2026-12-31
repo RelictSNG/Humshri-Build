@@ -46,15 +46,26 @@ def request_result():
 
 
 def proposal_result(task, plan):
+    patch = "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\n"
+    manifest = [
+        {"path": "tools/agent_runtime/example.py", "blob_sha": "5" * 40, "sha256": "6" * 64, "size": 20},
+        {"path": "tools/agent_runtime/readme.py", "blob_sha": "7" * 40, "sha256": "8" * 64, "size": 24},
+    ]
     proposal = {
         "schema_version": 1,
         "domain": "infrastructure",
         "repository": task["repository"],
         "issue_number": task["issue_number"],
+        "issue_updated_at": task["updated_at"],
         "task_fingerprint": plan["task_fingerprint"],
         "source_sha": plan["source_sha"],
-        "patch": "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\n",
-        "patch_sha256": "4" * 64,
+        "scope_paths": plan["scope_paths"],
+        "source_paths": plan["source_paths"],
+        "source_manifest": manifest,
+        "source_manifest_sha256": digest(sorted(manifest, key=lambda row: row["path"])),
+        "patch": patch,
+        "patch_sha256": hashlib.sha256(patch.encode("utf-8")).hexdigest(),
+        "validation": {"files": ["tools/agent_runtime/example.py"], "changed_files": 1, "preflight": "valid"},
         "applied": False,
         "commands_run": False,
         "tests_run": False,
@@ -68,7 +79,6 @@ def proposal_result(task, plan):
             "proposal_sha256": digest(proposal),
         },
     }
-
 
 class SandboxCommandTests(unittest.TestCase):
     def test_runs_private_worker_with_hardened_networkless_read_only_container(self):
@@ -147,8 +157,8 @@ class SandboxCommandTests(unittest.TestCase):
 
 class ProposalPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.task = {"repository": "RelictSNG/Humshri-GPT", "issue_number": 999}
-        self.plan = {"source_sha": "1" * 40, "task_fingerprint": "2" * 64}
+        self.task = {"domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT", "issue_number": 999, "updated_at": "2026-12-31T00:00:00Z"}
+        self.plan = {"domain": "infrastructure", "issue_number": 999, "decision": "READY", "source_sha": "1" * 40, "task_fingerprint": "2" * 64, "scope_paths": ["tools/agent_runtime/example.py"], "source_paths": ["tools/agent_runtime/readme.py"]}
         self.files = [{"path": "tools/agent_runtime/example.py", "content": "private source"}]
 
     def _sandbox(self, events):
