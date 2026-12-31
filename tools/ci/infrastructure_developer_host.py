@@ -15,6 +15,7 @@ import selectors
 import subprocess
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -433,7 +434,9 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
         if (not isinstance(criteria, list) or not 1 <= len(criteria) <= 20
                 or any(not isinstance(item, str) or not 1 <= len(item) <= 500
                        or not item.strip() or item.strip() != item
-                       or len(item.encode("utf-8")) > 2000 for item in criteria)
+                       or unicodedata.normalize("NFC", item) != item
+                       or any(unicodedata.category(ch) in {"Cc", "Cf", "Cs"} for ch in item)
+                       for item in criteria)
                 or len(set(criteria)) != len(criteria)
                 or not isinstance(gates, list) or len(gates) > 10
                 or any(not isinstance(item, str) or not _GATE_ID.fullmatch(item) for item in gates)
