@@ -265,6 +265,8 @@ def build_preflight_report(
         "ready_registry_candidate_count": 0, "ready_registry_blocked_count": 0,
         "duplicate_ready_pointer_count": 0, "ready_manifest_validated_count": 0,
         "ready_manifest_blocked_count": 0,
+        "ready_issue_identity_validated_count": 0,
+        "ready_issue_identity_blocked_count": 0,
         "canonical_pointer_card_count": 0, "duplicate_project_pointer_count": 0,
         "source_issue_open_count": 0, "source_issue_closed_count": 0,
         "source_issue_unavailable_count": 0, "closed_issue_not_done_count": 0,
