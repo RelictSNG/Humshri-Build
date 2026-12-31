@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/ci/infrastructure_developer_host.py tools/ci/test_infrastructure_developer_host.py tools/ci/infrastructure_draft_runner.py tools/ci/test_infrastructure_draft_runner.py tools/ci/github_issue_read_adapter.py tools/ci/test_github_issue_read_adapter.py tools/ci/private_issue_comment_sink.py tools/ci/test_private_issue_comment_sink.py tools/ci/test_private_source_handoff.py tools/ci/live_infrastructure_inference_dry_run.py tools/ci/validate_infrastructure_planner_output.py tools/ci/test_validate_infrastructure_planner_output.py tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/ci/gradle_failure_diagnostics.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py tools/ci/verify_humshri_approval_environment.py tests/test_verify_humshri_approval_environment.py
+          python3 -m py_compile tools/ci/infrastructure_developer_host.py tools/ci/test_infrastructure_developer_host.py tools/ci/infrastructure_draft_runner.py tools/ci/test_infrastructure_draft_runner.py tools/ci/run_infrastructure_draft.py tools/ci/github_issue_read_adapter.py tools/ci/test_github_issue_read_adapter.py tools/ci/private_issue_comment_sink.py tools/ci/test_private_issue_comment_sink.py tools/ci/test_private_source_handoff.py tools/ci/live_infrastructure_inference_dry_run.py tools/ci/validate_infrastructure_planner_output.py tools/ci/test_validate_infrastructure_planner_output.py tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/ci/gradle_failure_diagnostics.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py tools/ci/verify_humshri_approval_environment.py tests/test_verify_humshri_approval_environment.py
           node --check cloudflare/repository-guardian-worker/src/index.js
           HUMSHRI_DOCKER_INTEGRATION=1 python3 -m unittest tools.ci.test_infrastructure_draft_runner tools.ci.test_infrastructure_developer_host tools.ci.test_github_issue_read_adapter tools.ci.test_private_issue_comment_sink tools.test_android_emulator_smoke tools.ci.test_public_agent_pipeline tools.ci.test_validate_infrastructure_planner_output
           python3 -m unittest discover -s tests -p 'test_gradle_failure_diagnostics.py' -v
@@ -138,6 +138,39 @@ jobs:
               raise SystemExit("TCG/Linux acceleration overrides must not be used on macOS Hypervisor")
           if 'timeout=300' not in smoke_script:
               raise SystemExit("exact APK installation timeout must remain 300 seconds")
+          draft_request = json.loads(Path("tools/ci/infrastructure-draft-runner-request.json").read_text(encoding="utf-8"))
+          if set(draft_request) != {"request_id", "enabled", "zero_cost_confirmed", "issue_number", "source_sha"}:
+              raise SystemExit("one-shot draft runner request shape is invalid")
+          if draft_request["enabled"] is not False or draft_request["zero_cost_confirmed"] is not False:
+              raise SystemExit("one-shot draft runner must remain disabled in pull requests")
+          if draft_request["issue_number"] != 0 or not re.fullmatch(r"[0-9a-f]{40}", draft_request["source_sha"]):
+              raise SystemExit("disabled one-shot draft runner request pin is invalid")
+          draft_workflow = Path(".github/workflows/infrastructure-draft-runner.yml").read_text(encoding="utf-8")
+          for required in (
+              "paths:",
+              '"tools/ci/infrastructure-draft-runner-request.json"',
+              "needs.request.outputs.enabled == 'true'",
+              "secrets.HUMSHRI_SOURCE_READ_TOKEN",
+              "secrets.CLOUDFLARE_API_TOKEN",
+              "python3 -m tools.ci.run_infrastructure_draft",
+              "persist-credentials: false",
+              "permissions:",
+              "contents: read",
+          ):
+              if required not in draft_workflow:
+                  raise SystemExit("one-shot draft runner workflow contract missing: " + required)
+          for forbidden in ("pull_request:", "pull_request_target:", "contents: write", "HUMSHRI_SOURCE_WRITE_TOKEN", "actions/upload-artifact"):
+              if forbidden in draft_workflow:
+                  raise SystemExit("one-shot draft runner workflow contains forbidden capability: " + forbidden)
+          draft_runner = Path("tools/ci/infrastructure_draft_runner.py").read_text(encoding="utf-8")
+          for required in (
+              "make_pinned_git_fetcher", "fetch_exact_issue", "revalidate_issue",
+              "planner_inference_calls", "developer_inference_calls", "reviewer_inference_calls",
+              "physical_device_test", "private_sink_forbidden",
+          ):
+              if required not in draft_runner:
+                  raise SystemExit("one-shot draft runner implementation contract missing: " + required)
+          print("ONE_SHOT_DRAFT_RUNNER_SECURITY_CONTRACT=OK")
           private_handoff = Path(".github/workflows/pr-validation.yml").read_text(encoding="utf-8")
           handoff_job = private_handoff.rsplit("  private-source-handoff:", 1)[1]
           escaped_expression = chr(92) + chr(36) + "{{"
@@ -220,7 +253,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml .github/workflows/infrastructure-live-dry-run.yml .github/workflows/pr-validation.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml .github/workflows/infrastructure-live-dry-run.yml .github/workflows/infrastructure-draft-runner.yml .github/workflows/pr-validation.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
