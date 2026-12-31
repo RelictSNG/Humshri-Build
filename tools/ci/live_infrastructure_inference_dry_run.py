@@ -16,20 +16,9 @@ from pathlib import Path
 from typing import Any, Mapping
 
 PUBLIC_ROOT = Path(__file__).resolve().parents[2]
-PRIVATE_ROOT = Path(os.environ.get("HUMSHRI_PRIVATE_SOURCE_PATH", "")).resolve(strict=True)
+PRIVATE_ROOT: Path | None = None
 sys.path.insert(0, str(PUBLIC_ROOT))
-sys.path.insert(0, str(PRIVATE_ROOT))
 
-from tools.agent_runtime.cloudflare_workers_ai import (  # noqa: E402
-    ALLOWED_MODEL_IDS,
-    DEVELOPER_MODEL_ID,
-    MODEL_ID,
-    REVIEWER_MODEL_ID,
-    CloudflareWorkersAI,
-    InferenceError,
-)
-import tools.agent_runtime.infrastructure_planner as planner_module  # noqa: E402
-from tools.agent_runtime.infrastructure_planner import plan_infrastructure_task  # noqa: E402
 from tools.ci.infrastructure_developer_host import (  # noqa: E402
     HostBoundaryError,
     run_checked_out_source_pipeline,
@@ -68,6 +57,8 @@ Return strict JSON without Markdown fences or extra keys."""
 
 
 def _git(*args: str) -> str:
+    if PRIVATE_ROOT is None:
+        raise RuntimeError("private source path is not initialized")
     completed = subprocess.run(
         ["git", "-C", str(PRIVATE_ROOT), *args],
         capture_output=True, timeout=15, check=False,
@@ -158,6 +149,7 @@ def _usage_value(usage: Mapping[str, Any] | None, key: str) -> int:
 
 
 def run() -> dict[str, Any]:
+    global PRIVATE_ROOT
     if os.environ.get("HUMSHRI_LIVE_INFERENCE_DRY_RUN") != "true":
         raise RuntimeError("live dry-run authorization flag is missing")
     if os.environ.get("HUMSHRI_ZERO_COST_CONFIRMED") != "true":
@@ -166,6 +158,18 @@ def run() -> dict[str, Any]:
         raise RuntimeError("paid fallback must remain disabled")
     if os.environ.get("HUMSHRI_SOURCE_WRITE_TOKEN"):
         raise RuntimeError("write credentials must not be present")
+    private_path = os.environ.get("HUMSHRI_PRIVATE_SOURCE_PATH", "")
+    if not private_path:
+        raise RuntimeError("private source path is missing")
+    PRIVATE_ROOT = Path(private_path).resolve(strict=True)
+    sys.path.insert(0, str(PRIVATE_ROOT))
+    from tools.agent_runtime.cloudflare_workers_ai import (
+        ALLOWED_MODEL_IDS, DEVELOPER_MODEL_ID, MODEL_ID, REVIEWER_MODEL_ID,
+        CloudflareWorkersAI,
+    )
+    import tools.agent_runtime.infrastructure_planner as planner_module
+    from tools.agent_runtime.infrastructure_planner import plan_infrastructure_task
+
     if (MODEL_ID != EXPECTED_PLANNER_MODEL or REVIEWER_MODEL_ID != EXPECTED_PLANNER_MODEL
             or DEVELOPER_MODEL_ID != EXPECTED_DEVELOPER_MODEL
             or ALLOWED_MODEL_IDS != {EXPECTED_PLANNER_MODEL, EXPECTED_DEVELOPER_MODEL}):
@@ -315,18 +319,16 @@ def run() -> dict[str, Any]:
 def main() -> int:
     try:
         result = run()
-    except InferenceError as exc:
-        print("LIVE_INFERENCE=BLOCKED")
-        print("DIAGNOSTIC=" + exc.safe_diagnostic_code)
-        return 1
-    except HostBoundaryError as exc:
-        print("LIVE_DRY_RUN=BLOCKED")
-        print("DIAGNOSTIC=" + exc.safe_diagnostic_code)
-        return 1
-    except Exception:
-        # Never publish provider text, private source, prompts, diffs, or tracebacks.
-        print("LIVE_DRY_RUN=FAILED")
-        print("DIAGNOSTIC=live_dry_run_contract_failed")
+    except Exception as exc:
+        # Only code-owned diagnostic enums may reach the log; never print raw
+        # provider text, private source, prompts, diffs, or tracebacks.
+        code = getattr(exc, "safe_diagnostic_code", None)
+        if isinstance(code, str) and re.fullmatch(r"[a-z0-9_]{1,48}", code):
+            print("LIVE_DRY_RUN=BLOCKED")
+            print("DIAGNOSTIC=" + code)
+        else:
+            print("LIVE_DRY_RUN=FAILED")
+            print("DIAGNOSTIC=live_dry_run_contract_failed")
         return 1
 
     print("LIVE_INFERENCE_DRY_RUN=PASS")
