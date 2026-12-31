@@ -92,6 +92,7 @@ jobs:
         if: steps.request.outputs.enabled == 'true'
         env:
           HUMSHRI_PRIVATE_SOURCE_PATH: ${{ github.workspace }}/private-source
+          PYTHONPATH: ${{ github.workspace }}
           PYTHONDONTWRITEBYTECODE: "1"
           PYTHONNOUSERSITE: "1"
         run: python3 tools/ci/test_private_source_handoff.py
