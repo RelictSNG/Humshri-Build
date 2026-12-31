@@ -590,6 +590,33 @@ def _require_fresh_task(
         )
 
 
+def make_exact_issue_revalidator(
+    fetch_response: Callable[[str], Any],
+    revalidate_issue: Callable[[Callable[[str], Any], Mapping[str, Any]], Mapping[str, Any]],
+) -> Callable[[Mapping[str, Any], Mapping[str, Any]], bool]:
+    """Bind the private exact-issue validator to a fixed read-only fetch adapter.
+
+    The private validator constructs the sole repository/issue endpoint from the
+    original task. This wrapper accepts only an exact refreshed task envelope;
+    it never accepts model-selected identity or endpoint fields.
+    """
+    if not callable(fetch_response) or not callable(revalidate_issue):
+        raise HostBoundaryError(
+            "exact issue revalidation adapters are incomplete",
+            safe_diagnostic_code="task_revalidation_adapter_missing",
+        )
+
+    def revalidate(task: Mapping[str, Any], plan: Mapping[str, Any]) -> bool:
+        _validate_host_task_plan(task, plan)
+        refreshed = revalidate_issue(fetch_response, task)
+        if not isinstance(refreshed, Mapping):
+            return False
+        original = {key: value for key, value in task.items() if key != "domain"}
+        return dict(refreshed) == original
+
+    return revalidate
+
+
 def run_proposal_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
