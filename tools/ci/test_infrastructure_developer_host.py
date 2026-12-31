@@ -392,6 +392,32 @@ class ProposalPipelineTests(unittest.TestCase):
         self.assertEqual(result["proposal_sha256"], digest(stored[0]))
         self.assertNotIn("patch", result)
 
+    def test_plan_cannot_expand_task_scope_before_sandbox_or_private_source_access(self):
+        events = []
+        expanded = dict(self.plan)
+        expanded["scope_paths"] = ["tools/agent_runtime/not-authorized.py"]
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, expanded, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer"),
+                revalidate=lambda *_: True, store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "host_task_scope_invalid")
+        self.assertEqual(events, [])
+
+    def test_stale_task_fingerprint_is_rejected_before_sandbox(self):
+        events = []
+        stale = dict(self.plan)
+        stale["task_fingerprint"] = "0" * 64
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, stale, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer"),
+                revalidate=lambda *_: True, store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "host_task_fingerprint_mismatch")
+        self.assertEqual(events, [])
+
     def test_stale_before_inference_prevents_inference_and_sink(self):
         events = []
         def revalidate(task, plan):
@@ -444,7 +470,7 @@ class ProposalPipelineTests(unittest.TestCase):
         def sandbox(envelope):
             if envelope["phase"] == "request":
                 events.append("sandbox-request")
-                return request_result()
+                return request_result(self.task, self.plan)
             result = proposal_result(self.task, self.plan)
             result["result"]["proposal_sha256"] = "0" * 64
             events.append("sandbox-response")
