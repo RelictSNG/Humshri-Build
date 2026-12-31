@@ -142,48 +142,14 @@ def run_sandbox_phase(
             127: "sandbox_command_missing",
             137: "sandbox_process_killed",
         }.get(returncode, "sandbox_process_failed")
-        if returncode == 1 and isinstance(stderr, bytes):
-            # Report only a standard Python exception class from the final
-            # traceback line; discard paths, messages, source and all values.
-            tail = stderr.decode("utf-8", errors="ignore").splitlines()[-1:] 
-            if tail:
-                match = re.match(r"^([A-Za-z][A-Za-z0-9_]*)(?::|$)", tail[0].strip())
-                allowed = {
-                    "AssertionError", "AttributeError", "ImportError", "KeyError",
-                    "NameError", "NotImplementedError", "OSError", "RuntimeError",
-                    "SyntaxError", "TypeError", "ValueError", "JSONDecodeError",
-                    "PermissionError", "FileNotFoundError", "ModuleNotFoundError",
-                }
-                if match and match.group(1) in allowed:
-                    diagnostic = "sandbox_worker_" + re.sub(r"(?<!^)(?=[A-Z])", "_", match.group(1)).lower()
         if isinstance(stderr, bytes):
-            # Classify only known Docker/Python failure signatures. Never emit
-            # arbitrary stderr because the general worker may handle private code.
-            signatures = (
-                (b"PermissionError", "sandbox_permission_denied"),
-                (b"Permission denied", "sandbox_permission_denied"),
-                (b"No module named", "sandbox_module_unavailable"),
-                (b"ModuleNotFoundError", "sandbox_module_unavailable"),
-                (b"Read-only file system", "sandbox_readonly_violation"),
-                (b"Operation not permitted", "sandbox_operation_denied"),
-                (b"exec format error", "sandbox_image_exec_format"),
-                (b"no matching manifest", "sandbox_image_platform_mismatch"),
-                (b"manifest unknown", "sandbox_image_unavailable"),
-                (b"pull access denied", "sandbox_image_unavailable"),
-                (b"unable to start container process", "sandbox_container_start_failed"),
-                (b"standard_init_linux", "sandbox_container_init_failed"),
-                (b"invalid mount config", "sandbox_mount_invalid"),
-                (b"error while creating mount source path", "sandbox_mount_invalid"),
-                (b"Network is unreachable", "sandbox_network_probe_failed"),
-                (b"AssertionError", "sandbox_integration_assertion_failed"),
-                (b"FileNotFoundError", "sandbox_file_missing"),
-                (b"IsADirectoryError", "sandbox_path_invalid"),
-                (b"MemoryError", "sandbox_memory_limit"),
+            # Only fixed diagnostic enums from the synthetic integration fixture are accepted.
+            markers = re.findall(
+                rb"^HUMSHRI_SANDBOX_DIAGNOSTIC=(network_probe|readonly_probe|tmpfs_probe|environment_probe|module_startup|unknown)$",
+                stderr, flags=re.MULTILINE,
             )
-            for signature, code in signatures:
-                if signature.lower() in stderr.lower():
-                    diagnostic = code
-                    break
+            if len(markers) == 1:
+                diagnostic = "sandbox_probe_" + markers[0].decode("ascii")
         raise HostBoundaryError(
             "sandbox process returned a non-zero status (" + diagnostic + ")",
             safe_diagnostic_code=diagnostic,
