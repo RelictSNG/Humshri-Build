@@ -703,11 +703,11 @@ _MAX_SOURCE_FILES = 12
 _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
-_SANDBOX_WORKER_BLOB_SHA = "4950b7eb1ed74fbad1a46beb4c00ee9a2637aa10"
+_SANDBOX_WORKER_BLOB_SHA = "d76b832b70f350f1fb8db81eaec6a94240008012"
 _REVIEWER_RUNTIME_BLOBS = {
     "tools/agent_runtime/infrastructure_developer.py": "306d7599d931821285c030a1af4c20af2841226a",
     "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
-    "tools/agent_runtime/infrastructure_reviewer_contract.py": "929a848931634e0b274ef0f0315dfc07942b5492",
+    "tools/agent_runtime/infrastructure_reviewer_contract.py": "183bcc9489fab6918a83b188b830a77bb8a27d55",
     "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
     "tools/agent_runtime/secret_scanner.py": "ae27ad86c32e386dfaa6cf31acbd79230d6ab7e9",
 }
