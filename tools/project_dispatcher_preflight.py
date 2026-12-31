@@ -13,6 +13,8 @@ import urllib.error
 import urllib.request
 from typing import Any, Callable
 
+from tools.project_schema_fingerprint import build_project_schema_fingerprint
+
 try:
     from tools.projects_v2 import (
         GitHubProjectsError,
@@ -403,6 +405,7 @@ def build_preflight_report(
 
     return {
         "result": "read_only_preflight_complete",
+        "project_schema_fingerprint": build_project_schema_fingerprint(project),
         "lifecycle_reconciliation": "complete",
         "project_private": True, "lifecycle_schema": "valid", **counts,
         "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
