@@ -1,5 +1,5 @@
 {
-  "request_id": "reviewer-v3-tests-20261231-8386e67f",
-  "enabled": true,
+  "request_id": "reviewer-v3-tests-20261231-disabled-after-8386e67f",
+  "enabled": false,
   "source_sha": "8386e67ff5e754ca639e7699694c11253399d4f9"
 }
