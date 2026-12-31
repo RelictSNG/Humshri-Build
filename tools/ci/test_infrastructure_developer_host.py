@@ -157,7 +157,7 @@ class SandboxCommandTests(unittest.TestCase):
 
 class ProposalPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.task = {"domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT", "issue_number": 999, "updated_at": "2026-12-31T00:00:00Z"}
+        self.task = {"domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT", "issue_number": 999, "updated_at": "2026-12-31T00:00:00Z", "source_sha": "1" * 40}
         self.plan = {"domain": "infrastructure", "issue_number": 999, "decision": "READY", "source_sha": "1" * 40, "task_fingerprint": "2" * 64, "scope_paths": ["tools/agent_runtime/example.py"], "source_paths": ["tools/agent_runtime/readme.py"]}
         self.files = [{"path": "tools/agent_runtime/example.py", "content": "private source"}]
 
