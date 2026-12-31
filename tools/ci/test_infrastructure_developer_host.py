@@ -541,7 +541,7 @@ class ProposalPipelineTests(unittest.TestCase):
         self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_plan_mismatch")
 
     def test_manifest_v2_rejects_noncanonical_unicode_and_boolean_version(self):
-        for criteria, version in ((["line\\nfeed"], 2), (["lone\\ud800surrogate"], 2), (["valid"], True)):
+        for criteria, version in ((["line\nfeed"], 2), (["lone\ud800surrogate"], 2), (["valid"], True)):
             task, plan = self._v2_task_plan(criteria=["valid"])
             task["schema_version"] = version
             task["acceptance_criteria"] = criteria
