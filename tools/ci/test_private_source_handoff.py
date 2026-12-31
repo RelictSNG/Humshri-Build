@@ -87,9 +87,18 @@ try:
     )
     output = {"ok": True, "plan": result}
 except Exception as exc:
-    code = getattr(exc, "safe_diagnostic_code", "infra_planner_fixture_rejected")
+    safe_types = {
+        "InfrastructureTaskError": "infra_planner_contract_rejected",
+        "ToolExecutionError": "infra_planner_source_read_rejected",
+        "ModuleNotFoundError": "infra_planner_import_failed",
+        "ImportError": "infra_planner_import_failed",
+        "RuntimeError": "infra_planner_fixture_runtime",
+        "ValueError": "infra_planner_value_invalid",
+        "AssertionError": "infra_planner_fixture_assertion",
+    }
+    code = getattr(exc, "safe_diagnostic_code", None)
     if not isinstance(code, str) or not __import__("re").fullmatch(r"infra_[a-z0-9_]{1,48}", code):
-        code = "infra_planner_fixture_rejected"
+        code = safe_types.get(type(exc).__name__, "infra_planner_fixture_rejected")
     output = {"ok": False, "diagnostic_code": code}
 print(json.dumps(output, sort_keys=True, separators=(",", ":")))
 """
