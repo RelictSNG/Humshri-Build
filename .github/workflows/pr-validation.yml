@@ -98,7 +98,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m py_compile tools/ci/infrastructure_developer_host.py tools/ci/test_infrastructure_developer_host.py tools/ci/infrastructure_draft_runner.py tools/ci/test_infrastructure_draft_runner.py tools/ci/run_infrastructure_draft.py tools/ci/github_issue_read_adapter.py tools/ci/test_github_issue_read_adapter.py tools/ci/private_issue_comment_sink.py tools/ci/test_private_issue_comment_sink.py tools/ci/test_private_source_handoff.py tools/ci/live_infrastructure_inference_dry_run.py tools/ci/validate_infrastructure_planner_output.py tools/ci/test_validate_infrastructure_planner_output.py tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/ci/gradle_failure_diagnostics.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py tools/ci/verify_humshri_approval_environment.py tests/test_verify_humshri_approval_environment.py
+          python3 -m py_compile tools/ci/infrastructure_developer_host.py tools/ci/test_infrastructure_developer_host.py tools/ci/infrastructure_draft_runner.py tools/ci/test_infrastructure_draft_runner.py tools/ci/run_infrastructure_draft.py tools/ci/test_infrastructure_draft_runner_integration.py tools/ci/github_issue_read_adapter.py tools/ci/test_github_issue_read_adapter.py tools/ci/private_issue_comment_sink.py tools/ci/test_private_issue_comment_sink.py tools/ci/test_private_source_handoff.py tools/ci/live_infrastructure_inference_dry_run.py tools/ci/validate_infrastructure_planner_output.py tools/ci/test_validate_infrastructure_planner_output.py tools/android_emulator_smoke.py tools/test_android_emulator_smoke.py tools/verify_junit_reports.py tools/ci/test_public_agent_pipeline.py tools/ci/gradle_failure_diagnostics.py tools/repository_guardian.py tests/test_repository_guardian.py tools/project_task_projection.py tests/test_project_task_projection.py tools/execution_authorization.py tests/test_execution_authorization.py tools/task_approval_descriptor.py tests/test_task_approval_descriptor.py tools/ci/verify_humshri_approval_environment.py tests/test_verify_humshri_approval_environment.py
           node --check cloudflare/repository-guardian-worker/src/index.js
           HUMSHRI_DOCKER_INTEGRATION=1 python3 -m unittest tools.ci.test_infrastructure_draft_runner tools.ci.test_infrastructure_developer_host tools.ci.test_github_issue_read_adapter tools.ci.test_private_issue_comment_sink tools.test_android_emulator_smoke tools.ci.test_public_agent_pipeline tools.ci.test_validate_infrastructure_planner_output
           python3 -m unittest discover -s tests -p 'test_gradle_failure_diagnostics.py' -v
@@ -162,6 +162,13 @@ jobs:
           for forbidden in ("pull_request:", "pull_request_target:", "contents: write", "HUMSHRI_SOURCE_WRITE_TOKEN", "actions/upload-artifact"):
               if forbidden in draft_workflow:
                   raise SystemExit("one-shot draft runner workflow contains forbidden capability: " + forbidden)
+          handoff_workflow = Path(".github/workflows/private-source-handoff.yml").read_text(encoding="utf-8")
+          if "python3 tools/ci/test_infrastructure_draft_runner_integration.py" not in handoff_workflow:
+              raise SystemExit("private-source handoff must exercise the full synthetic one-shot runner")
+          integration_test = Path("tools/ci/test_infrastructure_draft_runner_integration.py").read_text(encoding="utf-8")
+          for required in ("fetch_infrastructure_issue", "revalidate_infrastructure_issue", "plan_infrastructure_task", "run_checked_out_source_pipeline", "SYNTHETIC_ONLY=1"):
+              if required not in integration_test:
+                  raise SystemExit("full synthetic runner integration contract missing: " + required)
           draft_runner = Path("tools/ci/infrastructure_draft_runner.py").read_text(encoding="utf-8")
           for required in (
               "make_pinned_git_fetcher", "fetch_exact_issue", "revalidate_issue",

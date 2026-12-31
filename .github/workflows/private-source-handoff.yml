@@ -95,7 +95,10 @@ jobs:
           PYTHONPATH: ${{ github.workspace }}
           PYTHONDONTWRITEBYTECODE: "1"
           PYTHONNOUSERSITE: "1"
-        run: python3 tools/ci/test_private_source_handoff.py
+        run: |
+          set -euo pipefail
+          python3 tools/ci/test_private_source_handoff.py
+          python3 tools/ci/test_infrastructure_draft_runner_integration.py
 
       - name: Metadata-only summary
         if: always()
@@ -103,8 +106,8 @@ jobs:
         run: |
           {
             echo "## Private-source synthetic handoff"
-            echo "- Scope: exact pinned private worker, synthetic model outputs, networkless sandbox and fixed candidate test registry."
-            echo "- Live model requests: 0."
+            echo "- Scope: exact pinned private worker, synthetic model outputs, full one-shot exact-task draft runner, networkless sandbox and fixed candidate test registry."
+            echo "- Live model requests: 0; synthetic Planner/Developer/Reviewer calls: 3."
             echo "- Lease acquisitions and GitHub writes: 0."
             echo "- Private sink writes, patch application and Developer commands: 0."
             echo "- No Android build or APK."
