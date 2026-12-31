@@ -119,6 +119,7 @@ jobs:
           production = [
               "tools/agent_runtime/infrastructure_reviewer_contract.py",
               "tools/agent_runtime/infrastructure_attestor.py",
+              "tools/agent_runtime/infrastructure_draft_publisher.py",
               "tools/agent_runtime/infrastructure_task.py",
               "tools/agent_runtime/secret_scanner.py",
               "tools/agent_runtime/infrastructure_issue_intake.py",
@@ -139,6 +140,7 @@ jobs:
           test_names = [
               "test_infrastructure_reviewer_contract.py",
               "test_infrastructure_attestor.py",
+              "test_infrastructure_draft_publisher.py",
               "test_infrastructure_task.py",
               "test_infrastructure_issue_intake.py",
               "test_infrastructure_planner.py",
