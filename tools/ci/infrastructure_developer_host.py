@@ -617,6 +617,17 @@ def make_exact_issue_revalidator(
     return revalidate
 
 
+def make_environment_issue_revalidator(
+    environment: Any,
+    revalidate_issue: Callable[[Callable[[str], Any], Mapping[str, Any]], Mapping[str, Any]],
+) -> Callable[[Mapping[str, Any], Mapping[str, Any]], bool]:
+    """Compose the token-popping fixed GET adapter with the private validator."""
+    from tools.ci.github_issue_read_adapter import make_github_issue_fetcher
+
+    fetch_response = make_github_issue_fetcher(environment)
+    return make_exact_issue_revalidator(fetch_response, revalidate_issue)
+
+
 def run_proposal_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
