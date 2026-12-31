@@ -486,6 +486,65 @@ class CandidateTestRunnerTests(unittest.TestCase):
                 "# pinned fixture\n",
             )
 
+    def test_selects_task_manifest_registry_and_rejects_unknown_mixed_duplicate_and_traversal_paths(self):
+        self.assertEqual(
+            select_candidate_test_registry(["tests/agent_runtime/test_infrastructure_task.py"]),
+            "infra-task-manifest-v1",
+        )
+        self.assertEqual(
+            select_candidate_test_registry(["tools/agent_runtime/infrastructure_task.py"]),
+            "infra-task-manifest-v1",
+        )
+        with self.assertRaises(HostBoundaryError) as unknown:
+            select_candidate_test_registry(["tests/agent_runtime/test_unregistered.py"])
+        self.assertEqual(unknown.exception.safe_diagnostic_code, "candidate_test_registry_unknown")
+        with self.assertRaises(HostBoundaryError) as mixed:
+            select_candidate_test_registry([
+                "tools/agent_runtime/infrastructure_reviewer_contract.py",
+                "tools/agent_runtime/infrastructure_task.py",
+            ])
+        self.assertEqual(mixed.exception.safe_diagnostic_code, "candidate_test_registry_mixed")
+        with self.assertRaises(HostBoundaryError) as duplicate:
+            select_candidate_test_registry([
+                "tools/agent_runtime/infrastructure_task.py",
+                "tools/agent_runtime/infrastructure_task.py",
+            ])
+        self.assertEqual(duplicate.exception.safe_diagnostic_code, "candidate_snapshot_duplicate_path")
+        with self.assertRaises(HostBoundaryError) as traversal:
+            select_candidate_test_registry(["tests/agent_runtime/../test_infrastructure_task.py"])
+        self.assertEqual(traversal.exception.safe_diagnostic_code, "source_path_invalid")
+
+    def test_runs_task_manifest_registry_with_exact_fixed_command_and_source_closure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "import unittest\\nclass ManifestTests(unittest.TestCase):\\n    def test_manifest(self): self.assertTrue(True)\\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tests/agent_runtime/test_infrastructure_task.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            manifest = [{"path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"]}]
+            snapshot_digest = hashlib.sha256(canonical(manifest)).hexdigest()
+            captured = {}
+            def fake_runner(command, **kwargs):
+                captured["command"] = command
+                return subprocess.CompletedProcess(command, 0, stdout=b"Ran 8 tests\\nOK\\n", stderr=b"")
+            result = run_candidate_test_suite(
+                root, source_sha, candidate, snapshot_digest,
+                image=PINNED_PYTHON_IMAGE, runner=fake_runner,
+            )
+            self.assertEqual(result["test_registry_id"], "infra-task-manifest-v1")
+            self.assertEqual(captured["command"][-5:], [
+                "python3", "-m", "unittest", "tests.agent_runtime.test_infrastructure_task", "-v",
+            ])
+            self.assertEqual(result["test_command"], [
+                "python3", "-m", "unittest", "tests.agent_runtime.test_infrastructure_task", "-v",
+            ])
+            self.assertEqual(len(result["source_closure"]), 2)
+            self.assertEqual(result["source_closure_sha256"], hashlib.sha256(canonical(result["source_closure"])).hexdigest())
+            self.assertEqual(result["test_command_sha256"], hashlib.sha256(canonical(result["test_command"])).hexdigest())
+
     def test_rejects_unpinned_candidate_test_dependency_before_docker(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -518,7 +577,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
             content = "VALUE = 2\n"
             raw = content.encode("utf-8")
             candidate = [{
-                "path": "tests/agent_runtime/test_infrastructure_task.py",
+                "path": "tests/agent_runtime/test_unregistered_task.py",
                 "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
             }]
             digest = hashlib.sha256(canonical([{
@@ -539,7 +598,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
                     registry_id="infra-reviewer-contract-v1",
                     image=PINNED_PYTHON_IMAGE, runner=lambda *a, **k: called.append(True),
                 )
-            self.assertEqual(uncovered.exception.safe_diagnostic_code, "candidate_snapshot_registry_mismatch")
+            self.assertEqual(uncovered.exception.safe_diagnostic_code, "candidate_test_registry_unknown")
             self.assertEqual(called, [])
 
     @unittest.skipUnless(os.environ.get("HUMSHRI_DOCKER_INTEGRATION") == "1", "requires pinned Docker integration mode")
