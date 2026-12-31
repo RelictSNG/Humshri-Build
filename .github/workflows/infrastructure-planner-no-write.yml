@@ -132,6 +132,8 @@ jobs:
         if: always()
         # No lease, issue write, branch, PR, Developer, Reviewer, Attestor, Publisher, or application queue fallback.
         # The strict v2 validator consumes plan.out fields decision=, issue_number=, source_sha=, and plan_json_b64=.
+        # base64.b64decode is performed by the strict validator; Planner summary: follows only validated output.
+        # Authorized write scope: and Verified source files: are emitted from the sanitized v2 result.
         shell: bash
         env:
           RUN_PLANNER: ${{ steps.intent.outputs.run_planner }}
