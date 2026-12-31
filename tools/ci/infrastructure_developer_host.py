@@ -609,10 +609,11 @@ def make_exact_issue_revalidator(
     def revalidate(task: Mapping[str, Any], plan: Mapping[str, Any]) -> bool:
         _validate_host_task_plan(task, plan)
         refreshed = revalidate_issue(fetch_response, task)
-        if not isinstance(refreshed, Mapping):
+        if not isinstance(refreshed, Mapping) or refreshed.get("domain") != "infrastructure":
             return False
         original = {key: value for key, value in task.items() if key != "domain"}
-        return dict(refreshed) == original
+        normalized = {key: value for key, value in refreshed.items() if key != "domain"}
+        return normalized == original
 
     return revalidate
 

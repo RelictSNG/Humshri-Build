@@ -1,0 +1,143 @@
+name: Humshri one-shot infrastructure draft runner
+
+# Disabled by default. A separate exact request commit is required to arm one
+# real infrastructure task. No queue polling, retry, lease or write capability.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/infrastructure-draft-runner-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-one-shot-infrastructure-draft-runner
+  cancel-in-progress: false
+
+jobs:
+  request:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    outputs:
+      enabled: ${{ steps.validate.outputs.enabled }}
+      issue_number: ${{ steps.validate.outputs.issue_number }}
+      source_sha: ${{ steps.validate.outputs.source_sha }}
+    steps:
+      - name: Checkout trusted request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate bounded one-shot request
+        id: validate
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/infrastructure-draft-runner-request.json").read_text(encoding="utf-8"))
+          required = {"request_id", "enabled", "zero_cost_confirmed", "issue_number", "source_sha"}
+          if not isinstance(request, dict) or set(request) != required:
+              raise SystemExit("Draft runner request shape is invalid.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"infra-draft-once-[a-z0-9-]{8,48}", request["request_id"]):
+              raise SystemExit("Draft runner request ID is invalid.")
+          if type(request["enabled"]) is not bool or type(request["zero_cost_confirmed"]) is not bool:
+              raise SystemExit("Draft runner activation gates must be booleans.")
+          if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Draft runner source SHA is invalid.")
+          if request["enabled"]:
+              if request["zero_cost_confirmed"] is not True:
+                  raise SystemExit("Draft runner requires an explicit zero-cost gate.")
+              if type(request["issue_number"]) is not int or not 1 <= request["issue_number"] <= 2147483647:
+                  raise SystemExit("Draft runner requires exactly one positive issue number.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+              output.write("issue_number=" + str(request["issue_number"]) + "\n")
+              output.write("source_sha=" + request["source_sha"] + "\n")
+          print("DRAFT_RUNNER_REQUEST_VALID=1")
+          print("DRAFT_RUNNER_ENABLED=" + str(request["enabled"]).lower())
+          print("No model or repository-write capability was invoked.")
+          PY
+
+  draft:
+    needs: [request]
+    if: needs.request.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public host
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Checkout exact private source (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ needs.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact private source and checkout credentials
+        shell: bash
+        env:
+          EXPECTED_SHA: ${{ needs.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git -C private-source rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SHA"
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials persisted."
+            exit 1
+          fi
+          echo "PRIVATE_SOURCE_PIN=PASS"
+          echo "PRIVATE_CHECKOUT_CREDENTIALS_PERSISTED=false"
+
+      - name: Prepare pinned networkless sandbox image
+        run: docker pull --quiet python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+      - name: Run exact-task draft-only agent chain
+        env:
+          HUMSHRI_PRIVATE_SOURCE_PATH: ${{ github.workspace }}/private-source
+          HUMSHRI_ISSUE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          PYTHONPATH: ${{ github.workspace }}
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m tools.ci.run_infrastructure_draft
+
+      - name: Verify private checkout credentials were not persisted
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          if grep -Eiq 'extraheader|oauth|x-access-token' private-source/.git/config 2>/dev/null; then
+            echo "::error::Credential-like Git configuration remained in private checkout."
+            exit 1
+          fi
+          echo "No checkout credentials persisted."
+
+      - name: Final metadata-only summary
+        if: always()
+        run: |
+          {
+            echo "## One-shot infrastructure draft runner"
+            echo "- Scope: exactly one explicitly requested private infrastructure issue and pinned source SHA."
+            echo "- Model requests: at most one Planner, one Developer and one Reviewer request."
+            echo "- No retries, fallback, lease, issue comment, branch, PR, merge, private sink write, patch application or Developer commands."
+            echo "- No Android build or APK."
+            echo "- Draft publication is metadata only; auto-merge and task acceptance remain false."
+          } >> "$GITHUB_STEP_SUMMARY"
