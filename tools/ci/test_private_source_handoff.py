@@ -81,10 +81,17 @@ model = SimpleNamespace(
         tool_calls=(), usage=None,
     )
 )
-result = planner.plan_infrastructure_task(
-    task, fetch_response=lambda _path: None, model=model,
-)
-print(json.dumps(result, sort_keys=True, separators=(",", ":")))
+try:
+    result = planner.plan_infrastructure_task(
+        task, fetch_response=lambda _path: None, model=model,
+    )
+    output = {"ok": True, "plan": result}
+except Exception as exc:
+    code = getattr(exc, "safe_diagnostic_code", "infra_planner_fixture_rejected")
+    if not isinstance(code, str) or not __import__("re").fullmatch(r"infra_[a-z0-9_]{1,48}", code):
+        code = "infra_planner_fixture_rejected"
+    output = {"ok": False, "diagnostic_code": code}
+print(json.dumps(output, sort_keys=True, separators=(",", ":")))
 """
     completed = subprocess.run(
         [sys.executable, "-c", script],
@@ -92,12 +99,18 @@ print(json.dumps(result, sort_keys=True, separators=(",", ":")))
         text=True, capture_output=True, timeout=30, cwd=private_root,
         env={"PATH": os.environ.get("PATH", ""), "PYTHONDONTWRITEBYTECODE": "1"},
     )
-    if completed.returncode != 0 or len(completed.stdout.splitlines()) != 1:
-        raise SystemExit("synthetic infrastructure Planner failed closed")
+    if len(completed.stdout.splitlines()) != 1:
+        raise SystemExit("synthetic infrastructure Planner returned invalid output")
     try:
-        plan = json.loads(completed.stdout)
+        envelope = json.loads(completed.stdout)
     except (ValueError, TypeError):
         raise SystemExit("synthetic infrastructure Planner returned invalid output")
+    if completed.returncode != 0 or not isinstance(envelope, dict) or envelope.get("ok") is not True:
+        code = envelope.get("diagnostic_code", "infra_planner_fixture_rejected") if isinstance(envelope, dict) else "infra_planner_fixture_rejected"
+        if not isinstance(code, str) or not code.startswith("infra_") or len(code) > 64:
+            code = "infra_planner_fixture_rejected"
+        raise SystemExit("synthetic infrastructure Planner rejected fixture (" + code + ")")
+    plan = envelope.get("plan")
     if (not isinstance(plan, dict) or plan.get("decision") != "READY"
             or plan.get("source_sha") != task.get("source_sha")
             or plan.get("issue_number") != task.get("issue_number")):
