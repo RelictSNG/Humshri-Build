@@ -234,7 +234,7 @@ def run_sandbox_phase(
         # never expose raw stdout/stderr, which may contain private material.
         stdout = getattr(completed, "stdout", b"")
         if (isinstance(stdout, bytes) and len(stdout) <= MAX_OUTPUT_BYTES
-                and stdout.endswith(b"\\n") and stdout.count(b"\\n") == 1):
+                and stdout.endswith(b"\n") and stdout.count(b"\n") == 1):
             try:
                 worker_failure = _strict_json(stdout[:-1])
             except HostBoundaryError:
