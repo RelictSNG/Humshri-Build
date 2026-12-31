@@ -29,6 +29,7 @@ jobs:
         run: |
           python3 - <<'PY'
           import json
+          import os
           import re
           from pathlib import Path
 
@@ -45,7 +46,7 @@ jobs:
               raise SystemExit("private_runtime_ref_invalid")
           if not isinstance(value["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", value["source_sha"]):
               raise SystemExit("private_runtime_sha_invalid")
-          with open("$GITHUB_OUTPUT", "a", encoding="utf-8") as output:
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("source_sha=" + value["source_sha"] + "\n")
           PY
 
