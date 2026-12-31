@@ -47,7 +47,7 @@ jobs:
               raise SystemExit("private_runtime_request_version_invalid")
           if value["source_repository"] != "RelictSNG/Humshri-GPT":
               raise SystemExit("private_runtime_repository_invalid")
-          if value["source_ref"] != "diag/publisher-typeerror-stage-hum047":
+          if value["source_ref"] != "main":
               raise SystemExit("private_runtime_ref_invalid")
           if not isinstance(value["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", value["source_sha"]):
               raise SystemExit("private_runtime_sha_invalid")
