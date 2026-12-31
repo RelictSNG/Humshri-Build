@@ -12,7 +12,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: pr-validation-${{ github.event.pull_request.number || github.ref }}
+  # v2 isolates new public-runner attempts from stale queued jobs under the old group key.
+  group: pr-validation-public-v2-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
