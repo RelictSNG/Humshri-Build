@@ -24,6 +24,7 @@ from tools.ci.infrastructure_developer_host import (
     build_infrastructure_reviewer_envelope,
     run_infrastructure_reviewer_gate,
     make_exact_issue_revalidator,
+    make_environment_issue_revalidator,
     _git_blob_sha,
 )
 
@@ -973,6 +974,19 @@ class ExactIssueRevalidationAdapterTests(unittest.TestCase):
             callback = make_exact_issue_revalidator(lambda _: None, private_revalidate)
             with self.subTest(field=field):
                 self.assertFalse(callback(task, plan))
+
+    def test_environment_factory_removes_token_before_returning_revalidator(self):
+        task, plan = self._inputs()
+        environment = {"HUMSHRI_ISSUE_READ_TOKEN": "ghp_" + "x" * 36}
+        paths = []
+        def private_revalidate(fetch_response, original_task):
+            response = fetch_response(f"/repos/{original_task['repository']}/issues/{original_task['issue_number']}")
+            paths.append(response["url"])
+            return {key: value for key, value in original_task.items() if key != "domain"}
+        callback = make_environment_issue_revalidator(environment, private_revalidate)
+        self.assertNotIn("HUMSHRI_ISSUE_READ_TOKEN", environment)
+        self.assertTrue(callback(task, plan))
+        self.assertEqual(paths, ["https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/293"])
 
     def test_propagates_private_validator_transport_or_contract_failure(self):
         task, plan = self._inputs()

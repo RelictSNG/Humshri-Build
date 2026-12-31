@@ -1,0 +1,111 @@
+name: Humshri private-source synthetic handoff (no inference or writes)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/private-source-handoff-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-private-source-synthetic-handoff
+  cancel-in-progress: false
+
+jobs:
+  handoff:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public host
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate one-shot exact private source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/private-source-handoff-request.json").read_text(encoding="utf-8"))
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("Private source handoff request shape is invalid.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"private-source-handoff-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Private source handoff request ID is invalid.")
+          if not isinstance(request["enabled"], bool):
+              raise SystemExit("Private source handoff enabled flag is invalid.")
+          if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Private source handoff SHA is invalid.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+              output.write("source_sha=" + request["source_sha"] + "\n")
+          print("Validated bounded one-shot request; no model or write capability is requested.")
+          PY
+
+      - name: Checkout exact private source read-only
+        if: steps.request.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact private source and worker blob
+        if: steps.request.outputs.enabled == 'true'
+        shell: bash
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git -C private-source rev-parse HEAD)"
+          test "$actual" = "$EXPECTED_SOURCE_SHA"
+          worker_blob="$(git -C private-source rev-parse "HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py")"
+          test "$worker_blob" = "2046dd07d7eeb13c0a9f668ac0652aa7d2d015bf"
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials persisted."
+            exit 1
+          fi
+          echo "PRIVATE_SOURCE_PIN=PASS"
+          echo "PRIVATE_WORKER_BLOB_PIN=PASS"
+          echo "PRIVATE_CHECKOUT_CREDENTIALS_PERSISTED=false"
+
+      - name: Prepare pinned networkless sandbox image
+        if: steps.request.outputs.enabled == 'true'
+        run: docker pull --quiet python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+      - name: Run actual private worker with synthetic Developer and Reviewer outputs
+        if: steps.request.outputs.enabled == 'true'
+        env:
+          HUMSHRI_PRIVATE_SOURCE_PATH: ${{ github.workspace }}/private-source
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONNOUSERSITE: "1"
+        run: python3 tools/ci/test_private_source_handoff.py
+
+      - name: Metadata-only summary
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "## Private-source synthetic handoff"
+            echo "- Scope: exact pinned private worker, synthetic model outputs, networkless sandbox and fixed candidate test registry."
+            echo "- Live model requests: 0."
+            echo "- Lease acquisitions and GitHub writes: 0."
+            echo "- Private sink writes, patch application and Developer commands: 0."
+            echo "- No Android build or APK."
+            echo "- The request must be disarmed after this run reaches a terminal state."
+          } >> "$GITHUB_STEP_SUMMARY"
