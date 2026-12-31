@@ -1,4 +1,5 @@
 name: Humshri Repository Guardian
+# Project preflight contract coverage is included in this trusted offline suite.
 
 on:
   pull_request:
