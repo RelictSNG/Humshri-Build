@@ -230,33 +230,145 @@ def main():
     if candidate_test_result.get("tests_run") != 25:
         raise SystemExit("candidate Reviewer contract suite returned an unexpected test count (expected 24)")
 
-    # Exercise the complete issue-intake parser and its transitive protocol
-    # collector closure using candidate paths unique to this fixed registry.
-    intake_paths = sorted([
+    # Run the production host pipeline with a synthetic Developer edit whose
+    # candidate path selects the issue-intake registry. The exact test evidence
+    # must flow through Reviewer, Attestor and Draft Publisher.
+    intake_scope = sorted([
         "tests/agent_runtime/test_infrastructure_issue_intake.py",
         "tools/agent_runtime/infrastructure_issue_intake.py",
     ])
-    intake_candidate_files = []
-    intake_candidate_manifest = []
-    for path in intake_paths:
-        raw = subprocess.run(
-            ["git", "-C", str(private_root), "show", f"{source_sha}:{path}"],
-            capture_output=True, check=True, timeout=10,
-        ).stdout
-        content = raw.decode("utf-8")
-        row = {
-            "path": path, "content": content, "size": len(raw),
-            "sha256": hashlib.sha256(raw).hexdigest(),
+    intake_sources = sorted([
+        "tools/agent_protocol/github_api_collector.py",
+        "tools/agent_runtime/github_issue_intake.py",
+        "tools/agent_runtime/infrastructure_task.py",
+        "tools/agent_runtime/secret_scanner.py",
+    ])
+    intake_criteria = [
+        "Infrastructure issue intake rejects malformed, oversized and duplicate-key manifests.",
+        "Physical POCO verification remains an external gate.",
+    ]
+    intake_gates = ["physical_device_test"]
+    intake_updated_at = "2026-12-31T23:59:00Z"
+    intake_identity = {
+        "domain": "infrastructure",
+        "repository": "RelictSNG/Humshri-GPT",
+        "issue_number": 90003,
+        "updated_at": intake_updated_at,
+        "source_sha": source_sha,
+        "scope_paths": intake_scope,
+        "source_paths": intake_sources,
+        "schema_version": 2,
+        "acceptance_criteria": intake_criteria,
+        "external_gate_ids": intake_gates,
+    }
+    intake_fingerprint = hashlib.sha256(json.dumps(
+        intake_identity, sort_keys=True, separators=(",", ":"), allow_nan=False,
+    ).encode("utf-8")).hexdigest()
+    intake_task = {
+        "domain": "infrastructure",
+        "repository": "RelictSNG/Humshri-GPT",
+        "issue_number": 90003,
+        "state": "open",
+        "labels": ["documentation", "github_actions"],
+        "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/90003",
+        "updated_at": intake_updated_at,
+        "title": "[INFRA-PLANNER] Synthetic issue-intake validation",
+        "body": "Synthetic integration fixture; no real issue or repository write.",
+        "source_sha": source_sha,
+        "scope_paths": intake_scope,
+        "source_paths": intake_sources,
+        "schema_version": 2,
+        "acceptance_criteria": intake_criteria,
+        "external_gate_ids": intake_gates,
+    }
+    intake_plan = {
+        "domain": "infrastructure",
+        "issue_number": 90003,
+        "source_sha": source_sha,
+        "decision": "READY",
+        "scope_paths": intake_scope,
+        "source_paths": intake_sources,
+        "task_fingerprint": intake_fingerprint,
+        "summary": "Validate the bounded issue-intake and GitHub collector contract.",
+        "block_reason_code": "none",
+        "schema_version": 2,
+        "acceptance_criteria": intake_criteria,
+        "external_gate_ids": intake_gates,
+    }
+    observed_intake_evidence = {}
+    intake_store_calls = []
+
+    def intake_developer_infer(request):
+        return {
+            "schema_version": 1,
+            "request_sha256": request["request_sha256"],
+            "tool_calls": [{
+                "name": "submit_edits",
+                "arguments": {
+                    "edits": [{
+                        "file_id": "write_01",
+                        "old_text": '"""Offline tests for the infrastructure-only GitHub queue reader."""',
+                        "new_text": '"""Offline tests for the infrastructure-only GitHub queue reader (synthetic candidate)."""',
+                    }],
+                },
+            }],
         }
-        intake_candidate_files.append(row)
-        intake_candidate_manifest.append({key: row[key] for key in ("path", "size", "sha256")})
-    intake_candidate_digest = hashlib.sha256(canonical(intake_candidate_manifest)).hexdigest()
-    intake_test_result = run_candidate_test_suite(
-        private_root, source_sha, intake_candidate_files, intake_candidate_digest,
-        registry_id="infra-issue-intake-v1", image=IMAGE,
+
+    def intake_reviewer_infer(envelope):
+        observed_intake_evidence.update(envelope["test_evidence"])
+        raw_review = {
+            "verdict": "APPROVE", "scope_ok": True, "security_review": "PASS",
+            "criterion_coverage": [
+                {
+                    "criterion_index": 0, "criterion": intake_criteria[0],
+                    "disposition": "implemented_and_tested",
+                    "evidence": [
+                        "path:tests/agent_runtime/test_infrastructure_issue_intake.py",
+                        "test:infra-issue-intake-v1",
+                    ],
+                },
+                {
+                    "criterion_index": 1, "criterion": intake_criteria[1],
+                    "disposition": "pending_external_gate",
+                    "evidence": ["gate:physical_device_test"],
+                },
+            ],
+            "findings": [],
+            "rationale": "Synthetic integration response; no live Reviewer model was called.",
+        }
+        return json.dumps(raw_review, ensure_ascii=False, separators=(",", ":"))
+
+    def intake_store(proposal):
+        intake_store_calls.append(True)
+        return {"stored": True}
+
+    intake_pipeline_result = run_checked_out_source_pipeline(
+        intake_task, intake_plan, private_root, source_sha,
+        image=IMAGE,
+        infer=intake_developer_infer,
+        revalidate=lambda task, plan: True,
+        store=intake_store,
+        reviewer_infer=intake_reviewer_infer,
+        workflow_run_id="777003",
+        workflow_run_attempt=1,
+        job_id="888003",
     )
-    if intake_test_result.get("tests_run", 0) < 1:
-        raise SystemExit("candidate issue-intake suite returned an invalid test count")
+    required_intake_evidence = {
+        "test_registry_id", "test_command", "test_command_sha256",
+        "source_closure", "source_closure_sha256", "container_image_digest",
+        "candidate_snapshot_sha256", "log_sha256", "network_disabled",
+        "secrets_mounted", "candidate_mount_read_only", "exit_code",
+    }
+    if (intake_pipeline_result.get("status") != "draft_ready"
+            or intake_pipeline_result.get("candidate_review_approved") is not True
+            or intake_pipeline_result.get("candidate_tests_run", 0) < 1
+            or intake_pipeline_result.get("publication", {}).get("draft") is not True
+            or intake_pipeline_result.get("publication", {}).get("auto_merge") is not False
+            or intake_pipeline_result.get("publication", {}).get("task_acceptance_complete") is not False
+            or observed_intake_evidence.get("test_registry_id") != "infra-issue-intake-v1"
+            or not required_intake_evidence.issubset(observed_intake_evidence)
+            or intake_store_calls):
+        raise SystemExit("issue-intake evidence was not bound through Reviewer, Attestor and Draft Publisher")
 
     # Exercise the merged private Reviewer worker with the exact host-built
     # evidence envelope and synthetic Reviewer output. This path has no sink.
@@ -377,6 +489,16 @@ def main():
     print(f"PRIVATE_REVIEWER_RESULT_SHA256={reviewer_result['review_sha256']}")
     print("PRIVATE_REVIEWER_CRITERIA=2")
     print("PRIVATE_REVIEWER_SINK_WRITES=0")
+    print("ISSUE_INTAKE_PIPELINE=PASS")
+    print(f"ISSUE_INTAKE_CANDIDATE_TESTS={intake_pipeline_result['candidate_tests_run']}")
+    print(f"ISSUE_INTAKE_TEST_COMMAND_SHA256={observed_intake_evidence['test_command_sha256']}")
+    print(f"ISSUE_INTAKE_SOURCE_CLOSURE_SHA256={observed_intake_evidence['source_closure_sha256']}")
+    print(f"ISSUE_INTAKE_TEST_LOG_SHA256={observed_intake_evidence['log_sha256']}")
+    print(f"ISSUE_INTAKE_CANDIDATE_SNAPSHOT_SHA256={observed_intake_evidence['candidate_snapshot_sha256']}")
+    print(f"ISSUE_INTAKE_IMAGE_DIGEST={observed_intake_evidence['container_image_digest']}")
+    print("ISSUE_INTAKE_REVIEWER_ATTESTOR_PUBLISHER=PASS")
+    print(f"ISSUE_INTAKE_ATTESTATION_SHA256={intake_pipeline_result['publication']['attestation_sha256']}")
+    print(f"ISSUE_INTAKE_STORE_WRITES={len(intake_store_calls)}")
     print("DEVELOPER_REVIEWER_STORE_ORDER=PASS")
     print(f"PRIVATE_SOURCE_SHA={source_sha}")
     print(f"PROPOSAL_SHA256={result['proposal_sha256']}")
