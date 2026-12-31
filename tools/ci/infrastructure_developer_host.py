@@ -659,7 +659,7 @@ def run_proposal_pipeline(
     if (not isinstance(reviewer_result, Mapping)
             or set(reviewer_result) != {"status", "reviewer_envelope_sha256", "review_sha256",
                                         "criterion_coverage", "candidate_tests_run"}
-            or reviewer_result.get("status") != "approved"
+            or reviewer_result.get("status") != "candidate_review_approved"
             or not isinstance(reviewer_result.get("reviewer_envelope_sha256"), str)
             or not _SHA256.fullmatch(reviewer_result["reviewer_envelope_sha256"])
             or not isinstance(reviewer_result.get("review_sha256"), str)
@@ -692,6 +692,8 @@ def run_proposal_pipeline(
         "reviewer_envelope_sha256": reviewer_result["reviewer_envelope_sha256"],
         "review_sha256": reviewer_result["review_sha256"],
         "candidate_tests_run": reviewer_result["candidate_tests_run"],
+        "candidate_review_approved": True,
+        "task_acceptance_complete": False,
     }
 
 
@@ -705,7 +707,7 @@ _SANDBOX_WORKER_BLOB_SHA = "4950b7eb1ed74fbad1a46beb4c00ee9a2637aa10"
 _REVIEWER_RUNTIME_BLOBS = {
     "tools/agent_runtime/infrastructure_developer.py": "306d7599d931821285c030a1af4c20af2841226a",
     "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
-    "tools/agent_runtime/infrastructure_reviewer_contract.py": "e69dd17e99fd33aca274bdc01936544c09a7f8f9",
+    "tools/agent_runtime/infrastructure_reviewer_contract.py": "929a848931634e0b274ef0f0315dfc07942b5492",
     "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
     "tools/agent_runtime/secret_scanner.py": "ae27ad86c32e386dfaa6cf31acbd79230d6ab7e9",
 }
@@ -1147,8 +1149,20 @@ def build_infrastructure_reviewer_envelope(
         "secrets_mounted": False,
         "candidate_mount_read_only": True,
     }
-    if not isinstance(evidence["patch_sha256"], str) or not _SHA256.fullmatch(evidence["patch_sha256"]):
-        raise HostBoundaryError("proposal patch digest is invalid", safe_diagnostic_code="reviewer_test_evidence_invalid")
+    patch = proposal.get("patch")
+    if not isinstance(patch, str):
+        raise HostBoundaryError("proposal diff is missing", safe_diagnostic_code="reviewer_patch_invalid")
+    try:
+        patch_bytes = patch.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise HostBoundaryError("proposal diff is not UTF-8", safe_diagnostic_code="reviewer_patch_invalid") from exc
+    if (not 1 <= len(patch_bytes) <= 256 * 1024
+            or not isinstance(evidence["patch_sha256"], str)
+            or not _SHA256.fullmatch(evidence["patch_sha256"])
+            or hashlib.sha256(patch_bytes).hexdigest() != evidence["patch_sha256"]):
+        raise HostBoundaryError("proposal diff size or digest is invalid",
+                                safe_diagnostic_code="reviewer_patch_invalid")
+    evidence["candidate_execution_stage"] = "trusted_host_test_runner"
     return {
         "schema_version": 1,
         "domain": "infrastructure",
@@ -1162,6 +1176,7 @@ def build_infrastructure_reviewer_envelope(
         "acceptance_criteria_sha256": _sha256(task["acceptance_criteria"]),
         "developer_proposal_sha256": evidence["developer_proposal_sha256"],
         "patch_sha256": evidence["patch_sha256"],
+        "patch": patch,
         "changed_paths": list(changed_paths),
         "candidate_snapshot_sha256": expected_candidate_digest,
         "test_evidence": evidence,
@@ -1251,8 +1266,8 @@ def run_infrastructure_reviewer_gate(
             or result["schema_version"] != 1
             or result.get("envelope_sha256") != _sha256(reviewer_envelope)
             or not isinstance(review, Mapping)
-            or type(review.get("approved")) is not bool
-            or review.get("approved") is not True
+            or type(review.get("candidate_review_approved")) is not bool
+            or review.get("candidate_review_approved") is not True
             or review.get("verdict") != "APPROVE"
             or review.get("scope_ok") is not True
             or review.get("security_review") != "PASS"
@@ -1262,7 +1277,7 @@ def run_infrastructure_reviewer_gate(
         raise HostBoundaryError("Reviewer did not approve the exact candidate and every criterion",
                                 safe_diagnostic_code="reviewer_rejected")
     return {
-        "status": "approved",
+        "status": "candidate_review_approved",
         "reviewer_envelope_sha256": _sha256(reviewer_envelope),
         "review_sha256": _sha256(dict(review)),
         "criterion_coverage": list(review["criterion_coverage"]),

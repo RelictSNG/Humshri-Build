@@ -172,12 +172,13 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
             "schema_version": 2, "acceptance_criteria": criteria, "external_gate_ids": gates,
         }
         candidate_digest = "b" * 64
+        patch = "diff --git a/tests/agent_runtime/test_infrastructure_reviewer_contract.py b/tests/agent_runtime/test_infrastructure_reviewer_contract.py\n+candidate change\n"
         proposal = {
             "repository": task["repository"], "issue_number": 293,
             "issue_updated_at": task["updated_at"], "task_fingerprint": plan["task_fingerprint"],
             "source_sha": source_sha, "acceptance_criteria": criteria,
             "external_gate_ids": gates, "candidate_snapshot_sha256": candidate_digest,
-            "patch_sha256": "c" * 64,
+            "patch": patch, "patch_sha256": hashlib.sha256(patch.encode("utf-8")).hexdigest(),
             "validation": {"files": scope, "changed_files": 1},
             "applied": False, "commands_run": False, "tests_run": False,
         }
@@ -205,12 +206,33 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
         self.assertEqual(envelope["test_evidence"]["workflow_run_attempt"], 2)
         self.assertEqual(envelope["test_evidence"]["job_id"], "987654321")
         self.assertEqual(envelope["test_evidence"]["candidate_snapshot_sha256"], "b" * 64)
+        self.assertEqual(envelope["patch"], proposal["patch"])
+        self.assertEqual(envelope["test_evidence"]["candidate_execution_stage"], "trusted_host_test_runner")
+
+    def test_reviewer_envelope_rejects_patch_digest_mismatch_and_oversize(self):
+        task, plan, proposal, result = self._inputs()
+        changed = dict(proposal, patch="different diff")
+        with self.assertRaises(HostBoundaryError) as mismatch:
+            build_infrastructure_reviewer_envelope(
+                task, plan, changed, result,
+                workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
+            )
+        self.assertEqual(mismatch.exception.safe_diagnostic_code, "reviewer_patch_invalid")
+        oversized = "x" * (256 * 1024 + 1)
+        changed = dict(proposal, patch=oversized,
+                       patch_sha256=hashlib.sha256(oversized.encode()).hexdigest())
+        with self.assertRaises(HostBoundaryError) as too_large:
+            build_infrastructure_reviewer_envelope(
+                task, plan, changed, result,
+                workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
+            )
+        self.assertEqual(too_large.exception.safe_diagnostic_code, "reviewer_patch_invalid")
 
     def test_reviewer_gate_validates_input_then_requires_approved_result(self):
         task, plan, proposal, result = self._inputs()
         events = []
         review = {
-            "approved": True, "verdict": "APPROVE", "scope_ok": True,
+            "candidate_review_approved": True, "verdict": "APPROVE", "scope_ok": True,
             "security_review": "PASS", "findings": [],
             "criterion_coverage": [
                 {"criterion_index": index, "criterion": criterion,
@@ -242,7 +264,7 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
             workflow_run_id="123456789", workflow_run_attempt=2, job_id="987654321",
         )
         self.assertEqual(events, ["reviewer-input", "reviewer-infer", "reviewer-result"])
-        self.assertEqual(approved["status"], "approved")
+        self.assertEqual(approved["status"], "candidate_review_approved")
         self.assertEqual(len(approved["criterion_coverage"]), 2)
         self.assertEqual(len(approved["reviewer_envelope_sha256"]), 64)
 
@@ -996,7 +1018,7 @@ class ProposalPipelineTests(unittest.TestCase):
         def reviewer_gate(task, plan, proposal, candidate_rows):
             events.append("reviewer-gate")
             return {
-                "status": "approved", "reviewer_envelope_sha256": "a" * 64,
+                "status": "candidate_review_approved", "reviewer_envelope_sha256": "a" * 64,
                 "review_sha256": "b" * 64, "criterion_coverage": [],
                 "candidate_tests_run": 21,
             }
@@ -1011,6 +1033,8 @@ class ProposalPipelineTests(unittest.TestCase):
         self.assertEqual(result["status"], "stored")
         self.assertEqual(result["receipt_id"], "private-receipt-1")
         self.assertEqual(result["proposal_sha256"], digest(stored[0]))
+        self.assertTrue(result["candidate_review_approved"])
+        self.assertFalse(result["task_acceptance_complete"])
         self.assertNotIn("patch", result)
 
     def test_missing_reviewer_gate_fails_closed_before_private_sink(self):
