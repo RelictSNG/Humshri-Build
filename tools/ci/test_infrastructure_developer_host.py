@@ -16,6 +16,8 @@ from tools.ci.infrastructure_developer_host import (
     _checkout_snapshot,
     _run_bounded_process,
     _validate_host_task_plan,
+    _validate_request,
+    _validate_proposal,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -539,6 +541,27 @@ class ProposalPipelineTests(unittest.TestCase):
         with self.assertRaises(HostBoundaryError) as caught:
             _validate_host_task_plan(task, changed)
         self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_plan_mismatch")
+
+    def test_host_rejects_boolean_version_in_plan_request_and_proposal(self):
+        changed = dict(self.plan)
+        changed["schema_version"] = True
+        with self.assertRaises(HostBoundaryError):
+            _validate_host_task_plan(self.task, changed)
+
+        request_wrapped = request_result(self.task, self.plan)
+        request = request_wrapped["result"]["request"]
+        request["task_manifest_version"] = True
+        request["request_sha256"] = digest({key: value for key, value in request.items() if key != "request_sha256"})
+        request_wrapped["result"]["request_sha256"] = request["request_sha256"]
+        with self.assertRaises(HostBoundaryError):
+            _validate_request(request_wrapped, self.task, self.plan)
+
+        proposal_wrapped = proposal_result(self.task, self.plan)
+        proposal = proposal_wrapped["result"]["proposal"]
+        proposal["task_manifest_version"] = True
+        proposal_wrapped["result"]["proposal_sha256"] = digest(proposal)
+        with self.assertRaises(HostBoundaryError):
+            _validate_proposal(proposal_wrapped, self.task, self.plan)
 
     def test_manifest_v2_fingerprint_matches_private_ascii_escaping_for_unicode(self):
         task, plan = self._v2_task_plan(criteria=["Критерии выполнены", "Prüfung bestanden"])
