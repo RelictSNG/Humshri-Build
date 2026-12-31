@@ -568,6 +568,28 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
                                 safe_diagnostic_code="host_task_fingerprint_mismatch")
 
 
+def _require_fresh_task(
+    revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    *,
+    stage: str,
+) -> None:
+    """Fail closed when the exact original issue no longer matches its plan."""
+    try:
+        fresh = revalidate(task, plan)
+    except Exception as exc:
+        raise HostBoundaryError(
+            "task freshness check failed " + stage,
+            safe_diagnostic_code="task_freshness_failed",
+        ) from exc
+    if fresh is not True:
+        raise HostBoundaryError(
+            "task changed " + stage,
+            safe_diagnostic_code="task_stale",
+        )
+
+
 def run_proposal_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
@@ -587,6 +609,8 @@ def run_proposal_pipeline(
         raise HostBoundaryError("host task input is invalid", safe_diagnostic_code="host_input_invalid")
     _validate_host_task_plan(task, plan)
 
+    # Revalidate before any sandbox request is constructed from task/source data.
+    _require_fresh_task(revalidate, task, plan, stage="before developer request")
     request_envelope = {"schema_version": 1, "phase": "request", "task": dict(task), "plan": dict(plan), "files": files}
     try:
         request_result = sandbox(request_envelope)
@@ -596,12 +620,7 @@ def run_proposal_pipeline(
     except Exception as exc:
         raise HostBoundaryError("sandbox request phase failed", safe_diagnostic_code="sandbox_request_failed") from exc
 
-    try:
-        fresh_before = revalidate(task, plan)
-    except Exception as exc:
-        raise HostBoundaryError("task freshness check failed", safe_diagnostic_code="task_freshness_failed") from exc
-    if fresh_before is not True:
-        raise HostBoundaryError("task changed before inference", safe_diagnostic_code="task_stale")
+    _require_fresh_task(revalidate, task, plan, stage="before inference")
 
     try:
         response = infer(request)
@@ -614,12 +633,7 @@ def run_proposal_pipeline(
             or not isinstance(response.get("tool_calls"), list)):
         raise HostBoundaryError("inference response envelope is invalid", safe_diagnostic_code="inference_response_invalid")
 
-    try:
-        fresh_after_inference = revalidate(task, plan)
-    except Exception as exc:
-        raise HostBoundaryError("task freshness check failed after inference", safe_diagnostic_code="task_freshness_failed") from exc
-    if fresh_after_inference is not True:
-        raise HostBoundaryError("task changed during inference", safe_diagnostic_code="task_stale")
+    _require_fresh_task(revalidate, task, plan, stage="after inference")
 
     response_envelope = {
         "schema_version": 1, "phase": "response",
@@ -650,6 +664,7 @@ def run_proposal_pipeline(
     if not callable(reviewer_gate):
         raise HostBoundaryError("Reviewer approval is required before private storage",
                                 safe_diagnostic_code="reviewer_adapter_missing")
+    _require_fresh_task(revalidate, task, plan, stage="before Reviewer")
     try:
         reviewer_result = reviewer_gate(task, plan, proposal, candidate_rows)
     except HostBoundaryError:
@@ -675,12 +690,10 @@ def run_proposal_pipeline(
         raise HostBoundaryError("Reviewer approval receipt is invalid; proposal was not stored",
                                 safe_diagnostic_code="reviewer_receipt_invalid")
 
-    try:
-        fresh_before_store = revalidate(task, plan)
-    except Exception as exc:
-        raise HostBoundaryError("task freshness check failed before private storage", safe_diagnostic_code="task_freshness_failed") from exc
-    if fresh_before_store is not True:
-        raise HostBoundaryError("task changed before private storage", safe_diagnostic_code="task_stale")
+    if callable(draft_publisher):
+        _require_fresh_task(revalidate, task, plan, stage="before Attestor and Draft Publisher")
+    else:
+        _require_fresh_task(revalidate, task, plan, stage="before private storage")
 
     if callable(draft_publisher):
         try:
@@ -1496,6 +1509,8 @@ def run_checked_out_source_pipeline(
     Reviewer inference and test execution are explicit trusted-host adapters.
     Missing Reviewer configuration fails closed before storage.
     """
+    _validate_host_task_plan(task, plan)
+    _require_fresh_task(revalidate, task, plan, stage="before pinned source reads")
     rows = _checkout_snapshot(source_dir, source_sha, task, plan)
     root = Path(source_dir).resolve(strict=True)
     worker_raw, worker_blob_sha = _read_pinned_git_blob(root, source_sha, _SANDBOX_WORKER_PATH)
