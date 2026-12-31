@@ -113,27 +113,6 @@ jobs:
               raise SystemExit("TCG/Linux acceleration overrides must not be used on macOS Hypervisor")
           if 'timeout=300' not in smoke_script:
               raise SystemExit("exact APK installation timeout must remain 300 seconds")
-          private_handoff = Path(".github/workflows/infrastructure-private-source-handoff.yml").read_text(encoding="utf-8")
-          for required in (
-              "push:",
-              "feat/infrastructure-developer-host-sandbox-20261231",
-              "repository: RelictSNG/Humshri-GPT",
-              "ref: cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe",
-              "secrets.HUMSHRI_SOURCE_READ_TOKEN",
-              "persist-credentials: false",
-              "permissions:",
-              "contents: read",
-              "PRIVATE_SOURCE_HANDOFF",
-          ):
-              if required not in private_handoff and required != "PRIVATE_SOURCE_HANDOFF":
-                  raise SystemExit("private-source handoff workflow contract missing: " + required)
-          for forbidden in ("CLOUDFLARE_API_TOKEN", "HUMSHRI_SOURCE_WRITE_TOKEN", "pull_request:", "contents: write"):
-              if forbidden in private_handoff:
-                  raise SystemExit("private-source handoff must not contain: " + forbidden)
-          private_handoff_script = Path("tools/ci/test_private_source_handoff.py").read_text(encoding="utf-8")
-          for forbidden in ("CLOUDFLARE_API_TOKEN", "HUMSHRI_SOURCE_READ_TOKEN", "HUMSHRI_SOURCE_WRITE_TOKEN", "GenUI"):
-              if forbidden in private_handoff_script:
-                  raise SystemExit("synthetic private-source harness must not access credentials: " + forbidden)
           control_plane = Path(".github/workflows/private-control-plane-validation.yml").read_text(encoding="utf-8")
           expected_suite_binding = "SUITE: " + chr(36) + "{{ steps.request.outputs.suite }}"
           if expected_suite_binding not in control_plane:
@@ -191,7 +170,7 @@ jobs:
           curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
           echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum --check
           tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
-          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml .github/workflows/infrastructure-private-source-handoff.yml
+          "$RUNNER_TEMP/actionlint" .github/workflows/lease-v2-approval-preflight.yml .github/workflows/lease-v2-approval-environment-audit.yml .github/workflows/infrastructure-planner-no-write.yml .github/workflows/public-queue-dry-run.yml .github/workflows/private-control-plane-validation.yml .github/workflows/public-agent-pipeline.yml .github/workflows/manual-agent-no-write-preflight.yml .github/workflows/repository-guardian.yml .github/workflows/project-task-projection.yml .github/workflows/project-dispatcher-preflight.yml
 
       - name: Set up JDK 17
         if: steps.android-changes.outputs.android_changed == 'true'
@@ -274,3 +253,49 @@ jobs:
           python3 tools/patch_geckoview_aar.py --verify-apk "$APK" --info GECKOVIEW_PATCH_INFO.txt
           python3 tools/verify_junit_reports.py app/build/test-results/testDebugUnitTest --min-tests 1 --output /tmp/junit-summary.json
           echo "PR validation passed; APK was built for verification only and was not published."
+
+  private-source-handoff:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'
+    name: Actual private worker with synthetic inference and sink
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout trusted host source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Checkout exact private source commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe
+          token: \${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Set up Python
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Verify pinned private source and sandbox runtime
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C private-source rev-parse HEAD)" = "cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe"
+          test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "eff910c1c6caff1ed8779e50cd7b4c39185016b2"
+          python --version
+          docker version
+
+      - name: Prepare pinned networkless sandbox image
+        run: docker pull --quiet python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+      - name: Run actual private-source handoff with synthetic adapters
+        env:
+          HUMSHRI_PRIVATE_SOURCE_PATH: \${{ github.workspace }}/private-source
+        run: python tools/ci/test_private_source_handoff.py
+
