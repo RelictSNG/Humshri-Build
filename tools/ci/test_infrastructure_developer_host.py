@@ -496,6 +496,35 @@ class CandidateTestRunnerTests(unittest.TestCase):
                 "# pinned fixture\n",
             )
 
+    def test_rejects_task_manifest_source_closure_pin_mismatch_before_docker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "VALUE = 2\\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tests/agent_runtime/test_infrastructure_task.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            snapshot = digest([{
+                "path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"],
+            }])
+            entry = dict(_CANDIDATE_TEST_REGISTRY["infra-task-manifest-v1"])
+            entry["pinned_blobs"] = {
+                "tools/agent_runtime/infrastructure_task.py": "0" * 40,
+                "tests/agent_runtime/test_infrastructure_task.py": "0" * 40,
+            }
+            called = []
+            with patch.dict(_CANDIDATE_TEST_REGISTRY, {"infra-task-manifest-v1": entry}):
+                with self.assertRaises(HostBoundaryError) as caught:
+                    run_candidate_test_suite(
+                        root, source_sha, candidate, snapshot,
+                        image=PINNED_PYTHON_IMAGE,
+                        runner=lambda *args, **kwargs: called.append(True),
+                    )
+            self.assertEqual(caught.exception.safe_diagnostic_code, "candidate_test_dependency_pin_mismatch")
+            self.assertEqual(called, [])
+
     def test_selects_task_manifest_registry_and_rejects_unknown_mixed_duplicate_and_traversal_paths(self):
         self.assertEqual(
             select_candidate_test_registry(["tests/agent_runtime/test_infrastructure_task.py"]),
