@@ -100,6 +100,16 @@ jobs:
           print("PROJECT_LEDGER_TESTS=" + str(result.testsRun))
           print("PROJECT_LEDGER_FAILURES=" + str(len(result.failures)))
           print("PROJECT_LEDGER_ERRORS=" + str(len(result.errors)))
+          import re
+          for kind, rows in (("FAIL", result.failures), ("ERROR", result.errors)):
+              for test, trace in rows:
+                  name = getattr(test, "_testMethodName", None)
+                  print(kind + "_TEST=" + (name if isinstance(name, str) else type(test).__name__))
+                  lines = [line.strip() for line in trace.splitlines() if line.strip()]
+                  if lines:
+                      match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1])
+                      if match:
+                          print(kind + "_TYPE=" + match.group(1))
           if not result.wasSuccessful() or result.testsRun == 0:
               print("PROJECT_LEDGER_RESULT=FAIL")
               raise SystemExit(1)
