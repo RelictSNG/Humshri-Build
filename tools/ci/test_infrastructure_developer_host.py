@@ -60,6 +60,9 @@ def request_result(task=None, plan=None):
 
 def proposal_result(task, plan):
     patch = "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\n"
+    candidate_content = "VALUE = 2\n"
+    candidate_rows = [{"path": "tools/agent_runtime/example.py", "size": len(candidate_content.encode("utf-8")),
+                       "sha256": hashlib.sha256(candidate_content.encode("utf-8")).hexdigest()}]
     manifest = [
         {"path": "tools/agent_runtime/example.py", "blob_sha": "5" * 40, "sha256": "6" * 64, "size": 20},
         {"path": "tools/agent_runtime/readme.py", "blob_sha": "7" * 40, "sha256": "8" * 64, "size": 24},
@@ -80,10 +83,10 @@ def proposal_result(task, plan):
         "source_paths": plan["source_paths"],
         "source_manifest": manifest,
         "source_manifest_sha256": digest(sorted(manifest, key=lambda row: row["path"])),
-        "candidate_snapshot_sha256": digest([{"path": "tools/agent_runtime/example.py", "size": 20, "sha256": "9" * 64}]),
+        "candidate_snapshot_sha256": digest(candidate_rows),
         "patch": patch,
         "patch_sha256": hashlib.sha256(patch.encode("utf-8")).hexdigest(),
-        "validation": {"files": ["tools/agent_runtime/example.py"], "changed_files": 1, "preflight": {"applied_in_memory": True, "files": [{"path": "tools/agent_runtime/example.py", "size": 20, "sha256": "9" * 64}]}},
+        "validation": {"files": ["tools/agent_runtime/example.py"], "changed_files": 1, "preflight": {"applied_in_memory": True, "files": candidate_rows}},
         "applied": False,
         "commands_run": False,
         "tests_run": False,
@@ -97,6 +100,18 @@ def proposal_result(task, plan):
             "proposal_sha256": digest(proposal),
         },
     }
+
+def candidate_result(task, plan):
+    content = "VALUE = 2\n"
+    raw = content.encode("utf-8")
+    rows = [{"path": "tools/agent_runtime/example.py", "content": content,
+             "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest()}]
+    manifest = [{"path": row["path"], "size": row["size"], "sha256": row["sha256"]} for row in rows]
+    return {"ok": True, "result": {
+        "schema_version": 1, "phase": "candidate", "candidate_files": rows,
+        "candidate_snapshot_sha256": digest(manifest),
+    }}
+
 
 class BoundedProcessTests(unittest.TestCase):
     def test_bounded_process_transfers_stdin_and_captures_small_stdout(self):
@@ -504,8 +519,11 @@ class ProposalPipelineTests(unittest.TestCase):
             if envelope["phase"] == "request":
                 events.append("sandbox-request")
                 return request_result(self.task, self.plan)
-            events.append("sandbox-response")
-            return proposal_result(self.task, self.plan)
+            if envelope["phase"] == "response":
+                events.append("sandbox-response")
+                return proposal_result(self.task, self.plan)
+            events.append("sandbox-candidate")
+            return candidate_result(self.task, self.plan)
         return sandbox
 
     def _v2_task_plan(self, criteria=None, gates=None):
@@ -599,7 +617,7 @@ class ProposalPipelineTests(unittest.TestCase):
             infer=infer, revalidate=revalidate, store=store,
         )
         self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
-                                  "sandbox-response", "revalidate", "store"])
+                                  "sandbox-response", "sandbox-candidate", "revalidate", "store"])
         self.assertEqual(len(stored), 1)
         self.assertEqual(result["status"], "stored")
         self.assertEqual(result["receipt_id"], "private-receipt-1")
