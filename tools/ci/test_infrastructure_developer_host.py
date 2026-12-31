@@ -214,7 +214,7 @@ print(json.dumps({
     },
 }, separators=(",", ":")))
 '''
-            sitecustomize = 'import sys\\nsys.excepthook = lambda *args: sys.stderr.write("HUMSHRI_SANDBOX_DIAGNOSTIC=module_startup\\\\n")\\n'
+            sitecustomize = "import sys" + chr(10) + "sys.excepthook = lambda *args: sys.stderr.write('HUMSHRI_SANDBOX_DIAGNOSTIC=module_startup' + chr(10))" + chr(10)
             (Path(source) / "sitecustomize.py").write_text(sitecustomize, encoding="utf-8")
             os.chmod(Path(source) / "sitecustomize.py", 0o644)
             worker_path = package / "infrastructure_developer_sandbox.py"
