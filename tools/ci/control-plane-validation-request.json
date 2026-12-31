@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-publisher-write-base-20261231",
-  "source_ref": "validation/hum047-publisher-pr-base-allowlist",
-  "expected_sha": "588bf11145e202e7c4d0e4c6176d574949e84db3",
+  "request_id": "validate-hum047-publisher-write-base-merged-20261231",
+  "source_ref": "main",
+  "expected_sha": "a36d810d64c7e36d6f1d864621f14ebc1e52643b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact PR #361 candidate for the approved Draft PR base-ref allowlist."
+  "reason": "Validate exact merged private main after PR #361."
 }
