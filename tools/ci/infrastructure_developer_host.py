@@ -263,6 +263,77 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
         raise HostBoundaryError("sandbox proposal identity or no-write contract is invalid", safe_diagnostic_code="sandbox_proposal_identity_invalid")
     return proposal, proposal_digest
 
+def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -> None:
+    """Reject unauthorized plan paths before reading or mounting any private source."""
+    task_fields = {
+        "repository", "issue_number", "state", "labels", "source_url", "updated_at",
+        "title", "body", "source_sha", "scope_paths", "source_paths", "domain",
+    }
+    plan_fields = {
+        "domain", "issue_number", "source_sha", "decision", "scope_paths",
+        "source_paths", "task_fingerprint", "summary", "block_reason_code",
+    }
+    if (not isinstance(task, Mapping) or set(task) != task_fields
+            or not isinstance(plan, Mapping) or set(plan) != plan_fields):
+        raise HostBoundaryError("task or plan shape is invalid", safe_diagnostic_code="host_task_plan_invalid")
+    number = task.get("issue_number")
+    if (task.get("domain") != "infrastructure"
+            or task.get("repository") != "RelictSNG/Humshri-GPT"
+            or type(number) is not int or not 1 <= number <= 2**31 - 1
+            or task.get("state") != "open"
+            or task.get("source_url") != f"https://github.com/RelictSNG/Humshri-GPT/issues/{number}"
+            or not isinstance(task.get("title"), str) or not task["title"].startswith("[INFRA-PLANNER] ")
+            or not isinstance(task.get("body"), str) or len(task["body"]) > 20_000
+            or not isinstance(task.get("updated_at"), str) or not 1 <= len(task["updated_at"]) <= 64
+            or not isinstance(task.get("labels"), list)
+            or not {"documentation", "github_actions"}.issubset(set(task["labels"]))
+            or {"agent-task", "ai-ready"}.intersection(set(task["labels"]))):
+        raise HostBoundaryError("task identity or infrastructure authorization is invalid",
+                                safe_diagnostic_code="host_task_identity_invalid")
+    source_sha = task.get("source_sha")
+    if not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha):
+        raise HostBoundaryError("task source pin is invalid", safe_diagnostic_code="host_task_source_invalid")
+    task_scope, task_reads = task.get("scope_paths"), task.get("source_paths")
+    plan_scope, plan_reads = plan.get("scope_paths"), plan.get("source_paths")
+    if (not isinstance(task_scope, list) or not 1 <= len(task_scope) <= 20
+            or not isinstance(task_reads, list) or not 1 <= len(task_reads) <= 4
+            or not isinstance(plan_scope, list) or not 1 <= len(plan_scope) <= 20
+            or not isinstance(plan_reads, list) or not 1 <= len(plan_reads) <= 4):
+        raise HostBoundaryError("task or plan path bounds are invalid", safe_diagnostic_code="host_task_scope_invalid")
+    task_scope = [_source_path(path) for path in task_scope]
+    task_reads = [_source_path(path) for path in task_reads]
+    plan_scope = [_source_path(path) for path in plan_scope]
+    plan_reads = [_source_path(path) for path in plan_reads]
+    if (len(set(task_scope)) != len(task_scope) or len(set(task_reads)) != len(task_reads)
+            or len(set(plan_scope)) != len(plan_scope) or len(set(plan_reads)) != len(plan_reads)
+            or set(task_scope).intersection(task_reads)
+            or set(plan_scope).intersection(plan_reads)
+            or not set(plan_scope).issubset(task_scope)
+            or not set(plan_reads).issubset(task_reads)
+            or _SANDBOX_WORKER_PATH in set(plan_scope + plan_reads)):
+        raise HostBoundaryError("plan exceeds the exact task-authorized source/write scope",
+                                safe_diagnostic_code="host_task_scope_invalid")
+    if (plan.get("domain") != "infrastructure" or plan.get("issue_number") != number
+            or plan.get("source_sha") != source_sha or plan.get("decision") != "READY"
+            or plan.get("block_reason_code") != "none"
+            or not isinstance(plan.get("summary"), str) or not 1 <= len(plan["summary"]) <= 1200):
+        raise HostBoundaryError("plan is not READY for the exact task identity",
+                                safe_diagnostic_code="host_plan_identity_invalid")
+    identity = {
+        "domain": "infrastructure",
+        "repository": task["repository"],
+        "issue_number": number,
+        "updated_at": task["updated_at"],
+        "source_sha": source_sha,
+        "scope_paths": sorted(task_scope),
+        "source_paths": sorted(task_reads),
+    }
+    fingerprint = hashlib.sha256(_canonical_bytes(identity)).hexdigest()
+    if plan.get("task_fingerprint") != fingerprint:
+        raise HostBoundaryError("plan fingerprint is stale for the current task",
+                                safe_diagnostic_code="host_task_fingerprint_mismatch")
+
+
 def run_proposal_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
@@ -278,6 +349,7 @@ def run_proposal_pipeline(
         raise HostBoundaryError("host adapters are incomplete", safe_diagnostic_code="host_adapter_missing")
     if not isinstance(task, Mapping) or not isinstance(plan, Mapping) or not isinstance(files, list):
         raise HostBoundaryError("host task input is invalid", safe_diagnostic_code="host_input_invalid")
+    _validate_host_task_plan(task, plan)
 
     request_envelope = {"schema_version": 1, "phase": "request", "task": dict(task), "plan": dict(plan), "files": files}
     try:
