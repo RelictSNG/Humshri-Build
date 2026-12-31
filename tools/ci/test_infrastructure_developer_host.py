@@ -179,6 +179,7 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
             "applied": False, "commands_run": False, "tests_run": False,
         }
         test_result = {
+            "schema_version": 1, "tests_run": 21,
             "candidate_snapshot_sha256": candidate_digest,
             "test_registry_id": "infra-reviewer-contract-v1",
             "container_image_digest": "sha256:" + "d" * 64,
