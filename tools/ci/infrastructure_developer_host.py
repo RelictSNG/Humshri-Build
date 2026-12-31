@@ -136,11 +136,26 @@ def run_sandbox_phase(
         stderr = getattr(completed, "stderr", b"")
         returncode = getattr(completed, "returncode", None)
         diagnostic = {
+            1: "sandbox_worker_failed",
             125: "sandbox_docker_runtime_failed",
             126: "sandbox_exec_denied",
             127: "sandbox_command_missing",
             137: "sandbox_process_killed",
         }.get(returncode, "sandbox_process_failed")
+        if returncode == 1 and isinstance(stderr, bytes):
+            # Report only a standard Python exception class from the final
+            # traceback line; discard paths, messages, source and all values.
+            tail = stderr.decode("utf-8", errors="ignore").splitlines()[-1:] 
+            if tail:
+                match = re.match(r"^([A-Za-z][A-Za-z0-9_]*)(?::|$)", tail[0].strip())
+                allowed = {
+                    "AssertionError", "AttributeError", "ImportError", "KeyError",
+                    "NameError", "NotImplementedError", "OSError", "RuntimeError",
+                    "SyntaxError", "TypeError", "ValueError", "JSONDecodeError",
+                    "PermissionError", "FileNotFoundError", "ModuleNotFoundError",
+                }
+                if match and match.group(1) in allowed:
+                    diagnostic = "sandbox_worker_" + re.sub(r"(?<!^)(?=[A-Z])", "_", match.group(1)).lower()
         if isinstance(stderr, bytes):
             # Classify only known Docker/Python failure signatures. Never emit
             # arbitrary stderr because the general worker may handle private code.
