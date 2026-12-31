@@ -1,0 +1,177 @@
+name: Humshri infrastructure Reviewer offline contract tests
+
+# Trusted one-shot validation on public main. Private source is checked out by
+# exact SHA with read-only credentials and tested in a pinned networkless image.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/infrastructure-reviewer-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: infrastructure-reviewer-offline-tests
+  cancel-in-progress: false
+
+jobs:
+  offline-tests:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'push' &&
+      github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow configuration
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact one-shot source request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/infrastructure-reviewer-test-request.json").read_text(encoding="utf-8"))
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("Invalid infrastructure Reviewer test request shape.")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"infra-reviewer-tests-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("Invalid infrastructure Reviewer request ID.")
+          if not isinstance(request["enabled"], bool):
+              raise SystemExit("Infrastructure Reviewer enabled flag must be boolean.")
+          if request["enabled"] is False:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("run_tests=false\n")
+              print("Infrastructure Reviewer offline request is disabled; no private checkout or tests will run.")
+              raise SystemExit(0)
+          if not isinstance(request["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("Invalid exact private source SHA.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + request["source_sha"] + "\n")
+              output.write("run_tests=true\n")
+          print("Validated exact-source offline test request; inference and writes remain disabled.")
+          PY
+
+      - name: Checkout exact private source commit (read-only)
+        if: steps.request.outputs.run_tests == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify exact source pin
+        if: steps.request.outputs.run_tests == 'true'
+        id: source
+        shell: bash
+        working-directory: private-source
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [[ "$actual" != "$EXPECTED_SOURCE_SHA" ]]; then
+            echo "::error::Private source checkout did not match the requested SHA."
+            exit 1
+          fi
+          echo "sha=$actual" >> "$GITHUB_OUTPUT"
+          echo "Verified exact private source commit."
+
+      - name: Run isolated Reviewer contract tests in pinned networkless container
+        if: steps.request.outputs.run_tests == 'true'
+        id: tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          IMAGE="python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
+          docker pull --quiet "$IMAGE"
+          docker run -i --rm \
+            --network none \
+            --env PYTHONDONTWRITEBYTECODE=1 \
+            --env PYTHONNOUSERSITE=1 \
+            --env HOME=/tmp \
+            --env TMPDIR=/tmp \
+            --read-only \
+            --user 65532:65532 \
+            --cap-drop ALL \
+            --security-opt no-new-privileges \
+            --pids-limit 96 \
+            --memory 512m \
+            --cpus 1 \
+            --tmpfs /tmp:rw,noexec,nosuid,size=64m \
+            --mount "type=bind,src=$GITHUB_WORKSPACE/private-source,dst=/src,readonly" \
+            --workdir /src \
+            "$IMAGE" python3 - <<'PY'
+          import contextlib, io, pathlib, re, unittest
+
+          production = [
+              "tools/agent_runtime/infrastructure_reviewer_contract.py",
+              "tools/agent_runtime/infrastructure_task.py",
+              "tools/agent_runtime/secret_scanner.py",
+              "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+          ]
+          quiet = io.StringIO()
+          try:
+              with contextlib.redirect_stdout(quiet), contextlib.redirect_stderr(quiet):
+                  for name in production:
+                      source = pathlib.Path(name).read_text(encoding="utf-8")
+                      compile(source, name, "exec")
+                  suite = unittest.defaultTestLoader.discover(
+                      "tests/agent_runtime",
+                      pattern="test_infrastructure_reviewer_contract.py",
+                  )
+                  result = unittest.TextTestRunner(stream=quiet, verbosity=2).run(suite)
+          except BaseException as exc:
+              print("INFRA_REVIEWER_TEST_RESULT=ERROR")
+              print("INFRA_REVIEWER_TEST_ERROR_TYPE=" + type(exc).__name__)
+              raise SystemExit(1)
+
+          print("INFRA_REVIEWER_TESTS=" + str(result.testsRun))
+          print("INFRA_REVIEWER_FAILURES=" + str(len(result.failures)))
+          print("INFRA_REVIEWER_ERRORS=" + str(len(result.errors)))
+          print("INFRA_REVIEWER_SKIPPED=" + str(len(result.skipped)))
+          def safe_name(test):
+              name = getattr(test, "_testMethodName", None)
+              return name if isinstance(name, str) else type(test).__name__
+          for kind, rows in (("FAILED", result.failures), ("ERROR", result.errors)):
+              for test, trace in rows:
+                  print(kind + "_TEST=" + safe_name(test))
+                  lines = [line for line in trace.splitlines() if line.strip()]
+                  if lines:
+                      match = re.match(r"([A-Za-z_][A-Za-z0-9_.]*)(?::|$)", lines[-1].strip())
+                      if match:
+                          print(kind + "_TYPE=" + match.group(1))
+          if result.testsRun == 0 or not result.wasSuccessful():
+              print("INFRA_REVIEWER_TEST_RESULT=FAIL")
+              raise SystemExit(1)
+          print("INFRA_REVIEWER_TEST_RESULT=PASS")
+          PY
+
+      - name: Publish sanitized summary
+        if: always()
+        env:
+          SOURCE_SHA: ${{ steps.source.outputs.sha }}
+          TEST_OUTCOME: ${{ steps.tests.outcome }}
+        shell: bash
+        run: |
+          {
+            echo "## Infrastructure Reviewer offline contract validation"
+            echo
+            echo "- Exact private source SHA: ${SOURCE_SHA:-not checked out}"
+            echo "- Unit-test outcome: ${TEST_OUTCOME:-not started}"
+            echo "- Isolation: pinned container image, network disabled, read-only source, non-root, no credentials mounted."
+            echo "- No inference, lease, repository write, patch application, Android build, or APK."
+            echo "- Private source and raw test output are not published."
+          } >> "$GITHUB_STEP_SUMMARY"
