@@ -11,7 +11,7 @@ permissions:
 
 concurrency:
   group: humshri-live-inference-dry-run-20261231
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   live-dry-run:
