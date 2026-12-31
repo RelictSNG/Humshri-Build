@@ -187,8 +187,13 @@ def run_exact_task_draft(
     except Exception as exc:
         raise DraftRunnerError("exact infrastructure issue failed validation", diagnostic_code="task_intake_rejected") from exc
     if (task.get("issue_number") != issue_number or task.get("repository") != _REPOSITORY
-            or task.get("source_sha") != source_sha or task.get("domain") != "infrastructure"):
-        raise DraftRunnerError("exact task identity or source pin mismatch", diagnostic_code="task_identity_mismatch")
+            or task.get("source_sha") != source_sha or task.get("domain") != "infrastructure"
+            or "physical_device_test" not in task.get("external_gate_ids", [])):
+        raise DraftRunnerError("exact task identity, source pin, or physical-device gate mismatch", diagnostic_code="task_identity_mismatch")
+    try:
+        revalidate_issue(fetch_issue_response, task)
+    except Exception as exc:
+        raise DraftRunnerError("exact issue changed before Planner inference", diagnostic_code="task_stale_before_planner") from exc
 
     revalidate = None
     try:
@@ -205,10 +210,21 @@ def run_exact_task_draft(
         {"CLOUDFLARE_ACCOUNT_ID": account_id, "CLOUDFLARE_API_TOKEN": api_token},
         "@cf/ibm-granite/granite-4.0-h-micro",
     )
+    planner_calls = {"count": 0}
+    class OneShotPlannerModel:
+        def generate(self, messages: Any, *args: Any, **kwargs: Any) -> Any:
+            planner_calls["count"] += 1
+            if planner_calls["count"] != 1:
+                raise DraftRunnerError("Planner inference retry or duplicate call rejected", diagnostic_code="planner_call_limit")
+            return planner_model.generate(messages, *args, **kwargs)
     try:
-        plan = dict(plan_task(task, fetch_response=local_source_fetch, model=planner_model))
+        plan = dict(plan_task(task, fetch_response=local_source_fetch, model=OneShotPlannerModel()))
     except Exception as exc:
+        if isinstance(exc, DraftRunnerError):
+            raise
         raise DraftRunnerError("infrastructure Planner rejected the exact task", diagnostic_code="planner_rejected") from exc
+    if planner_calls["count"] != 1:
+        raise DraftRunnerError("Planner must make exactly one inference request", diagnostic_code="planner_call_limit")
     if (plan.get("issue_number") != issue_number or plan.get("source_sha") != source_sha
             or plan.get("decision") != "READY" or plan.get("task_fingerprint") is None):
         raise DraftRunnerError("Planner did not return READY for the exact task", diagnostic_code="planner_not_ready")
@@ -261,7 +277,7 @@ def run_exact_task_draft(
         raise DraftRunnerError("draft-only host pipeline rejected the task", diagnostic_code="host_pipeline_rejected") from exc
 
     publication = result.get("publication")
-    if (calls != {"developer": 1, "reviewer": 1}
+    if (planner_calls["count"] != 1 or calls != {"developer": 1, "reviewer": 1}
             or result.get("status") != "draft_ready"
             or result.get("candidate_review_approved") is not True
             or result.get("task_acceptance_complete") is not False
@@ -276,6 +292,7 @@ def run_exact_task_draft(
         "issue_number": issue_number,
         "source_sha": source_sha,
         "planner_decision": "READY",
+        "planner_inference_calls": planner_calls["count"],
         "developer_inference_calls": calls["developer"],
         "reviewer_inference_calls": calls["reviewer"],
         "candidate_tests_run": result.get("candidate_tests_run"),
@@ -285,5 +302,5 @@ def run_exact_task_draft(
         "draft": True,
         "auto_merge": False,
         "task_acceptance_complete": False,
-        "pending_external_gate_ids": ["physical_device_test"],
+        "pending_external_gate_ids": list(task.get("external_gate_ids", [])),
     }
