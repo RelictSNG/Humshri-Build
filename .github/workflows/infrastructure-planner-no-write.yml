@@ -20,7 +20,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       github.event_name == 'push' &&
       github.run_attempt == 1 &&
-      vars.HUMSHRI_AGENT_PIPELINE_ENABLED != 'true'
+      true
     runs-on: ubuntu-latest
     timeout-minutes: 12
     permissions:
@@ -58,6 +58,8 @@ jobs:
               raise SystemExit("Explicit zero-cost approval is missing; inference is disabled.")
           if request["source_sha"] != pin.get("source_sha") or pin.get("source_ref") != "main":
               raise SystemExit("Infrastructure Planner request does not match the reviewed private main pin.")
+          if pin.get("execute") is not False:
+              raise SystemExit("Full agent pipeline request must remain disabled during isolated Planner execution.")
           if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Infrastructure Planner private source SHA is malformed.")
           run = request["enabled"] and request["zero_cost_confirmed"]
