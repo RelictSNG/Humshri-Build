@@ -1431,8 +1431,11 @@ def run_checked_out_source_pipeline(
                         or type(result.get("schema_version")) is not int or result["schema_version"] != 1
                         or result.get("phase") != "attest-publish"
                         or not isinstance(result.get("attestation"), Mapping)
-                        or not isinstance(result.get("publication"), Mapping)):
-                    raise HostBoundaryError("Attestor and Draft Publisher result is malformed",
+                        or not isinstance(result.get("publication"), Mapping)
+                        or result["publication"].get("attestation_sha256") != result["attestation"].get("attestation_sha256")
+                        or result["publication"].get("draft") is not True
+                        or result["publication"].get("auto_merge") is not False):
+                    raise HostBoundaryError("Attestor and Draft Publisher result is malformed or unbound",
                                             safe_diagnostic_code="attestor_publisher_result_invalid")
                 return dict(result["publication"])
         return run_proposal_pipeline(
