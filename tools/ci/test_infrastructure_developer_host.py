@@ -75,7 +75,6 @@ def proposal_result(task, plan):
         "external_gate_ids": task["external_gate_ids"],
         "scope_paths": plan["scope_paths"],
         "source_paths": plan["source_paths"],
-        "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
         "source_manifest": manifest,
         "source_manifest_sha256": digest(sorted(manifest, key=lambda row: row["path"])),
         "patch": patch,
