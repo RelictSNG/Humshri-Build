@@ -96,6 +96,7 @@ class SandboxCommandTests(unittest.TestCase):
             command = captured["command"]
             joined = " ".join(command)
             self.assertEqual(result, {"ok": True, "result": {"phase": "request"}})
+            self.assertIn("--interactive", command)
             self.assertIn("--network", command)
             self.assertEqual(command[command.index("--network") + 1], "none")
             for required in ("--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
