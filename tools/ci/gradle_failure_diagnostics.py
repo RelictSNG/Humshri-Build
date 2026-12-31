@@ -103,14 +103,14 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
         # on the same physical log line. Keep only the compiler diagnostic.
         # Keep the primary diagnostic, then allow only compiler-rendered candidate
         # signatures from continuation lines. Never include source excerpts.
-        logical_parts = raw_line.split(r"\\n")
+        logical_parts = raw_line.split(r"\n")
         continuation = logical_parts[1:]
         if not continuation:
             physical_lines = text.splitlines()
             line_index = physical_lines.index(raw_line) if raw_line in physical_lines else -1
             if line_index >= 0:
                 continuation = physical_lines[line_index + 1:line_index + 8]
-        message = message.split(r"\\n", maxsplit=1)[0].strip()
+        message = message.split(r"\n", maxsplit=1)[0].strip()
         if not message or not re.search(
             r"unresolved reference|type mismatch|overload resolution|overrides nothing|"
             r"no value passed|cannot infer|not enough information|error:",
