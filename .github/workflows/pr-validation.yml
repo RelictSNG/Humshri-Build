@@ -296,6 +296,7 @@ jobs:
           if [[ -z "\${SOURCE_READ_TOKEN:-}" ]]; then
             echo "authorized=false" >> "$GITHUB_OUTPUT"
             echo "http_status=missing" >> "$GITHUB_OUTPUT"
+            echo "PRIVATE_SOURCE_READ_HTTP_STATUS=missing" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           status="$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' \
@@ -309,6 +310,7 @@ jobs:
             echo "authorized=false" >> "$GITHUB_OUTPUT"
           fi
           echo "http_status=$status" >> "$GITHUB_OUTPUT"
+          echo "PRIVATE_SOURCE_READ_HTTP_STATUS=$status" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Checkout exact private source commit
         if: steps.source-auth.outputs.authorized == 'true'
@@ -351,5 +353,5 @@ jobs:
       - name: Record read-only source access blocker
         if: steps.source-auth.outputs.authorized != 'true'
         shell: bash
-        run: echo "PRIVATE_SOURCE_HANDOFF=BLOCKED_READ_ONLY_ACCESS_${{ steps.source-auth.outputs.http_status }}" >> "$GITHUB_STEP_SUMMARY"
+        run: echo "PRIVATE_SOURCE_HANDOFF=BLOCKED_READ_ONLY_ACCESS" >> "$GITHUB_STEP_SUMMARY"
 
