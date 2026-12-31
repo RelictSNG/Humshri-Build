@@ -1,4 +1,5 @@
 name: Humshri Repository Guardian
+# Project preflight and projection contract coverage is included in this trusted offline suite.
 
 on:
   pull_request:
@@ -11,6 +12,9 @@ on:
       - "tests/test_repository_guardian.py"
       - "tests/test_gradle_failure_diagnostics.py"
       - "tools/ci/gradle_failure_diagnostics.py"
+      - "tools/project_dispatcher_preflight.py"
+      - "tests/test_project_dispatcher_preflight.py"
+      - ".github/workflows/project-dispatcher-preflight.yml"
       - ".github/workflows/public-agent-pipeline.yml"
   push:
     branches: [main]

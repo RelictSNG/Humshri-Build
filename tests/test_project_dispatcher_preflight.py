@@ -51,6 +51,7 @@ def draft_item(item_id, pointer, status="Ready"):
 def registry_snapshot(issue_number=47):
     return {
         "schema_version": 1,
+        "source_commit_sha": "6445c149d540585e34c8ef43b841fde22c102081",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
@@ -238,6 +239,19 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
     def test_validated_snapshot_is_idempotently_validatable(self):
         validated = validate_registry_snapshot(registry_snapshot())
         self.assertEqual(validate_registry_snapshot(validated), validated)
+
+    def test_registry_snapshot_requires_exact_private_source_commit(self):
+        invalid = registry_snapshot()
+        invalid["source_commit_sha"] = "f" * 40
+        with self.assertRaises(DispatcherPreflightError) as caught:
+            validate_registry_snapshot(invalid)
+        self.assertEqual(caught.exception.code, "registry_source_commit_sha_mismatch")
+
+        invalid = registry_snapshot()
+        del invalid["source_commit_sha"]
+        with self.assertRaises(DispatcherPreflightError) as caught:
+            validate_registry_snapshot(invalid)
+        self.assertEqual(caught.exception.code, "registry_snapshot_schema_invalid")
 
     def test_invalid_registry_snapshot_fails_closed(self):
         invalid = registry_snapshot()

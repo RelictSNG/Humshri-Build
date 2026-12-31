@@ -36,6 +36,7 @@ LIFECYCLE_OPTIONS = {
     "Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"
 }
 EXPECTED_BASELINE_REF = "ci/humshri-0045-baseline"
+EXPECTED_PRIVATE_SOURCE_SHA = "6445c149d540585e34c8ef43b841fde22c102081"
 EXPECTED_REGISTRY_PATH = "PROJECT_MEMORY/PATCH_BACKLOG.md"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
@@ -94,13 +95,15 @@ def read_canonical_issue_state(token: str, issue_number: int) -> str:
 def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
     """Validate the sanitized snapshot emitted by the pinned private-source helper."""
     expected = {
-        "schema_version", "baseline_ref", "baseline_commit_sha", "registry_path",
+        "schema_version", "source_commit_sha", "baseline_ref", "baseline_commit_sha", "registry_path",
         "registry_blob_sha", "eligible_task_count", "eligible_tasks",
     }
     if not isinstance(snapshot, dict) or set(snapshot) != expected:
         raise DispatcherPreflightError("registry_snapshot_schema_invalid")
     if type(snapshot["schema_version"]) is not int or snapshot["schema_version"] != 1:
         raise DispatcherPreflightError("registry_snapshot_version_invalid")
+    if snapshot["source_commit_sha"] != EXPECTED_PRIVATE_SOURCE_SHA:
+        raise DispatcherPreflightError("registry_source_commit_sha_mismatch")
     if snapshot["baseline_ref"] != EXPECTED_BASELINE_REF:
         raise DispatcherPreflightError("registry_baseline_ref_mismatch")
     if snapshot["registry_path"] != EXPECTED_REGISTRY_PATH:
@@ -173,6 +176,7 @@ def validate_registry_snapshot(snapshot: Any) -> dict[str, Any]:
         })
     return {
         "schema_version": 1,
+        "source_commit_sha": EXPECTED_PRIVATE_SOURCE_SHA,
         "baseline_ref": EXPECTED_BASELINE_REF,
         "baseline_commit_sha": snapshot["baseline_commit_sha"],
         "registry_path": EXPECTED_REGISTRY_PATH,
