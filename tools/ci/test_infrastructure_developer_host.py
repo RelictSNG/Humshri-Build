@@ -271,6 +271,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
             command = captured["command"]
             joined = " ".join(command)
             self.assertEqual(result["exit_code"], 0)
+            self.assertEqual(result["tests_run"], 21)
             self.assertEqual(result["test_registry_id"], "infra-reviewer-contract-v1")
             self.assertEqual(result["container_image_digest"], PINNED_PYTHON_IMAGE.rsplit("@", 1)[1])
             self.assertEqual(result["network_disabled"], True)
@@ -350,6 +351,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
                 image=PINNED_PYTHON_IMAGE,
             )
             self.assertEqual(result["exit_code"], 0)
+            self.assertEqual(result["tests_run"], 1)
             self.assertEqual(result["candidate_snapshot_sha256"], digest)
             self.assertEqual(result["network_disabled"], True)
             self.assertEqual(result["candidate_mount_read_only"], True)
