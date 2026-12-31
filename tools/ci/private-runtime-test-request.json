@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
   "source_repository": "RelictSNG/Humshri-GPT",
-  "source_ref": "main",
-  "source_sha": "fa0b989313a7e6fca9f573d2a6b983c32c1f8005"
+  "source_ref": "validation/hum047-publisher-fetcher",
+  "source_sha": "87a159c8b41304b5d2536cf04168849e39c521f3"
 }
