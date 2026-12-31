@@ -123,6 +123,7 @@ jobs:
               "tools/agent_runtime/infrastructure_issue_intake.py",
               "tools/agent_runtime/infrastructure_planner.py",
               "tools/agent_runtime/infrastructure_developer.py",
+              "tools/agent_runtime/infrastructure_developer_sandbox.py",
               "tools/agent_runtime/infrastructure_patch_validator.py",
               "tools/agent_runtime/run_infrastructure_developer.py",
               "tools/agent_runtime/github_issue_intake.py",
@@ -140,6 +141,7 @@ jobs:
               "test_infrastructure_issue_intake.py",
               "test_infrastructure_planner.py",
               "test_infrastructure_developer.py",
+              "test_infrastructure_developer_sandbox.py",
           ]
           quiet = io.StringIO()
           try:
