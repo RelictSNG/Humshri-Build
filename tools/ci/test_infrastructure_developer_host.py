@@ -528,7 +528,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             source_sha = self._source(root)
-            content = "import unittest\\nclass ManifestTests(unittest.TestCase):\\n    def test_manifest(self): self.assertTrue(True)\\n"
+            content = "import unittest\nclass ManifestTests(unittest.TestCase):\n    def test_manifest(self): self.assertTrue(True)\n"
             raw = content.encode("utf-8")
             candidate = [{
                 "path": "tests/agent_runtime/test_infrastructure_task.py",
@@ -539,7 +539,7 @@ class CandidateTestRunnerTests(unittest.TestCase):
             captured = {}
             def fake_runner(command, **kwargs):
                 captured["command"] = command
-                return subprocess.CompletedProcess(command, 0, stdout=b"Ran 8 tests\\nOK\\n", stderr=b"")
+                return subprocess.CompletedProcess(command, 0, stdout=b"Ran 8 tests\nOK\n", stderr=b"")
             result = run_candidate_test_suite(
                 root, source_sha, candidate, snapshot_digest,
                 image=PINNED_PYTHON_IMAGE, runner=fake_runner,
@@ -815,8 +815,8 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             root = Path(temporary)
             (root / "tools/agent_runtime").mkdir(parents=True)
             (root / "tests/agent_runtime").mkdir(parents=True)
-            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\\n", encoding="utf-8")
-            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\\n", encoding="utf-8")
+            (root / "tools/agent_runtime/read.py").write_text("PINNED = 1\n", encoding="utf-8")
+            (root / "tests/agent_runtime/write.py").write_text("VALUE = 1\n", encoding="utf-8")
             large_path = root / "tests/agent_runtime/large.py"
             large_path.write_bytes(b"x" * (128 * 1024 + 1))
             self._git(root, "init", "-b", "main")
