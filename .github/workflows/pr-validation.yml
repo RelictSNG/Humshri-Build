@@ -136,7 +136,7 @@ jobs:
           for required in (
               "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'",
               "repository: RelictSNG/Humshri-GPT",
-              "ref: cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe",
+              "ref: 3235b4352be44a6caed15c1a8b0e97b9db989ad1",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
               "persist-credentials: false",
               "PRIVATE_SOURCE_HANDOFF",
@@ -322,7 +322,7 @@ jobs:
             --header "Authorization: Bearer $SOURCE_READ_TOKEN" \
             --header "Accept: application/vnd.github+json" \
             --header "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/RelictSNG/Humshri-GPT/contents/tools/agent_runtime/infrastructure_developer_sandbox.py?ref=cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe")"
+            "https://api.github.com/repos/RelictSNG/Humshri-GPT/contents/tools/agent_runtime/infrastructure_developer_sandbox.py?ref=3235b4352be44a6caed15c1a8b0e97b9db989ad1")"
           if [[ "$status" == "200" ]]; then
             echo "authorized=true" >> "$GITHUB_OUTPUT"
           else
@@ -336,7 +336,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe
+          ref: 3235b4352be44a6caed15c1a8b0e97b9db989ad1
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
@@ -354,7 +354,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(git -C private-source rev-parse HEAD)" = "cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe"
+          test "$(git -C private-source rev-parse HEAD)" = "3235b4352be44a6caed15c1a8b0e97b9db989ad1"
           test "$(git -C private-source rev-parse HEAD:tools/agent_runtime/infrastructure_developer_sandbox.py)" = "eff910c1c6caff1ed8779e50cd7b4c39185016b2"
           python --version
           docker version
