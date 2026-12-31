@@ -1,0 +1,123 @@
+name: Private Project ledger CAS offline tests
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/project-ledger-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: project-ledger-cas-offline-tests
+  cancel-in-progress: false
+
+jobs:
+  offline-tests:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted public workflow
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate exact-source test request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          value = json.loads(Path("tools/ci/project-ledger-test-request.json").read_text(encoding="utf-8"))
+          if not isinstance(value, dict) or set(value) != {"request_id", "enabled", "source_sha"}:
+              raise SystemExit("Invalid test request schema.")
+          if not isinstance(value["request_id"], str) or not re.fullmatch(r"project-ledger-tests-[a-z0-9-]{8,64}", value["request_id"]):
+              raise SystemExit("Invalid test request ID.")
+          if type(value["enabled"]) is not bool:
+              raise SystemExit("Invalid enabled flag.")
+          if not value["enabled"]:
+              print("Request disabled; no private checkout or tests.")
+              raise SystemExit(0)
+          if not isinstance(value["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", value["source_sha"]):
+              raise SystemExit("Invalid exact private source SHA.")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + value["source_sha"] + "\n")
+              output.write("run_tests=true\n")
+          PY
+
+      - name: Checkout exact private source (read-only)
+        if: steps.request.outputs.run_tests == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify source and run isolated ledger tests
+        if: steps.request.outputs.run_tests == 'true'
+        shell: bash
+        working-directory: private-source
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          PYTHONDONTWRITEBYTECODE: "1"
+          PYTHONNOUSERSITE: "1"
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          python3 - <<'PY'
+          import contextlib, io, pathlib, unittest
+          paths = [
+              "tools/agent_runtime/agent_lease.py",
+              "tools/agent_runtime/project_baseline.py",
+              "tools/agent_runtime/project_reconciliation_ledger.py",
+              "tools/agent_runtime/project_reconciliation_store.py",
+              "tests/agent_runtime/test_project_reconciliation_ledger.py",
+              "tests/agent_runtime/test_project_reconciliation_store.py",
+          ]
+          for path in paths:
+              source = pathlib.Path(path).read_text(encoding="utf-8")
+              compile(source, path, "exec")
+          suite = unittest.TestSuite([
+              unittest.defaultTestLoader.discover(
+                  "tests/agent_runtime", pattern="test_project_reconciliation_ledger.py"
+              ),
+              unittest.defaultTestLoader.discover(
+                  "tests/agent_runtime", pattern="test_project_reconciliation_store.py"
+              ),
+          ])
+          stream = io.StringIO()
+          result = unittest.TextTestRunner(stream=stream, verbosity=2).run(suite)
+          print("PROJECT_LEDGER_TESTS=" + str(result.testsRun))
+          print("PROJECT_LEDGER_FAILURES=" + str(len(result.failures)))
+          print("PROJECT_LEDGER_ERRORS=" + str(len(result.errors)))
+          if not result.wasSuccessful() or result.testsRun == 0:
+              print("PROJECT_LEDGER_RESULT=FAIL")
+              raise SystemExit(1)
+          print("PROJECT_LEDGER_RESULT=PASS")
+          PY
+
+      - name: Sanitized summary
+        if: always()
+        shell: bash
+        env:
+          SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          TEST_OUTCOME: ${{ job.status }}
+        run: |
+          {
+            echo "## Private Project ledger CAS tests"
+            echo
+            echo "- Exact private source: ${SOURCE_SHA:-not checked out}"
+            echo "- Job outcome: ${TEST_OUTCOME}"
+            echo "- Scope: Project reconciliation ledger contract and CAS store tests only."
+            echo "- No inference, state writes, Project mutations, task execution, or Android build."
+          } >> "$GITHUB_STEP_SUMMARY"
