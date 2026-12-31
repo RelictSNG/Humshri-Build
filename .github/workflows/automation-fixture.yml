@@ -154,7 +154,7 @@ jobs:
           set -euo pipefail
           docker pull "$PYTHON_IMAGE" >/dev/null
 
-      - name: Classify private diff Android smoke scope (without invoking Android build)
+      - name: Confirm private automation diff skips Android smoke
         shell: bash
         env:
           PRIVATE_BASE_SHA: ${{ steps.request.outputs.private_base_sha }}
