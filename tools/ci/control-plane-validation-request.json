@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-after-attestor-publisher-split-20261231",
+  "request_id": "validate-private-main-after-test-registry-20270101",
   "source_ref": "main",
-  "expected_sha": "ceaed26326674cfb2d1057a2689c99d9cb47c4bb",
+  "expected_sha": "cb3ead09b3f61d4e381e5515df81bca99a5206e5",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after separate Attestor and Draft Publisher worker phases; networkless full Python suite, no inference or writes."
+  "reason": "Validate exact private main after candidate test command and source-closure evidence updates; full offline suite only, no inference or writes."
 }
