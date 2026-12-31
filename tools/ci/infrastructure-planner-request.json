@@ -1,6 +1,6 @@
 {
-  "request_id": "infra-planner-live-task-388-20261231",
-  "enabled": true,
-  "zero_cost_confirmed": true,
+  "request_id": "infra-planner-disabled-after-parser-fix-20261231",
+  "enabled": false,
+  "zero_cost_confirmed": false,
   "source_sha": "987caaaae78805a94d65329c0020fe331c5e04be"
 }
