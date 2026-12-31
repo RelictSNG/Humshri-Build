@@ -561,12 +561,27 @@ def _read_pinned_git_blob(root: Path, source_sha: str, relative: str) -> tuple[b
         blob_sha = blob
         if not re.fullmatch(r"[0-9a-f]{40}", blob_sha):
             raise OSError("pinned blob identity is invalid")
+        size_result = subprocess.run(
+            ["git", "-C", str(root), "cat-file", "-s", blob_sha],
+            capture_output=True, timeout=10, check=False,
+        )
+        if size_result.returncode != 0:
+            raise OSError("pinned blob size lookup failed")
+        size_text = size_result.stdout.decode("ascii").strip()
+        if not re.fullmatch(r"[0-9]{1,20}", size_text):
+            raise OSError("pinned blob size is invalid")
+        blob_size = int(size_text)
+        if blob_size > _MAX_SOURCE_FILE_BYTES:
+            raise HostBoundaryError(
+                "pinned source blob exceeds the per-file byte limit",
+                safe_diagnostic_code="source_blob_too_large",
+            )
         content = subprocess.run(
             ["git", "-C", str(root), "cat-file", "blob", blob_sha],
             capture_output=True, timeout=10, check=False,
         )
-        if content.returncode != 0:
-            raise OSError("pinned blob read failed")
+        if content.returncode != 0 or len(content.stdout) != blob_size:
+            raise OSError("pinned blob read failed or returned an unexpected size")
         return content.stdout, blob_sha
     except (OSError, UnicodeError, ValueError, subprocess.SubprocessError) as exc:
         raise HostBoundaryError("pinned Git source object is unavailable",
