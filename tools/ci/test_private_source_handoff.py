@@ -226,8 +226,8 @@ def main():
         private_root, source_sha, candidate_files, candidate_digest,
         registry_id="infra-reviewer-contract-v1", image=IMAGE,
     )
-    if candidate_test_result.get("tests_run") != 21:
-        raise SystemExit("candidate Reviewer contract suite returned an unexpected test count")
+    if candidate_test_result.get("tests_run") != 23:
+        raise SystemExit("candidate Reviewer contract suite returned an unexpected test count (expected 23)")
 
     # Exercise the merged private Reviewer worker with the exact host-built
     # evidence envelope and synthetic Reviewer output. This path has no sink.
