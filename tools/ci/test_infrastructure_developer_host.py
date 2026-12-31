@@ -1075,8 +1075,8 @@ class ProposalPipelineTests(unittest.TestCase):
             self.task, self.plan, self.files, sandbox=self._sandbox(events),
             infer=infer, revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
         )
-        self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
-                                  "sandbox-response", "sandbox-candidate", "reviewer-gate",
+        self.assertEqual(events, ["revalidate", "sandbox-request", "revalidate", "infer", "revalidate",
+                                  "sandbox-response", "sandbox-candidate", "revalidate", "reviewer-gate",
                                   "revalidate", "store"])
         self.assertEqual(len(stored), 1)
         self.assertEqual(result["status"], "stored")
@@ -1208,7 +1208,7 @@ class ProposalPipelineTests(unittest.TestCase):
 
     def test_stale_after_inference_prevents_sink(self):
         events = []
-        checks = iter([True, False])
+        checks = iter([True, True, False])
         def revalidate(task, plan):
             events.append("revalidate")
             return next(checks)
@@ -1222,6 +1222,59 @@ class ProposalPipelineTests(unittest.TestCase):
                 },
                 revalidate=revalidate, store=lambda proposal: events.append("store"),
             )
+        self.assertNotIn("store", events)
+
+    def test_stale_before_reviewer_prevents_reviewer_and_publisher(self):
+        events = []
+        checks = iter([True, True, True, False])
+        def revalidate(*_):
+            events.append("revalidate")
+            return next(checks)
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+                reviewer_gate=lambda *_: events.append("reviewer"),
+                draft_publisher=lambda *_: events.append("publisher"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
+        self.assertNotIn("reviewer", events)
+        self.assertNotIn("publisher", events)
+        self.assertNotIn("store", events)
+
+    def test_stale_before_attestor_and_draft_publisher_prevents_publication(self):
+        events = []
+        checks = iter([True, True, True, True, False])
+        def revalidate(*_):
+            events.append("revalidate")
+            return next(checks)
+        def reviewer_gate(*_):
+            events.append("reviewer")
+            return {
+                "status": "candidate_review_approved", "reviewer_envelope_sha256": "a" * 64,
+                "review_sha256": "b" * 64, "criterion_coverage": [],
+                "candidate_tests_run": 21,
+                "reviewer_input_envelope": {"candidate_snapshot_sha256": "c" * 64},
+                "reviewer_result": {"phase": "reviewer-result"}, "test_evidence": {"exit_code": 0},
+            }
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: {
+                    "schema_version": 1, "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+                reviewer_gate=reviewer_gate,
+                draft_publisher=lambda *_: events.append("publisher"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
+        self.assertIn("reviewer", events)
+        self.assertNotIn("publisher", events)
         self.assertNotIn("store", events)
 
     def test_inference_failure_is_not_retried_and_never_stores(self):
