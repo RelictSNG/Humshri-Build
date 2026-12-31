@@ -1,0 +1,96 @@
+name: Initialize private Project reconciliation ledger (one-shot)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/project-ledger-initialize-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-private-project-ledger-initialize
+  cancel-in-progress: false
+
+jobs:
+  initialize:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout trusted Build source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate explicit one-shot initialization request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/project-ledger-initialize-request.json").read_text(encoding="utf-8"))
+          pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+          expected = {"request_id", "enabled", "source_sha", "schema_fingerprint"}
+          if not isinstance(request, dict) or set(request) != expected:
+              raise SystemExit("PROJECT_LEDGER_INIT_REQUEST_SCHEMA_INVALID")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"project-ledger-init-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("PROJECT_LEDGER_INIT_REQUEST_ID_INVALID")
+          if type(request["enabled"]) is not bool:
+              raise SystemExit("PROJECT_LEDGER_INIT_ENABLED_INVALID")
+          if request["source_sha"] != pipeline.get("source_sha") or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+              raise SystemExit("PROJECT_LEDGER_INIT_SOURCE_PIN_MISMATCH")
+          if not isinstance(request["schema_fingerprint"], str) or not re.fullmatch(r"[0-9a-f]{64}", request["schema_fingerprint"]):
+              raise SystemExit("PROJECT_LEDGER_INIT_SCHEMA_FINGERPRINT_INVALID")
+          if request["enabled"]:
+              with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                  output.write("run_initialize=true\n")
+                  output.write("source_sha=" + request["source_sha"] + "\n")
+                  output.write("schema_fingerprint=" + request["schema_fingerprint"] + "\n")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write("## Private Project ledger initialization\n\n")
+                  summary.write("- Exact source and Project schema fingerprints are pinned.\n")
+                  summary.write("- Only the private agent-state ledger may be initialized.\n")
+                  summary.write("- Project lifecycle fields are read-only; no agent or model stage runs.\n")
+          PY
+
+      - name: Checkout exact private runtime source (read-only)
+        if: steps.request.outputs.run_initialize == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Set up Python
+        if: steps.request.outputs.run_initialize == 'true'
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+          cache: ""
+
+      - name: Initialize and verify private ledger (Project read-only)
+        if: steps.request.outputs.run_initialize == 'true'
+        env:
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          EXPECTED_PROJECT_SCHEMA_FINGERPRINT: ${{ steps.request.outputs.schema_fingerprint }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_REF: ${{ github.ref }}
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_PRIVATE_SOURCE_SHA"
+          python3 tools/ci/initialize_private_project_ledger.py | tee "$RUNNER_TEMP/project-ledger-initialize.log"
+          cat "$RUNNER_TEMP/project-ledger-initialize.log" >> "$GITHUB_STEP_SUMMARY"
