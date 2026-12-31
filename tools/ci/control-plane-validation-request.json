@@ -1,7 +1,7 @@
 {
   "request_id": "validate-hum047-publisher-write-base-merged-20261231",
   "source_ref": "main",
-  "expected_sha": "a36d810d64c7e36d6f1d864621f14ebc1e52643b",
+  "expected_sha": "7e6b710acbf388dfbd790a03318283f541cd780c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "4791a28af9ef476d3ef1875c982ab3b8f52727ed",
   "suite": "full-python-agent-and-project-state-tests",
