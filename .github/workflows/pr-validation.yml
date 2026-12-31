@@ -45,7 +45,11 @@ jobs:
           else
             echo "android_changed=false" >> "$GITHUB_OUTPUT"
           fi
-          if grep -Eq '^(tools/ci/infrastructure_developer_host[.]py|tools/ci/test_infrastructure_developer_host[.]py|[.]github/workflows/pr-validation[.]yml)
+          if grep -Eq '^(tools/ci/infrastructure_developer_host[.]py|tools/ci/test_infrastructure_developer_host[.]py|[.]github/workflows/pr-validation[.]yml)$' <<<"$changed_files"; then
+            echo "host_boundary_changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "host_boundary_changed=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Prepare pinned Python sandbox runtime
         if: steps.android-changes.outputs.host_boundary_changed == 'true'
