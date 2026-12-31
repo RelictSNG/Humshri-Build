@@ -195,8 +195,16 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
     scope = proposal.get("scope_paths")
     sources = proposal.get("source_paths")
     patch = proposal.get("patch")
-    if not isinstance(manifest, list) or not 1 <= len(manifest) <= 12 or not isinstance(scope, list) or not isinstance(sources, list):
-        raise HostBoundaryError("sandbox proposal manifest or paths are invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    if (not isinstance(manifest, list) or not 1 <= len(manifest) <= 12
+            or not isinstance(scope, list) or not isinstance(sources, list)
+            or not isinstance(patch, str) or not patch):
+        raise HostBoundaryError("sandbox proposal manifest, paths, or patch are invalid", safe_diagnostic_code="sandbox_proposal_invalid")
+    try:
+        patch_raw = patch.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise HostBoundaryError("sandbox patch is not valid UTF-8", safe_diagnostic_code="sandbox_proposal_invalid") from exc
+    if len(patch_raw) > 256 * 1024:
+        raise HostBoundaryError("sandbox patch exceeds the host byte limit", safe_diagnostic_code="sandbox_proposal_invalid")
     manifest_paths = []
     for row in manifest:
         if (not isinstance(row, Mapping) or set(row) != {"path", "blob_sha", "sha256", "size"}
@@ -222,12 +230,11 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
             or proposal.get("scope_paths") != sorted(plan.get("scope_paths", []))
             or proposal.get("source_paths") != sorted(plan.get("source_paths", []))
             or proposal.get("source_manifest_sha256") != manifest_digest
-            or proposal.get("patch_sha256") != hashlib.sha256(patch.encode("utf-8")).hexdigest()
+            or proposal.get("patch_sha256") != hashlib.sha256(patch_raw).hexdigest()
             or _sha256(dict(proposal)) != proposal_digest
             or proposal.get("applied") is not False
             or proposal.get("commands_run") is not False
             or proposal.get("tests_run") is not False
-            or not isinstance(patch, str) or not patch or len(patch.encode("utf-8")) > 256 * 1024
             or not isinstance(proposal.get("validation"), Mapping)):
         raise HostBoundaryError("sandbox proposal identity or no-write contract is invalid", safe_diagnostic_code="sandbox_proposal_identity_invalid")
     return proposal, proposal_digest
