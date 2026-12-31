@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-infrastructure-revalidation-pr390-20261231",
-  "source_ref": "validation/infrastructure-issue-revalidation-r3-20261231",
-  "expected_sha": "8d14d119a899ddb90d4fd8ec1a7a2989d108c066",
+  "request_id": "validate-private-main-after-infrastructure-revalidation-pr390-20261231",
+  "source_ref": "main",
+  "expected_sha": "cb9bde58f1a8d65701933baaae2d647fe36837f3",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Run the full networkless private control-plane Python suite against the final corrected exact PR #390 source; no inference or writes."
+  "reason": "Validate exact merged private main after PR #390 read-only issue revalidation; networkless full Python suite, no inference or writes."
 }
