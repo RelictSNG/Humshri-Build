@@ -577,8 +577,9 @@ def run_proposal_pipeline(
     infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
     store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
-) -> dict[str, str]:
-    """Build request, infer once on host, validate in sandbox, then privately store."""
+    reviewer_gate: Callable[[Mapping[str, Any], Mapping[str, Any], Mapping[str, Any], list[Mapping[str, Any]]], Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Build, validate, test, review and only then privately store a proposal."""
     if not all(callable(fn) for fn in (sandbox, infer, revalidate, store)):
         raise HostBoundaryError("host adapters are incomplete", safe_diagnostic_code="host_adapter_missing")
     if not isinstance(task, Mapping) or not isinstance(plan, Mapping) or not isinstance(files, list):
@@ -639,11 +640,36 @@ def run_proposal_pipeline(
     }
     try:
         candidate_result = sandbox(candidate_envelope)
-        _validate_candidate_snapshot(candidate_result, proposal, plan)
+        candidate_rows = _validate_candidate_snapshot(candidate_result, proposal, plan)
     except HostBoundaryError:
         raise
     except Exception as exc:
         raise HostBoundaryError("sandbox candidate phase failed", safe_diagnostic_code="sandbox_candidate_failed") from exc
+
+    if not callable(reviewer_gate):
+        raise HostBoundaryError("Reviewer approval is required before private storage",
+                                safe_diagnostic_code="reviewer_adapter_missing")
+    try:
+        reviewer_result = reviewer_gate(task, plan, proposal, candidate_rows)
+    except HostBoundaryError:
+        raise
+    except Exception as exc:
+        raise HostBoundaryError("Reviewer gate failed; proposal was not stored",
+                                safe_diagnostic_code="reviewer_gate_failed") from exc
+    if (not isinstance(reviewer_result, Mapping)
+            or set(reviewer_result) != {"status", "reviewer_envelope_sha256", "review_sha256",
+                                        "criterion_coverage", "candidate_tests_run"}
+            or reviewer_result.get("status") != "approved"
+            or not isinstance(reviewer_result.get("reviewer_envelope_sha256"), str)
+            or not _SHA256.fullmatch(reviewer_result["reviewer_envelope_sha256"])
+            or not isinstance(reviewer_result.get("review_sha256"), str)
+            or not _SHA256.fullmatch(reviewer_result["review_sha256"])
+            or not isinstance(reviewer_result.get("criterion_coverage"), list)
+            or len(reviewer_result["criterion_coverage"]) != len(task.get("acceptance_criteria", []))
+            or type(reviewer_result.get("candidate_tests_run")) is not int
+            or reviewer_result["candidate_tests_run"] < 1):
+        raise HostBoundaryError("Reviewer approval receipt is invalid; proposal was not stored",
+                                safe_diagnostic_code="reviewer_receipt_invalid")
 
     try:
         fresh_before_store = revalidate(task, plan)
@@ -660,7 +686,13 @@ def run_proposal_pipeline(
             or not isinstance(receipt.get("receipt_id"), str)
             or not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", receipt["receipt_id"])):
         raise HostBoundaryError("private proposal receipt is invalid", safe_diagnostic_code="proposal_sink_receipt_invalid")
-    return {"status": "stored", "receipt_id": receipt["receipt_id"], "proposal_sha256": proposal_digest}
+    return {
+        "status": "stored", "receipt_id": receipt["receipt_id"],
+        "proposal_sha256": proposal_digest,
+        "reviewer_envelope_sha256": reviewer_result["reviewer_envelope_sha256"],
+        "review_sha256": reviewer_result["review_sha256"],
+        "candidate_tests_run": reviewer_result["candidate_tests_run"],
+    }
 
 
 _SOURCE_ROOTS = ("tools/agent_runtime/", "tools/agent_protocol/", "tests/agent_runtime/",
@@ -843,6 +875,7 @@ _CANDIDATE_TEST_REGISTRY = {
             "tools/agent_runtime/infrastructure_task.py",
             "tools/agent_runtime/secret_scanner.py",
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         ),
     },
 }
