@@ -26,11 +26,11 @@ def digest(value):
     return hashlib.sha256(canonical(value)).hexdigest()
 
 
-def request_result():
+def request_result(task=None, plan=None):
     request = {
         "schema_version": 1,
-        "source_sha": "1" * 40,
-        "task_fingerprint": "2" * 64,
+        "source_sha": (task or {}).get("source_sha", "1" * 40),
+        "task_fingerprint": (plan or {}).get("task_fingerprint", "2" * 64),
         "source_manifest_sha256": "3" * 64,
         "messages": [{"role": "user", "content": "synthetic-only"}],
         "tools": [{"name": "submit_edits"}],
@@ -183,11 +183,26 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             source_sha = self._git(root, "rev-parse", "HEAD")
             (root / "tools/agent_runtime/read.py").write_text("MUTATED = 2\n", encoding="utf-8")
             (root / ".env").write_text("SHOULD_NOT_BE_READ\n", encoding="utf-8")
-            task = {"domain": "infrastructure", "issue_number": 41, "source_sha": source_sha}
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 41, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/41",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
             plan = {
                 "domain": "infrastructure", "issue_number": 41, "decision": "READY",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "task_fingerprint": digest(identity), "summary": "Synthetic Git tree test.",
+                "block_reason_code": "none",
             }
             rows = _checkout_snapshot(root, source_sha, task, plan)
             self.assertEqual([row["path"] for row in rows], [
@@ -211,11 +226,26 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
             self._git(root, "add", ".")
             self._git(root, "commit", "-m", "fixture")
             source_sha = self._git(root, "rev-parse", "HEAD")
-            task = {"domain": "infrastructure", "issue_number": 41, "source_sha": source_sha}
+            task = {
+                "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+                "issue_number": 41, "state": "open", "labels": ["documentation", "github_actions"],
+                "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/41",
+                "updated_at": "2026-12-31T00:00:00Z",
+                "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
+                "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
+                "source_paths": ["tools/agent_runtime/read.py"],
+            }
+            identity = {
+                "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
+                "updated_at": task["updated_at"], "source_sha": source_sha,
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+            }
             plan = {
                 "domain": "infrastructure", "issue_number": 41, "decision": "READY",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "task_fingerprint": digest(identity), "summary": "Synthetic Git tree test.",
+                "block_reason_code": "none",
             }
             with self.assertRaises(HostBoundaryError) as caught:
                 _checkout_snapshot(root, "0" * 40, task, plan)
@@ -299,8 +329,30 @@ print(json.dumps({
 
 class ProposalPipelineTests(unittest.TestCase):
     def setUp(self):
-        self.task = {"domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT", "issue_number": 999, "updated_at": "2026-12-31T00:00:00Z", "source_sha": "1" * 40}
-        self.plan = {"domain": "infrastructure", "issue_number": 999, "decision": "READY", "source_sha": "1" * 40, "task_fingerprint": "2" * 64, "scope_paths": ["tools/agent_runtime/example.py"], "source_paths": ["tools/agent_runtime/readme.py"]}
+        self.task = {
+            "domain": "infrastructure", "repository": "RelictSNG/Humshri-GPT",
+            "issue_number": 999, "state": "open", "labels": ["documentation", "github_actions"],
+            "source_url": "https://github.com/RelictSNG/Humshri-GPT/issues/999",
+            "updated_at": "2026-12-31T00:00:00Z",
+            "title": "[INFRA-PLANNER] Synthetic host boundary test",
+            "body": "Synthetic-only contract test.", "source_sha": "1" * 40,
+            "scope_paths": ["tools/agent_runtime/example.py"],
+            "source_paths": ["tools/agent_runtime/readme.py"],
+        }
+        identity = {
+            "domain": "infrastructure", "repository": self.task["repository"],
+            "issue_number": self.task["issue_number"], "updated_at": self.task["updated_at"],
+            "source_sha": self.task["source_sha"],
+            "scope_paths": sorted(self.task["scope_paths"]),
+            "source_paths": sorted(self.task["source_paths"]),
+        }
+        self.plan = {
+            "domain": "infrastructure", "issue_number": 999, "decision": "READY",
+            "source_sha": "1" * 40, "task_fingerprint": digest(identity),
+            "scope_paths": ["tools/agent_runtime/example.py"],
+            "source_paths": ["tools/agent_runtime/readme.py"],
+            "summary": "Synthetic-only test plan.", "block_reason_code": "none",
+        }
         self.files = [{"path": "tools/agent_runtime/example.py", "content": "private source"}]
 
     def _sandbox(self, events):
@@ -309,7 +361,7 @@ class ProposalPipelineTests(unittest.TestCase):
             calls["count"] += 1
             if envelope["phase"] == "request":
                 events.append("sandbox-request")
-                return request_result()
+                return request_result(self.task, self.plan)
             events.append("sandbox-response")
             return proposal_result(self.task, self.plan)
         return sandbox
@@ -322,7 +374,7 @@ class ProposalPipelineTests(unittest.TestCase):
             return True
         def infer(request):
             events.append("infer")
-            self.assertEqual(request["request_sha256"], request_result()["result"]["request_sha256"])
+            self.assertEqual(request["request_sha256"], request_result(self.task, self.plan)["result"]["request_sha256"])
             return {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]}
         def store(proposal):
             events.append("store")
