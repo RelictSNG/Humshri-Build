@@ -702,8 +702,13 @@ _MAX_SOURCE_FILE_BYTES = 128 * 1024
 _MAX_SOURCE_TOTAL_BYTES = 512 * 1024
 _SANDBOX_WORKER_PATH = "tools/agent_runtime/infrastructure_developer_sandbox.py"
 _SANDBOX_WORKER_BLOB_SHA = "4950b7eb1ed74fbad1a46beb4c00ee9a2637aa10"
-_REVIEWER_CONTRACT_PATH = "tools/agent_runtime/infrastructure_reviewer_contract.py"
-_REVIEWER_CONTRACT_BLOB_SHA = "e69dd17e99fd33aca274bdc01936544c09a7f8f9"
+_REVIEWER_RUNTIME_BLOBS = {
+    "tools/agent_runtime/infrastructure_developer.py": "306d7599d931821285c030a1af4c20af2841226a",
+    "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
+    "tools/agent_runtime/infrastructure_reviewer_contract.py": "e69dd17e99fd33aca274bdc01936544c09a7f8f9",
+    "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
+    "tools/agent_runtime/secret_scanner.py": "ae27ad86c32e386dfaa6cf31acbd79230d6ab7e9",
+}
 
 
 def _source_path(value: Any) -> str:
@@ -877,6 +882,11 @@ _CANDIDATE_TEST_REGISTRY = {
             "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
             "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
         ),
+        "candidate_paths": (
+            "tools/agent_runtime/infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+            "tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
+        ),
     },
 }
 _CANDIDATE_TEST_TIMEOUT_SECONDS = 120
@@ -934,7 +944,7 @@ def run_candidate_test_suite(
         candidate_rows.append({"path": path, "content": row["content"], "size": len(raw), "sha256": digest})
         candidate_manifest.append({"path": path, "size": len(raw), "sha256": digest})
     if (candidate_paths != sorted(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths)
-            or set(candidate_paths) - set(entry["paths"])
+            or set(candidate_paths) - set(entry["candidate_paths"])
             or hashlib.sha256(_canonical_bytes(candidate_manifest)).hexdigest() != candidate_snapshot_sha256):
         raise HostBoundaryError("candidate snapshot is not covered by the fixed test registry or digest",
                                 safe_diagnostic_code="candidate_snapshot_registry_mismatch")
@@ -954,6 +964,10 @@ def run_candidate_test_suite(
     base_rows = []
     for relative in entry["paths"]:
         raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        expected_blob = _REVIEWER_RUNTIME_BLOBS.get(relative)
+        if expected_blob is not None and blob_sha != expected_blob:
+            raise HostBoundaryError("candidate test dependency differs from the reviewed runtime pin",
+                                    safe_diagnostic_code="candidate_test_dependency_pin_mismatch")
         try:
             content = raw.decode("utf-8")
         except UnicodeDecodeError as exc:
@@ -1297,13 +1311,9 @@ def run_checked_out_source_pipeline(
     # The Reviewer module and its two pure dependencies are runtime code,
     # not task/model-selected files. Pin and stage them from the exact source SHA.
     runtime_rows = {row["path"]: row for row in rows}
-    for relative, expected_blob in (
-        (_REVIEWER_CONTRACT_PATH, _REVIEWER_CONTRACT_BLOB_SHA),
-        ("tools/agent_runtime/infrastructure_task.py", None),
-        ("tools/agent_runtime/secret_scanner.py", None),
-    ):
+    for relative, expected_blob in _REVIEWER_RUNTIME_BLOBS.items():
         raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
-        if expected_blob is not None and blob_sha != expected_blob:
+        if blob_sha != expected_blob:
             raise HostBoundaryError("Reviewer contract does not match the reviewed runtime pin",
                                     safe_diagnostic_code="reviewer_contract_pin_mismatch")
         existing = runtime_rows.get(relative)
