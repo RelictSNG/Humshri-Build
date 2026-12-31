@@ -28,6 +28,11 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
+    def test_lease_finalizer_push_dispatcher_is_removed_until_safe_workflow_call(self):
+        self.assertFalse(Path(".github/workflows/lease-v2-finalizer-push-dispatch.yml").exists())
+        finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", finalizer)
+
     def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
         base = {
             "source_ref": "main",
