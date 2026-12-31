@@ -34,17 +34,34 @@ def _json_bytes(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
 
-def _git(root: Path, *args: str, timeout: int = 10) -> bytes:
+def _git(root: Path, *args: str, timeout: int = 10, max_bytes: int = 2 * 1024 * 1024) -> bytes:
+    if type(max_bytes) is not int or not 1 <= max_bytes <= 2 * 1024 * 1024:
+        raise DraftRunnerError("local Git output bound is invalid", diagnostic_code="local_git_output_bound_invalid")
+    process = None
     try:
-        result = subprocess.run(
+        process = subprocess.Popen(
             ["git", "-C", str(root), *args],
-            capture_output=True, check=False, timeout=timeout,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, close_fds=True,
         )
+        output = process.stdout.read(max_bytes + 1)
+        if len(output) > max_bytes:
+            process.kill()
+            process.wait(timeout=timeout)
+            raise DraftRunnerError("pinned local Git output exceeds its byte limit", diagnostic_code="local_git_output_too_large")
+        returncode = process.wait(timeout=timeout)
+    except DraftRunnerError:
+        raise
     except (OSError, subprocess.SubprocessError) as exc:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
         raise DraftRunnerError("pinned local Git read failed", diagnostic_code="local_git_read_failed") from exc
-    if result.returncode != 0:
+    finally:
+        if process is not None and process.stdout is not None:
+            process.stdout.close()
+    if returncode != 0:
         raise DraftRunnerError("pinned local Git object is unavailable", diagnostic_code="local_git_object_missing")
-    return result.stdout
+    return output
 
 
 def make_pinned_git_fetcher(source_dir: str | Path, source_sha: str) -> Callable[[str], dict[str, Any]]:
@@ -72,7 +89,7 @@ def make_pinned_git_fetcher(source_dir: str | Path, source_sha: str) -> Callable
             value = {"sha": source_sha, "tree": {"sha": tree_sha}}
         elif suffix == f"git/trees/{tree_sha}?recursive=1":
             if tree_sha not in tree_cache:
-                raw = _git(root, "ls-tree", "-r", "-l", "-z", source_sha)
+                raw = _git(root, "ls-tree", "-r", "-l", "-z", source_sha, max_bytes=1536 * 1024)
                 entries = []
                 for item in raw.split(b"\0"):
                     if not item:
@@ -99,7 +116,7 @@ def make_pinned_git_fetcher(source_dir: str | Path, source_sha: str) -> Callable
             blob_sha = suffix.removeprefix("git/blobs/")
             if not _SHA40.fullmatch(blob_sha):
                 raise DraftRunnerError("blob SHA is invalid", diagnostic_code="local_git_path_invalid")
-            raw = _git(root, "cat-file", "blob", blob_sha)
+            raw = _git(root, "cat-file", "blob", blob_sha, max_bytes=_MAX_BLOB_BYTES)
             if len(raw) > _MAX_BLOB_BYTES:
                 raise DraftRunnerError("pinned source blob exceeds the byte limit", diagnostic_code="source_blob_too_large")
             import base64
@@ -107,6 +124,8 @@ def make_pinned_git_fetcher(source_dir: str | Path, source_sha: str) -> Callable
         else:
             raise DraftRunnerError("local Git adapter rejects this endpoint", diagnostic_code="local_git_path_denied")
         body = _json_bytes(value)
+        if len(body) > 2 * 1024 * 1024:
+            raise DraftRunnerError("local Git API response exceeds its byte limit", diagnostic_code="local_git_response_too_large")
         url = _API_ORIGIN + path
         return {"status": 200, "url": url, "headers": {"Content-Type": "application/vnd.github+json"}, "body": body}
 
@@ -179,6 +198,7 @@ def run_exact_task_draft(
     from tools.ci.github_issue_read_adapter import make_github_issue_fetcher
     issue_environment = {"HUMSHRI_ISSUE_READ_TOKEN": issue_token}
     fetch_issue_response = make_github_issue_fetcher(issue_environment)
+    del issue_token
     if issue_environment:
         raise DraftRunnerError("issue token was not removed from its adapter environment", diagnostic_code="issue_token_retained")
 
@@ -237,6 +257,7 @@ def run_exact_task_draft(
         {"CLOUDFLARE_ACCOUNT_ID": account_id, "CLOUDFLARE_API_TOKEN": api_token},
         "@cf/ibm-granite/granite-4.0-h-micro",
     )
+    del account_id, api_token
     calls = {"developer": 0, "reviewer": 0}
 
     def developer_infer(request: Mapping[str, Any]) -> Mapping[str, Any]:
