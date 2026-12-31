@@ -128,6 +128,8 @@ jobs:
               raise SystemExit("exact APK installation timeout must remain 300 seconds")
           private_handoff = Path(".github/workflows/pr-validation.yml").read_text(encoding="utf-8")
           handoff_job = private_handoff.rsplit("  private-source-handoff:", 1)[1]
+          if r"\${{" in handoff_job or r"\${SOURCE_READ_TOKEN" in handoff_job:
+              raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
               "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-developer-host-sandbox-20261231'",
               "repository: RelictSNG/Humshri-GPT",
@@ -302,11 +304,11 @@ jobs:
       - name: Verify read-only private source access
         id: source-auth
         env:
-          SOURCE_READ_TOKEN: \${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
-          if [[ -z "\${SOURCE_READ_TOKEN:-}" ]]; then
+          if [[ -z "${SOURCE_READ_TOKEN:-}" ]]; then
             echo "authorized=false" >> "$GITHUB_OUTPUT"
             echo "http_status=missing" >> "$GITHUB_OUTPUT"
             echo "PRIVATE_SOURCE_READ_HTTP_STATUS=missing" >> "$GITHUB_STEP_SUMMARY"
@@ -331,7 +333,7 @@ jobs:
         with:
           repository: RelictSNG/Humshri-GPT
           ref: cc6047ed3647645d24f3cd5209e1e4b8faaa2ebe
-          token: \${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           persist-credentials: false
           fetch-depth: 1
@@ -360,7 +362,7 @@ jobs:
       - name: Run actual private-source handoff with synthetic adapters
         if: steps.source-auth.outputs.authorized == 'true'
         env:
-          HUMSHRI_PRIVATE_SOURCE_PATH: \${{ github.workspace }}/private-source
+          HUMSHRI_PRIVATE_SOURCE_PATH: ${{ github.workspace }}/private-source
         run: python tools/ci/test_private_source_handoff.py
 
       - name: Record read-only source access blocker
