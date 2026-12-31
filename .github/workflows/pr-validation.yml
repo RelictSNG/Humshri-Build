@@ -10,6 +10,7 @@ on:
       - "feat/infrastructure-candidate-snapshot-host-*"
       - "feat/infrastructure-candidate-phase-host-*"
       - "feat/infrastructure-candidate-test-runner-*"
+      - "feat/infrastructure-developer-reviewer-pipeline-*"
 
 permissions:
   contents: read
