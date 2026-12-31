@@ -131,7 +131,23 @@ def run_sandbox_phase(
         raise HostBoundaryError("sandbox process failed", safe_diagnostic_code="sandbox_process_failed") from exc
 
     if getattr(completed, "returncode", None) != 0:
-        raise HostBoundaryError("sandbox process returned a non-zero status", safe_diagnostic_code="sandbox_process_failed")
+        # Never expose raw container stderr: it may contain private source or
+        # model material. Map only known runtime failure classes to safe codes.
+        stderr = getattr(completed, "stderr", b"")
+        diagnostic = "sandbox_process_failed"
+        if isinstance(stderr, bytes):
+            if b"PermissionError" in stderr or b"Permission denied" in stderr:
+                diagnostic = "sandbox_permission_denied"
+            elif b"No module named" in stderr or b"ModuleNotFoundError" in stderr:
+                diagnostic = "sandbox_module_unavailable"
+            elif b"Read-only file system" in stderr:
+                diagnostic = "sandbox_readonly_violation"
+            elif b"Operation not permitted" in stderr:
+                diagnostic = "sandbox_operation_denied"
+        raise HostBoundaryError(
+            "sandbox process returned a non-zero status (" + diagnostic + ")",
+            safe_diagnostic_code=diagnostic,
+        )
     stdout = getattr(completed, "stdout", None)
     if not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         raise HostBoundaryError("sandbox output is missing or oversized", safe_diagnostic_code="sandbox_output_too_large")
