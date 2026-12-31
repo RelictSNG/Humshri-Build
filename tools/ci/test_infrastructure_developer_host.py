@@ -952,7 +952,7 @@ class ExactIssueRevalidationAdapterTests(unittest.TestCase):
             self.assertIs(original_task, task)
             response = fetch_response(f"/repos/{original_task['repository']}/issues/{original_task['issue_number']}")
             self.assertEqual(response["status"], 200)
-            return {key: value for key, value in task.items() if key != "domain"}
+            return dict(task)
         callback = make_exact_issue_revalidator(fetch, private_revalidate)
         self.assertTrue(callback(task, plan))
         self.assertEqual(paths, ["/repos/RelictSNG/Humshri-GPT/issues/293"])
