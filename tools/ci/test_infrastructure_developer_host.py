@@ -178,7 +178,7 @@ class SandboxCommandTests(unittest.TestCase):
                     source, {}, image=IMAGE,
                     runner=lambda command, **kwargs: subprocess.CompletedProcess(
                         command, 1,
-                        b'{"ok":false,"diagnostic_code":"infra_developer_context_invalid"}\\n',
+                        b'{"ok":false,"diagnostic_code":"infra_developer_context_invalid"}\n',
                         b"private traceback",
                     ),
                 )
