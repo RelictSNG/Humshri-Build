@@ -2,7 +2,7 @@
 
 The private checkout is read as Git objects only. Its source is staged into a
 minimal directory and executed only by the pinned networkless Docker worker.
-Inference and private sink adapters are synthetic and in-memory.
+Agent responses are static synthetic fixtures; the orchestrator has no sink adapter.
 """
 from __future__ import annotations
 
@@ -15,11 +15,10 @@ import tempfile
 from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import (
-    run_checked_out_source_pipeline, run_candidate_test_suite,
+    run_synthetic_infrastructure_dry_run, run_candidate_test_suite,
     run_infrastructure_reviewer_gate, run_sandbox_phase,
     _read_pinned_git_blob, _git_blob_sha, _stage_source_snapshot,
 )
-from tools.ci.private_issue_comment_sink import make_private_issue_comment_sink
 
 IMAGE = "python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2"
 
@@ -181,94 +180,26 @@ def main():
     if plan.get("task_fingerprint") != task_fingerprint:
         raise SystemExit("Planner did not preserve the canonical task fingerprint")
 
-    calls = {"infer": 0, "revalidate": 0, "store": 0}
-    stored = []
-    comment_calls = []
-
-    def fake_post_comment(repository, number, body):
-        comment_calls.append((repository, number, body))
-        return {
-            "id": 123456,
-            "html_url": f"https://github.com/{repository}/issues/{number}#issuecomment-123456",
-        }
-
-    private_sink = make_private_issue_comment_sink(
-        fake_post_comment,
-        expected_repository="RelictSNG/Humshri-GPT",
-        expected_issue_number=issue_number,
+    reviewer_fixture = json.dumps({
+        "verdict": "APPROVE", "scope_ok": True, "security_review": "PASS",
+        "criterion_coverage": [
+            {"criterion_index": 0, "criterion": acceptance_criteria[0], "disposition": "implemented_and_tested", "evidence": ["path:tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py", "test:infra-reviewer-contract-v1"]},
+            {"criterion_index": 1, "criterion": acceptance_criteria[1], "disposition": "pending_external_gate", "evidence": ["gate:physical_device_test"]},
+        ],
+        "findings": [], "rationale": "Synthetic Reviewer approval; no live model call.",
+    }, ensure_ascii=False, separators=(",", ":"))
+    developer_fixture = [{"name": "submit_edits", "arguments": {"edits": [{"file_id": "write_01", "old_text": "VALUE = 1", "new_text": "VALUE = 2"}]}}]
+    result = run_synthetic_infrastructure_dry_run(
+        task, plan, private_root, source_sha, image=IMAGE,
+        developer_tool_calls=developer_fixture, reviewer_response=reviewer_fixture,
+        workflow_run_id="777001", workflow_run_attempt=1, job_id="888001",
     )
+    if (result.get("status") != "synthetic_dry_run_ready" or result.get("storage_writes") != 0
+            or result.get("live_model_requests") != 0 or result.get("lease_acquisitions") != 0
+            or result.get("github_writes") != 0 or result.get("task_acceptance_complete") is not False
+            or result.get("pending_external_gate_ids") != external_gate_ids):
+        raise SystemExit("synthetic dry-run orchestration invariants failed")
 
-    def synthetic_inference(request):
-        calls["infer"] += 1
-        if calls["infer"] != 1:
-            raise AssertionError("synthetic inference called more than once")
-        return {
-            "schema_version": 1,
-            "request_sha256": request["request_sha256"],
-            "tool_calls": [{
-                "name": "submit_edits",
-                "arguments": {
-                    "edits": [{
-                        "file_id": "write_01",
-                        "old_text": "VALUE = 1",
-                        "new_text": "VALUE = 2",
-                    }]
-                },
-            }],
-        }
-
-    def synthetic_revalidation(current_task, current_plan):
-        calls["revalidate"] += 1
-        return (
-            current_task["source_sha"] == source_sha
-            and current_plan["source_sha"] == source_sha
-            and current_plan["task_fingerprint"] == task_fingerprint
-        )
-
-    def synthetic_private_sink(proposal):
-        calls["store"] += 1
-        stored.append(proposal)
-        return private_sink(proposal)
-
-    result = run_checked_out_source_pipeline(
-        task, plan, private_root, source_sha,
-        image=IMAGE,
-        infer=synthetic_inference,
-        revalidate=synthetic_revalidation,
-        store=synthetic_private_sink,
-        reviewer_infer=lambda envelope: json.dumps({
-            "verdict": "APPROVE", "scope_ok": True, "security_review": "PASS",
-            "criterion_coverage": [
-                {
-                    "criterion_index": 0, "criterion": acceptance_criteria[0],
-                    "disposition": "implemented_and_tested",
-                    "evidence": [
-                        "path:tests/agent_runtime/fixtures/infrastructure_host_handoff_sample.py",
-                        "test:infra-reviewer-contract-v1",
-                    ],
-                },
-                {
-                    "criterion_index": 1, "criterion": acceptance_criteria[1],
-                    "disposition": "pending_external_gate",
-                    "evidence": ["gate:physical_device_test"],
-                },
-            ],
-            "findings": [], "rationale": "Synthetic Reviewer approval; no live model call.",
-        }, ensure_ascii=False, separators=(",", ":")),
-        workflow_run_id="777001",
-        workflow_run_attempt=1,
-        job_id="888001",
-    )
-    if result.get("status") != "draft_ready" or calls != {"infer": 1, "revalidate": 3, "store": 0}:
-        raise SystemExit("Attestor/Draft Publisher pipeline stage contract failed")
-    if stored or comment_calls:
-        raise SystemExit("Draft Publisher path unexpectedly invoked the private sink")
-    publication = result.get("publication")
-    if (not isinstance(publication, dict) or publication.get("draft") is not True
-            or publication.get("auto_merge") is not False
-            or publication.get("task_acceptance_complete") is not False
-            or "physical_device_test" not in publication.get("body", "")):
-        raise SystemExit("Attestor/Draft Publisher did not preserve the pending external gate")
     # Exercise the fixed candidate test registry against real source bytes from
     # the exact private commit. This is a no-op candidate snapshot, not a
     # Developer patch; it proves the test runner can reconstruct and execute
