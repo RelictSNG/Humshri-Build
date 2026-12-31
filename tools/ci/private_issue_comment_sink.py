@@ -6,6 +6,7 @@ sandbox. This module performs no network access itself.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from typing import Any, Callable, Mapping
@@ -63,7 +64,7 @@ def encode_private_proposal_comment(
             or not isinstance(proposal.get("patch_sha256"), str)
             or not _SHA256.fullmatch(proposal["patch_sha256"])
             or not isinstance(patch, str)
-            or __import__("hashlib").sha256(patch.encode("utf-8")).hexdigest() != proposal["patch_sha256"]):
+            or hashlib.sha256(patch.encode("utf-8")).hexdigest() != proposal["patch_sha256"]):
         raise PrivateSinkError("proposal identity or no-write invariant is invalid")
 
     payload = {
@@ -115,6 +116,6 @@ def make_private_issue_comment_sink(
         if (isinstance(comment_id, bool) or not isinstance(comment_id, int) or comment_id <= 0
                 or not isinstance(html_url, str) or html_url != expected_url):
             raise PrivateSinkError("private GitHub comment receipt is invalid")
-        return {"receipt_id": str(comment_id), "receipt_url": html_url}
+        return {"receipt_id": str(comment_id)}
 
     return store
