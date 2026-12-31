@@ -1,5 +1,5 @@
 {
   "request_id": "infra-developer-tests-worker-phase-split-20261231",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "6d903d38e39c745138c98f03ed051158c266e6bd"
 }
