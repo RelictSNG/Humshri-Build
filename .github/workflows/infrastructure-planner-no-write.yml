@@ -130,6 +130,7 @@ jobs:
 
       - name: Publish bounded execution status
         if: always()
+        # No lease, issue write, branch, PR, Developer, Reviewer, Attestor, Publisher, or application queue fallback.
         shell: bash
         env:
           RUN_PLANNER: ${{ steps.intent.outputs.run_planner }}
