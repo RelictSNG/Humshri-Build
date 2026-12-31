@@ -43,11 +43,20 @@ jobs:
           import json
           from pathlib import Path
 
+          def reject_duplicate_keys(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise ValueError("duplicate request key")
+                  result[key] = value
+              return result
+
           try:
               request = json.loads(
-                  Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8")
+                  Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"),
+                  object_pairs_hook=reject_duplicate_keys,
               )
-          except (OSError, UnicodeError, json.JSONDecodeError):
+          except (OSError, UnicodeError, json.JSONDecodeError, ValueError):
               raise SystemExit("FINALIZER_REQUEST_INVALID")
           if not isinstance(request, dict):
               raise SystemExit("FINALIZER_REQUEST_INVALID")
