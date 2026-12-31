@@ -389,7 +389,7 @@ def _read_pinned_git_blob(root: Path, source_sha: str, relative: str) -> tuple[b
         mode, object_type, blob = metadata.decode("ascii").split(" ")
         if found_path.decode("utf-8") != relative or mode not in {"100644", "100755"} or object_type != "blob":
             raise OSError("pinned path is not a regular file")
-        blob_sha = blob.decode("ascii")
+        blob_sha = blob
         if not re.fullmatch(r"[0-9a-f]{40}", blob_sha):
             raise OSError("pinned blob identity is invalid")
         content = subprocess.run(
