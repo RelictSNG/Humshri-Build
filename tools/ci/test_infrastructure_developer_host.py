@@ -23,6 +23,7 @@ from tools.ci.infrastructure_developer_host import (
     run_candidate_test_suite,
     build_infrastructure_reviewer_envelope,
     run_infrastructure_reviewer_gate,
+    make_exact_issue_revalidator,
     _git_blob_sha,
 )
 
@@ -932,6 +933,51 @@ print(json.dumps({
             self.assertTrue(outcome["tmpfs_writable"])
             self.assertTrue(outcome["secret_env_absent"])
             self.assertFalse((Path(source) / "source-write-probe").exists())
+
+
+class ExactIssueRevalidationAdapterTests(unittest.TestCase):
+    def _inputs(self):
+        return ProposalPipelineTests()._v2_task_plan()
+
+    def test_binds_private_validator_to_original_task_and_accepts_exact_refetch(self):
+        task, plan = self._inputs()
+        paths = []
+        def fetch(path):
+            paths.append(path)
+            return {"status": 200}
+        def private_revalidate(fetch_response, original_task):
+            self.assertIs(fetch_response, fetch)
+            self.assertIs(original_task, task)
+            return {key: value for key, value in task.items() if key != "domain"}
+        callback = make_exact_issue_revalidator(fetch, private_revalidate)
+        self.assertTrue(callback(task, plan))
+        self.assertEqual(paths, [])
+
+    def test_rejects_any_refetched_identity_or_manifest_change(self):
+        task, plan = self._inputs()
+        for field, value in (
+            ("labels", ["documentation"]),
+            ("updated_at", "2026-12-31T17:00:00Z"),
+            ("title", "[INFRA-PLANNER] changed"),
+            ("body", "changed body"),
+            ("source_sha", "f" * 40),
+            ("scope_paths", ["tools/agent_runtime/other.py"]),
+        ):
+            def private_revalidate(_fetch, original_task, field=field, value=value):
+                refreshed = {key: item for key, item in original_task.items() if key != "domain"}
+                refreshed[field] = value
+                return refreshed
+            callback = make_exact_issue_revalidator(lambda _: None, private_revalidate)
+            with self.subTest(field=field):
+                self.assertFalse(callback(task, plan))
+
+    def test_propagates_private_validator_transport_or_contract_failure(self):
+        task, plan = self._inputs()
+        def fail(_fetch, _task):
+            raise RuntimeError("private response details must not escape")
+        callback = make_exact_issue_revalidator(lambda _: None, fail)
+        with self.assertRaises(RuntimeError):
+            callback(task, plan)
 
 
 class ProposalPipelineTests(unittest.TestCase):
