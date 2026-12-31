@@ -1,0 +1,110 @@
+name: Private source runtime validation (sanitized)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/private-runtime-test-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: private-source-runtime-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout public validation controller
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+
+      - name: Validate exact private source request
+        id: request
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          from pathlib import Path
+
+          path = Path("tools/ci/private-runtime-test-request.json")
+          value = json.loads(path.read_text(encoding="utf-8"))
+          expected = {"schema_version", "source_repository", "source_ref", "source_sha"}
+          if not isinstance(value, dict) or set(value) != expected:
+              raise SystemExit("private_runtime_request_schema_invalid")
+          if type(value["schema_version"]) is not int or value["schema_version"] != 1:
+              raise SystemExit("private_runtime_request_version_invalid")
+          if value["source_repository"] != "RelictSNG/Humshri-GPT":
+              raise SystemExit("private_runtime_repository_invalid")
+          if value["source_ref"] != "diag/publisher-typeerror-stage-hum047":
+              raise SystemExit("private_runtime_ref_invalid")
+          if not isinstance(value["source_sha"], str) or not re.fullmatch(r"[0-9a-f]{40}", value["source_sha"]):
+              raise SystemExit("private_runtime_sha_invalid")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("source_sha=" + value["source_sha"] + "\n")
+          PY
+
+      - name: Checkout pinned private source into ephemeral runner
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          persist-credentials: false
+
+      - name: Verify source pin and run sanitized offline validation
+        working-directory: private-source
+        shell: bash
+        env:
+          EXPECTED_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE_SHA"
+          LOG="$RUNNER_TEMP/private-runtime-validation.log"
+          if ! python3 -m compileall -q tools/agent_runtime tools/agent_protocol tests/agent_runtime >"$LOG" 2>&1; then
+            echo "::error::private_runtime_compile_failed"
+            exit 1
+          fi
+          if ! python3 -m unittest \
+            tests.agent_runtime.test_actions_context \
+            tests.agent_runtime.test_draft_pr_publisher \
+            tests.agent_runtime.test_run_draft_pr_publisher \
+            tests.agent_runtime.test_lease_v2_manager \
+            tests.agent_runtime.test_lease_identity_v2 \
+            tests.agent_runtime.test_task_registry \
+            >"$LOG" 2>&1; then
+            python3 - "$LOG" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          text = Path(sys.argv[1]).read_text(encoding="utf-8", errors="replace")
+          failures = []
+          for line in text.splitlines():
+              match = re.match(r"^(?:FAIL|ERROR): ([A-Za-z0-9_.]+)", line)
+              if match and match.group(1) not in failures:
+                  failures.append(match.group(1))
+          print("private_runtime_tests=failed")
+          print("failing_test_count=" + str(len(failures)))
+          for name in failures[:10]:
+              print("failing_test=" + name)
+          if not failures:
+              print("failure_class=unclassified")
+          PY
+            echo "::error::private_runtime_tests_failed"
+            exit 1
+          fi
+          echo "private_runtime_compile=passed"
+          echo "private_runtime_tests=passed"
