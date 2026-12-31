@@ -151,7 +151,7 @@ def _reviewer_messages(envelope: Mapping[str, Any]) -> list[dict[str, str]]:
     )
     return [
         {"role": "system", "content": system},
-        {"role": "user", "content": "Review this host-verified candidate evidence (JSON data):\\n" + encoded},
+        {"role": "user", "content": "Review this host-verified candidate evidence (JSON data):\n" + encoded},
     ]
 
 
