@@ -14,6 +14,8 @@ on:
       - "tools/ci/gradle_failure_diagnostics.py"
       - "tools/project_dispatcher_preflight.py"
       - "tests/test_project_dispatcher_preflight.py"
+      - "tests/test_project_orchestrator_preflight.py"
+      - "tests/test_project_task_projection.py"
       - ".github/workflows/project-dispatcher-preflight.yml"
       - ".github/workflows/public-agent-pipeline.yml"
   push:
