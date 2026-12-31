@@ -15,6 +15,7 @@ import selectors
 import subprocess
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
@@ -24,6 +25,7 @@ SANDBOX_TIMEOUT_SECONDS = 60
 _IMAGE_DIGEST = re.compile(r"^[A-Za-z0-9._/:+-]+@sha256:[0-9a-f]{64}$")
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
+_GATE_ID = re.compile(r"^[a-z][a-z0-9_-]{0,63}$")
 
 
 class HostBoundaryError(RuntimeError):
@@ -67,6 +69,16 @@ def _canonical_bytes(value: Any) -> bytes:
 
 def _sha256(value: Any) -> str:
     return hashlib.sha256(_canonical_bytes(value)).hexdigest()
+
+
+def _task_fingerprint(identity: Mapping[str, Any]) -> str:
+    # Match infrastructure_task_fingerprint() in the private source exactly:
+    # json.dumps defaults to ensure_ascii=True there.
+    try:
+        encoded = json.dumps(identity, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError) as exc:
+        raise HostBoundaryError("task identity is not canonical JSON", safe_diagnostic_code="host_task_identity_invalid") from exc
+    return hashlib.sha256(encoded).hexdigest()
 
 
 def _sandbox_result(value: Any, *, phase: str) -> Mapping[str, Any]:
@@ -291,8 +303,9 @@ def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: 
     request = wrapped.get("request")
     if not isinstance(request, Mapping):
         raise HostBoundaryError("sandbox request is missing", safe_diagnostic_code="sandbox_request_invalid")
-    required = {"schema_version", "source_sha", "task_fingerprint", "source_manifest_sha256",
-                "messages", "tools", "tool_choice", "request_sha256"}
+    required = {"schema_version", "source_sha", "task_fingerprint", "task_manifest_version",
+                "acceptance_criteria", "acceptance_criteria_sha256", "external_gate_ids",
+                "source_manifest_sha256", "messages", "tools", "tool_choice", "request_sha256"}
     if set(request) != required or type(request.get("schema_version")) is not int or request["schema_version"] != 1:
         raise HostBoundaryError("sandbox request shape is invalid", safe_diagnostic_code="sandbox_request_invalid")
     base = {key: value for key, value in request.items() if key != "request_sha256"}
@@ -306,6 +319,11 @@ def _validate_request(result: Mapping[str, Any], task: Mapping[str, Any], plan: 
             or request.get("source_sha") != plan.get("source_sha")
             or request.get("source_sha") != task.get("source_sha")
             or request.get("task_fingerprint") != plan.get("task_fingerprint")
+            or type(request.get("task_manifest_version")) is not int
+            or request.get("task_manifest_version") != task.get("schema_version")
+            or request.get("acceptance_criteria") != task.get("acceptance_criteria")
+            or request.get("external_gate_ids") != task.get("external_gate_ids")
+            or request.get("acceptance_criteria_sha256") != _sha256(task.get("acceptance_criteria"))
             or not isinstance(request.get("source_sha"), str) or not _SHA40.fullmatch(request["source_sha"])
             or not isinstance(request.get("task_fingerprint"), str) or not _SHA256.fullmatch(request["task_fingerprint"])
             or not isinstance(request.get("source_manifest_sha256"), str) or not _SHA256.fullmatch(request["source_manifest_sha256"])
@@ -324,7 +342,8 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
     proposal_digest = wrapped.get("proposal_sha256")
     required = {
         "schema_version", "domain", "repository", "issue_number", "issue_updated_at",
-        "task_fingerprint", "source_sha", "scope_paths", "source_paths",
+        "task_fingerprint", "source_sha", "task_manifest_version", "acceptance_criteria",
+        "acceptance_criteria_sha256", "external_gate_ids", "scope_paths", "source_paths",
         "source_manifest", "source_manifest_sha256", "patch", "patch_sha256",
         "validation", "applied", "commands_run", "tests_run",
     }
@@ -365,6 +384,11 @@ def _validate_proposal(result: Mapping[str, Any], task: Mapping[str, Any], plan:
             or proposal.get("issue_number") != task.get("issue_number")
             or proposal.get("issue_updated_at") != task.get("updated_at")
             or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
+            or type(proposal.get("task_manifest_version")) is not int
+            or proposal.get("task_manifest_version") != task.get("schema_version")
+            or proposal.get("acceptance_criteria") != task.get("acceptance_criteria")
+            or proposal.get("acceptance_criteria_sha256") != _sha256(task.get("acceptance_criteria"))
+            or proposal.get("external_gate_ids") != task.get("external_gate_ids")
             or proposal.get("source_sha") != plan.get("source_sha")
             or proposal.get("scope_paths") != sorted(plan.get("scope_paths", []))
             or proposal.get("source_paths") != sorted(plan.get("source_paths", []))
@@ -383,10 +407,12 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
     task_fields = {
         "repository", "issue_number", "state", "labels", "source_url", "updated_at",
         "title", "body", "source_sha", "scope_paths", "source_paths", "domain",
+        "schema_version", "acceptance_criteria", "external_gate_ids",
     }
     plan_fields = {
         "domain", "issue_number", "source_sha", "decision", "scope_paths",
         "source_paths", "task_fingerprint", "summary", "block_reason_code",
+        "schema_version", "acceptance_criteria", "external_gate_ids",
     }
     if (not isinstance(task, Mapping) or set(task) != task_fields
             or not isinstance(plan, Mapping) or set(plan) != plan_fields):
@@ -409,6 +435,28 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
     source_sha = task.get("source_sha")
     if not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha):
         raise HostBoundaryError("task source pin is invalid", safe_diagnostic_code="host_task_source_invalid")
+    version = task.get("schema_version")
+    criteria = task.get("acceptance_criteria")
+    gates = task.get("external_gate_ids")
+    if type(version) is not int or version not in {1, 2}:
+        raise HostBoundaryError("task manifest version is invalid", safe_diagnostic_code="host_manifest_invalid")
+    if version == 1 and (criteria != [] or gates != []):
+        raise HostBoundaryError("legacy manifest cannot carry criteria or gates", safe_diagnostic_code="host_manifest_invalid")
+    if version == 2:
+        if (not isinstance(criteria, list) or not 1 <= len(criteria) <= 20
+                or any(not isinstance(item, str) or not 1 <= len(item) <= 500
+                       or not item.strip() or item.strip() != item
+                       or unicodedata.normalize("NFC", item) != item
+                       or any(unicodedata.category(ch) in {"Cc", "Cf", "Cs"} for ch in item)
+                       for item in criteria)
+                or len(set(criteria)) != len(criteria)
+                or not isinstance(gates, list) or len(gates) > 10
+                or any(not isinstance(item, str) or not _GATE_ID.fullmatch(item) for item in gates)
+                or len(set(gates)) != len(gates)):
+            raise HostBoundaryError("manifest criteria or external gates are invalid", safe_diagnostic_code="host_manifest_invalid")
+    if (type(plan.get("schema_version")) is not int or plan.get("schema_version") != version
+            or plan.get("acceptance_criteria") != criteria or plan.get("external_gate_ids") != gates):
+        raise HostBoundaryError("plan changed the canonical manifest criteria", safe_diagnostic_code="host_manifest_plan_mismatch")
     task_scope, task_reads = task.get("scope_paths"), task.get("source_paths")
     plan_scope, plan_reads = plan.get("scope_paths"), plan.get("source_paths")
     if (not isinstance(task_scope, list) or not 1 <= len(task_scope) <= 20
@@ -443,8 +491,11 @@ def _validate_host_task_plan(task: Mapping[str, Any], plan: Mapping[str, Any]) -
         "source_sha": source_sha,
         "scope_paths": sorted(task_scope),
         "source_paths": sorted(task_reads),
+        "schema_version": version,
+        "acceptance_criteria": criteria,
+        "external_gate_ids": gates,
     }
-    fingerprint = hashlib.sha256(_canonical_bytes(identity)).hexdigest()
+    fingerprint = _task_fingerprint(identity)
     if plan.get("task_fingerprint") != fingerprint:
         raise HostBoundaryError("plan fingerprint is stale for the current task",
                                 safe_diagnostic_code="host_task_fingerprint_mismatch")

@@ -15,6 +15,9 @@ from tools.ci.infrastructure_developer_host import (
     run_sandbox_phase,
     _checkout_snapshot,
     _run_bounded_process,
+    _validate_host_task_plan,
+    _validate_request,
+    _validate_proposal,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -34,6 +37,10 @@ def request_result(task=None, plan=None):
         "schema_version": 1,
         "source_sha": (task or {}).get("source_sha", "1" * 40),
         "task_fingerprint": (plan or {}).get("task_fingerprint", "2" * 64),
+        "task_manifest_version": (task or {}).get("schema_version", 1),
+        "acceptance_criteria": (task or {}).get("acceptance_criteria", []),
+        "acceptance_criteria_sha256": digest((task or {}).get("acceptance_criteria", [])),
+        "external_gate_ids": (task or {}).get("external_gate_ids", []),
         "source_manifest_sha256": "3" * 64,
         "messages": [{"role": "user", "content": "synthetic-only"}],
         "tools": [{"name": "submit_edits"}],
@@ -65,6 +72,10 @@ def proposal_result(task, plan):
         "issue_updated_at": task["updated_at"],
         "task_fingerprint": plan["task_fingerprint"],
         "source_sha": plan["source_sha"],
+        "task_manifest_version": task["schema_version"],
+        "acceptance_criteria": task["acceptance_criteria"],
+        "acceptance_criteria_sha256": digest(task["acceptance_criteria"]),
+        "external_gate_ids": task["external_gate_ids"],
         "scope_paths": plan["scope_paths"],
         "source_paths": plan["source_paths"],
         "source_manifest": manifest,
@@ -223,16 +234,18 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
                 "updated_at": task["updated_at"], "source_sha": source_sha,
-                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]), "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             plan = {
                 "domain": "infrastructure", "issue_number": 41, "decision": "READY",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
                 "task_fingerprint": digest(identity), "summary": "Synthetic Git tree test.",
                 "block_reason_code": "none",
             }
@@ -269,16 +282,18 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Oversized Git blob test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tests/agent_runtime/large.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 42,
                 "updated_at": task["updated_at"], "source_sha": source_sha,
-                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]), "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             plan = {
                 "domain": "infrastructure", "issue_number": 42, "decision": "READY",
                 "source_sha": source_sha, "scope_paths": task["scope_paths"],
                 "source_paths": task["source_paths"], "task_fingerprint": digest(identity),
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
                 "summary": "Reject oversized source before reading its blob.",
                 "block_reason_code": "none",
             }
@@ -315,16 +330,18 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Synthetic Git tree test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
                 "updated_at": task["updated_at"], "source_sha": source_sha,
-                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]), "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             plan = {
                 "domain": "infrastructure", "issue_number": 41, "decision": "READY",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/read.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
                 "task_fingerprint": digest(identity), "summary": "Synthetic Git tree test.",
                 "block_reason_code": "none",
             }
@@ -355,16 +372,18 @@ class PinnedSourceSnapshotTests(unittest.TestCase):
                 "title": "[INFRA-PLANNER] Synthetic symlink test", "body": "Synthetic.",
                 "source_sha": source_sha, "scope_paths": ["tests/agent_runtime/write.py"],
                 "source_paths": ["tools/agent_runtime/link.py"],
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             identity = {
                 "domain": "infrastructure", "repository": task["repository"], "issue_number": 41,
                 "updated_at": task["updated_at"], "source_sha": source_sha,
-                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]),
+                "scope_paths": sorted(task["scope_paths"]), "source_paths": sorted(task["source_paths"]), "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             }
             plan = {
                 "domain": "infrastructure", "issue_number": 41, "decision": "READY",
                 "source_sha": source_sha, "scope_paths": task["scope_paths"],
                 "source_paths": task["source_paths"], "task_fingerprint": digest(identity),
+                "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
                 "summary": "Synthetic symlink test.", "block_reason_code": "none",
             }
             with self.assertRaises(HostBoundaryError) as caught:
@@ -458,19 +477,21 @@ class ProposalPipelineTests(unittest.TestCase):
             "body": "Synthetic-only contract test.", "source_sha": "1" * 40,
             "scope_paths": ["tools/agent_runtime/example.py"],
             "source_paths": ["tools/agent_runtime/readme.py"],
+            "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
         }
         identity = {
             "domain": "infrastructure", "repository": self.task["repository"],
             "issue_number": self.task["issue_number"], "updated_at": self.task["updated_at"],
             "source_sha": self.task["source_sha"],
             "scope_paths": sorted(self.task["scope_paths"]),
-            "source_paths": sorted(self.task["source_paths"]),
+            "source_paths": sorted(self.task["source_paths"]), "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
         }
         self.plan = {
             "domain": "infrastructure", "issue_number": 999, "decision": "READY",
             "source_sha": "1" * 40, "task_fingerprint": digest(identity),
             "scope_paths": ["tools/agent_runtime/example.py"],
             "source_paths": ["tools/agent_runtime/readme.py"],
+            "schema_version": 1, "acceptance_criteria": [], "external_gate_ids": [],
             "summary": "Synthetic-only test plan.", "block_reason_code": "none",
         }
         self.files = [{"path": "tools/agent_runtime/example.py", "content": "private source"}]
@@ -485,6 +506,78 @@ class ProposalPipelineTests(unittest.TestCase):
             events.append("sandbox-response")
             return proposal_result(self.task, self.plan)
         return sandbox
+
+    def _v2_task_plan(self, criteria=None, gates=None):
+        task = dict(self.task)
+        task.update({
+            "schema_version": 2,
+            "acceptance_criteria": criteria if criteria is not None else ["All tests pass", "No network access"],
+            "external_gate_ids": gates if gates is not None else ["physical_device"],
+        })
+        identity = {
+            "domain": "infrastructure", "repository": task["repository"],
+            "issue_number": task["issue_number"], "updated_at": task["updated_at"],
+            "source_sha": task["source_sha"],
+            "scope_paths": sorted(task["scope_paths"]),
+            "source_paths": sorted(task["source_paths"]),
+            "schema_version": task["schema_version"],
+            "acceptance_criteria": task["acceptance_criteria"],
+            "external_gate_ids": task["external_gate_ids"],
+        }
+        plan = dict(self.plan)
+        plan.update({
+            "schema_version": 2,
+            "acceptance_criteria": list(task["acceptance_criteria"]),
+            "external_gate_ids": list(task["external_gate_ids"]),
+            "task_fingerprint": hashlib.sha256(json.dumps(identity, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest(),
+        })
+        return task, plan
+
+    def test_manifest_v2_criteria_and_external_gates_are_accepted_and_bound(self):
+        task, plan = self._v2_task_plan()
+        _validate_host_task_plan(task, plan)
+        changed = dict(plan)
+        changed["acceptance_criteria"] = ["model substituted this"]
+        with self.assertRaises(HostBoundaryError) as caught:
+            _validate_host_task_plan(task, changed)
+        self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_plan_mismatch")
+
+    def test_host_rejects_boolean_version_in_plan_request_and_proposal(self):
+        changed = dict(self.plan)
+        changed["schema_version"] = True
+        with self.assertRaises(HostBoundaryError):
+            _validate_host_task_plan(self.task, changed)
+
+        request_wrapped = request_result(self.task, self.plan)
+        request = request_wrapped["result"]["request"]
+        request["task_manifest_version"] = True
+        request["request_sha256"] = digest({key: value for key, value in request.items() if key != "request_sha256"})
+        request_wrapped["result"]["request_sha256"] = request["request_sha256"]
+        with self.assertRaises(HostBoundaryError):
+            _validate_request(request_wrapped, self.task, self.plan)
+
+        proposal_wrapped = proposal_result(self.task, self.plan)
+        proposal = proposal_wrapped["result"]["proposal"]
+        proposal["task_manifest_version"] = True
+        proposal_wrapped["result"]["proposal_sha256"] = digest(proposal)
+        with self.assertRaises(HostBoundaryError):
+            _validate_proposal(proposal_wrapped, self.task, self.plan)
+
+    def test_manifest_v2_fingerprint_matches_private_ascii_escaping_for_unicode(self):
+        task, plan = self._v2_task_plan(criteria=["Критерии выполнены", "Prüfung bestanden"])
+        _validate_host_task_plan(task, plan)
+
+    def test_manifest_v2_rejects_noncanonical_unicode_and_boolean_version(self):
+        for criteria, version in ((["line\nfeed"], 2), (["lone\ud800surrogate"], 2), (["valid"], True)):
+            task, plan = self._v2_task_plan(criteria=["valid"])
+            task["schema_version"] = version
+            task["acceptance_criteria"] = criteria
+            plan["schema_version"] = version
+            plan["acceptance_criteria"] = criteria
+            with self.subTest(criteria=repr(criteria), version=version):
+                with self.assertRaises(HostBoundaryError) as caught:
+                    _validate_host_task_plan(task, plan)
+                self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_invalid")
 
     def test_calls_inference_once_revalidates_and_stores_only_after_proposal_validation(self):
         events = []
