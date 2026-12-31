@@ -94,7 +94,7 @@ def run_sandbox_phase(
         source = Path(source_dir).resolve(strict=True)
     except (OSError, RuntimeError) as exc:
         raise HostBoundaryError("private source directory is unavailable", safe_diagnostic_code="sandbox_source_unavailable") from exc
-    if not source.is_dir() or any(ch in str(source) for ch in (",", "\\n", "\\r")):
+    if not source.is_dir() or any(ch in str(source) for ch in (",", "\n", "\r")):
         raise HostBoundaryError("private source mount path is invalid", safe_diagnostic_code="sandbox_source_unavailable")
 
     command = [
@@ -135,7 +135,7 @@ def run_sandbox_phase(
     stdout = getattr(completed, "stdout", None)
     if not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         raise HostBoundaryError("sandbox output is missing or oversized", safe_diagnostic_code="sandbox_output_too_large")
-    if not stdout.endswith(b"\\n") or stdout.count(b"\\n") != 1:
+    if not stdout.endswith(b"\n") or stdout.count(b"\n") != 1:
         raise HostBoundaryError("sandbox output must contain exactly one JSON line", safe_diagnostic_code="sandbox_output_invalid")
     decoded = _strict_json(stdout[:-1])
     if not isinstance(decoded, dict) or decoded.get("ok") is not True:
