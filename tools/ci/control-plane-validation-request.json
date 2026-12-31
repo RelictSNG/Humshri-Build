@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-hum047-publisher-write-base-merged-20261231",
-  "source_ref": "main",
-  "expected_sha": "987caaaae78805a94d65329c0020fe331c5e04be",
+  "request_id": "validate-infrastructure-revalidation-pr390-20261231",
+  "source_ref": "feat/infrastructure-issue-revalidation-20261231",
+  "expected_sha": "b5d8dc2a1a409eb41942f52685b1620095a714f4",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact merged private main after PR #361."
+  "reason": "Run the full networkless private control-plane Python suite against the exact PR #390 source commit; no inference or writes."
 }
