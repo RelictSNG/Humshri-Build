@@ -15,6 +15,7 @@ from tools.ci.infrastructure_developer_host import (
     run_sandbox_phase,
     _checkout_snapshot,
     _run_bounded_process,
+    _validate_host_task_plan,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -503,6 +504,53 @@ class ProposalPipelineTests(unittest.TestCase):
             events.append("sandbox-response")
             return proposal_result(self.task, self.plan)
         return sandbox
+
+    def _v2_task_plan(self, criteria=None, gates=None):
+        task = dict(self.task)
+        task.update({
+            "schema_version": 2,
+            "acceptance_criteria": criteria if criteria is not None else ["All tests pass", "No network access"],
+            "external_gate_ids": gates if gates is not None else ["physical_device"],
+        })
+        identity = {
+            "domain": "infrastructure", "repository": task["repository"],
+            "issue_number": task["issue_number"], "updated_at": task["updated_at"],
+            "source_sha": task["source_sha"],
+            "scope_paths": sorted(task["scope_paths"]),
+            "source_paths": sorted(task["source_paths"]),
+            "schema_version": task["schema_version"],
+            "acceptance_criteria": task["acceptance_criteria"],
+            "external_gate_ids": task["external_gate_ids"],
+        }
+        plan = dict(self.plan)
+        plan.update({
+            "schema_version": 2,
+            "acceptance_criteria": list(task["acceptance_criteria"]),
+            "external_gate_ids": list(task["external_gate_ids"]),
+            "task_fingerprint": digest(identity),
+        })
+        return task, plan
+
+    def test_manifest_v2_criteria_and_external_gates_are_accepted_and_bound(self):
+        task, plan = self._v2_task_plan()
+        _validate_host_task_plan(task, plan)
+        changed = dict(plan)
+        changed["acceptance_criteria"] = ["model substituted this"]
+        with self.assertRaises(HostBoundaryError) as caught:
+            _validate_host_task_plan(task, changed)
+        self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_plan_mismatch")
+
+    def test_manifest_v2_rejects_noncanonical_unicode_and_boolean_version(self):
+        for criteria, version in ((["line\\nfeed"], 2), (["lone\\ud800surrogate"], 2), (["valid"], True)):
+            task, plan = self._v2_task_plan(criteria=["valid"])
+            task["schema_version"] = version
+            task["acceptance_criteria"] = criteria
+            plan["schema_version"] = version
+            plan["acceptance_criteria"] = criteria
+            with self.subTest(criteria=repr(criteria), version=version):
+                with self.assertRaises(HostBoundaryError) as caught:
+                    _validate_host_task_plan(task, plan)
+                self.assertEqual(caught.exception.safe_diagnostic_code, "host_manifest_invalid")
 
     def test_calls_inference_once_revalidates_and_stores_only_after_proposal_validation(self):
         events = []
