@@ -827,6 +827,298 @@ def _stage_source_snapshot(rows: list[Mapping[str, Any]], destination: str | Pat
     return root
 
 
+
+
+# Commands and their complete source closure are trusted code, never task/model data.
+_CANDIDATE_TEST_REGISTRY = {
+    "infra-reviewer-contract-v1": {
+        "command": (
+            "python3", "-m", "unittest",
+            "tests.agent_runtime.test_infrastructure_reviewer_contract", "-v",
+        ),
+        "paths": (
+            "tools/agent_runtime/infrastructure_reviewer_contract.py",
+            "tools/agent_runtime/infrastructure_task.py",
+            "tools/agent_runtime/secret_scanner.py",
+            "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+        ),
+    },
+}
+_CANDIDATE_TEST_TIMEOUT_SECONDS = 120
+_CANDIDATE_TEST_MAX_LOG_BYTES = 1024 * 1024
+
+
+def run_candidate_test_suite(
+    source_dir: str | Path,
+    source_sha: str,
+    candidate_files: list[Mapping[str, Any]],
+    candidate_snapshot_sha256: str,
+    *,
+    registry_id: str,
+    image: str,
+    runner: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Run one fixed infrastructure test suite against a staged candidate tree.
+
+    The registry owns both the command and its complete source closure. No
+    command, path, environment variable, or image is accepted from task/model
+    output. The private checkout and candidate input remain untouched.
+    """
+    if not isinstance(source_sha, str) or not _SHA40.fullmatch(source_sha):
+        raise HostBoundaryError("candidate source pin is invalid", safe_diagnostic_code="candidate_source_invalid")
+    if not isinstance(image, str) or not _IMAGE_DIGEST.fullmatch(image):
+        raise HostBoundaryError("candidate test image must be digest-pinned", safe_diagnostic_code="candidate_test_image_unpinned")
+    entry = _CANDIDATE_TEST_REGISTRY.get(registry_id) if isinstance(registry_id, str) else None
+    if not isinstance(entry, Mapping):
+        raise HostBoundaryError("candidate test registry ID is not allowlisted", safe_diagnostic_code="candidate_test_registry_unknown")
+    if not isinstance(candidate_files, list) or not 1 <= len(candidate_files) <= 20:
+        raise HostBoundaryError("candidate file list is invalid", safe_diagnostic_code="candidate_snapshot_invalid")
+
+    candidate_rows: list[dict[str, Any]] = []
+    candidate_manifest: list[dict[str, Any]] = []
+    candidate_paths: list[str] = []
+    total = 0
+    for row in candidate_files:
+        if (not isinstance(row, Mapping)
+                or set(row) != {"path", "content", "size", "sha256"}
+                or not isinstance(row.get("content"), str)
+                or not isinstance(row.get("size"), int) or isinstance(row.get("size"), bool)
+                or not isinstance(row.get("sha256"), str) or not _SHA256.fullmatch(row["sha256"])):
+            raise HostBoundaryError("candidate file row is malformed", safe_diagnostic_code="candidate_snapshot_invalid")
+        path = _source_path(row.get("path"))
+        try:
+            raw = row["content"].encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise HostBoundaryError("candidate file is not UTF-8", safe_diagnostic_code="candidate_snapshot_invalid") from exc
+        total += len(raw)
+        digest = hashlib.sha256(raw).hexdigest()
+        if (len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES
+                or row["size"] != len(raw) or row["sha256"] != digest):
+            raise HostBoundaryError("candidate file size or digest is invalid", safe_diagnostic_code="candidate_snapshot_invalid")
+        candidate_paths.append(path)
+        candidate_rows.append({"path": path, "content": row["content"], "size": len(raw), "sha256": digest})
+        candidate_manifest.append({"path": path, "size": len(raw), "sha256": digest})
+    if (candidate_paths != sorted(candidate_paths) or len(set(candidate_paths)) != len(candidate_paths)
+            or set(candidate_paths) - set(entry["paths"])
+            or hashlib.sha256(_canonical_bytes(candidate_manifest)).hexdigest() != candidate_snapshot_sha256):
+        raise HostBoundaryError("candidate snapshot is not covered by the fixed test registry or digest",
+                                safe_diagnostic_code="candidate_snapshot_registry_mismatch")
+
+    try:
+        root = Path(source_dir).resolve(strict=True)
+        head = subprocess.run(
+            ["git", "-C", str(root), "rev-parse", "--verify", "HEAD"],
+            capture_output=True, timeout=10, check=False,
+        )
+        if head.returncode != 0 or head.stdout.decode("ascii").strip() != source_sha:
+            raise OSError("candidate source checkout does not match pin")
+    except (OSError, UnicodeError, subprocess.SubprocessError) as exc:
+        raise HostBoundaryError("candidate source checkout identity is invalid",
+                                safe_diagnostic_code="candidate_source_invalid") from exc
+
+    base_rows = []
+    for relative in entry["paths"]:
+        raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        try:
+            content = raw.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise HostBoundaryError("candidate test dependency is not UTF-8",
+                                    safe_diagnostic_code="candidate_test_source_invalid") from exc
+        base_rows.append({
+            "path": relative, "content": content, "blob_sha": blob_sha,
+            "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
+        })
+
+    # Overlay only candidate files on the fixed source closure; all other
+    # dependency bytes come from the exact pinned Git tree.
+    merged = {row["path"]: row for row in base_rows}
+    for row in candidate_rows:
+        merged[row["path"]] = {
+            "path": row["path"], "content": row["content"],
+            "blob_sha": _git_blob_sha(row["content"].encode("utf-8")),
+            "sha256": row["sha256"], "size": row["size"], "commit_sha": source_sha,
+        }
+
+    with tempfile.TemporaryDirectory(prefix="humshri-candidate-tests-") as temporary:
+        candidate_root = Path(temporary) / "candidate"
+        _stage_source_snapshot(list(merged.values()), candidate_root)
+        if any(ch in str(candidate_root) for ch in (",", "\n", "\r")):
+            raise HostBoundaryError("candidate mount path is invalid", safe_diagnostic_code="candidate_mount_invalid")
+        command = [
+            "docker", "run", "--rm",
+            "--network", "none",
+            "--read-only",
+            "--cap-drop=ALL",
+            "--security-opt=no-new-privileges",
+            "--pids-limit=64",
+            "--memory=512m",
+            "--cpus=1",
+            "--user=65532:65532",
+            "--ulimit", "nofile=64:64",
+            "--tmpfs", "/tmp:rw,noexec,nosuid,nodev,size=16m",
+            "--mount", f"type=bind,source={candidate_root},target=/workspace,readonly",
+            "--workdir", "/workspace",
+            "--env", "PYTHONDONTWRITEBYTECODE=1",
+            "--env", "PYTHONPATH=/workspace",
+            image,
+            *entry["command"],
+        ]
+        try:
+            if runner is None:
+                completed = _run_bounded_process(command, b"", _CANDIDATE_TEST_TIMEOUT_SECONDS)
+            else:
+                completed = runner(
+                    command, input=b"", capture_output=True, timeout=_CANDIDATE_TEST_TIMEOUT_SECONDS,
+                    check=False, close_fds=True,
+                )
+        except subprocess.TimeoutExpired as exc:
+            raise HostBoundaryError("candidate test suite exceeded its time limit",
+                                    safe_diagnostic_code="candidate_test_timeout") from exc
+        except Exception as exc:
+            raise HostBoundaryError("candidate test runner could not start",
+                                    safe_diagnostic_code="candidate_test_runner_failed") from exc
+        stdout = completed.stdout if isinstance(completed.stdout, bytes) else b""
+        stderr = completed.stderr if isinstance(completed.stderr, bytes) else b""
+        if len(stdout) > _CANDIDATE_TEST_MAX_LOG_BYTES or len(stderr) > 8192:
+            raise HostBoundaryError("candidate test output exceeded bounds",
+                                    safe_diagnostic_code="candidate_test_output_too_large")
+        log_digest = hashlib.sha256(stdout + b"\0" + stderr).hexdigest()
+        if completed.returncode != 0:
+            raise HostBoundaryError("candidate test suite failed; private logs were not published",
+                                    safe_diagnostic_code="candidate_tests_failed")
+        counts = re.findall(rb"Ran ([0-9]+) tests?", stdout + b"\\n" + stderr)
+        if len(counts) != 1 or int(counts[0]) < 1:
+            raise HostBoundaryError("candidate test runner did not produce a bounded test count",
+                                    safe_diagnostic_code="candidate_test_count_missing")
+        return {
+            "schema_version": 1,
+            "test_registry_id": registry_id,
+            "container_image_digest": image.rsplit("@", 1)[1],
+            "exit_code": 0,
+            "tests_run": int(counts[0]),
+            "log_sha256": log_digest,
+            "network_disabled": True,
+            "secrets_mounted": False,
+            "candidate_mount_read_only": True,
+            "candidate_snapshot_sha256": candidate_snapshot_sha256,
+        }
+
+
+
+
+def build_infrastructure_reviewer_envelope(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    proposal: Mapping[str, Any],
+    test_result: Mapping[str, Any],
+    *,
+    workflow_run_id: str,
+    workflow_run_attempt: int,
+    job_id: str,
+) -> dict[str, Any]:
+    """Build the exact Reviewer envelope from host-verified task/proposal/test data."""
+    _validate_host_task_plan(task, plan)
+    if (task.get("schema_version") != 2 or not task.get("acceptance_criteria")
+            or not isinstance(proposal, Mapping) or not isinstance(test_result, Mapping)):
+        raise HostBoundaryError("Reviewer envelope requires a v2 task and verified proposal/test result",
+                                safe_diagnostic_code="reviewer_host_input_invalid")
+    if (proposal.get("repository") != task.get("repository")
+            or proposal.get("issue_number") != task.get("issue_number")
+            or proposal.get("issue_updated_at") != task.get("updated_at")
+            or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
+            or proposal.get("source_sha") != task.get("source_sha")
+            or proposal.get("acceptance_criteria") != task.get("acceptance_criteria")
+            or proposal.get("external_gate_ids") != task.get("external_gate_ids")
+            or proposal.get("applied") is not False
+            or proposal.get("commands_run") is not False
+            or proposal.get("tests_run") is not False):
+        raise HostBoundaryError("proposal does not match the canonical task and plan",
+                                safe_diagnostic_code="reviewer_proposal_identity_invalid")
+    validation = proposal.get("validation")
+    if not isinstance(validation, Mapping) or not isinstance(validation.get("files"), list):
+        raise HostBoundaryError("proposal candidate path manifest is invalid",
+                                safe_diagnostic_code="reviewer_candidate_paths_invalid")
+    changed_paths = validation["files"]
+    if (not changed_paths or any(not isinstance(path, str) for path in changed_paths)
+            or len(set(changed_paths)) != len(changed_paths)
+            or not set(changed_paths).issubset(set(plan["scope_paths"]))):
+        raise HostBoundaryError("proposal changed paths exceed the exact task scope",
+                                safe_diagnostic_code="reviewer_candidate_paths_invalid")
+    expected_candidate_digest = proposal.get("candidate_snapshot_sha256")
+    expected_test_fields = {
+        "schema_version", "test_registry_id", "container_image_digest", "exit_code",
+        "tests_run", "log_sha256", "network_disabled", "secrets_mounted",
+        "candidate_mount_read_only", "candidate_snapshot_sha256",
+    }
+    registry_id = test_result.get("test_registry_id")
+    if (set(test_result) != expected_test_fields
+            or type(test_result.get("schema_version")) is not int or test_result["schema_version"] != 1
+            or not isinstance(registry_id, str) or registry_id not in _CANDIDATE_TEST_REGISTRY
+            or not isinstance(test_result.get("container_image_digest"), str)
+            or not re.fullmatch(r"sha256:[0-9a-f]{64}", test_result["container_image_digest"])
+            or type(test_result.get("exit_code")) is not int or test_result["exit_code"] != 0
+            or type(test_result.get("tests_run")) is not int or test_result["tests_run"] < 1
+            or not isinstance(test_result.get("log_sha256"), str) or not _SHA256.fullmatch(test_result["log_sha256"])
+            or not isinstance(expected_candidate_digest, str) or not _SHA256.fullmatch(expected_candidate_digest)
+            or test_result.get("candidate_snapshot_sha256") != expected_candidate_digest
+            or test_result.get("network_disabled") is not True
+            or test_result.get("secrets_mounted") is not False
+            or test_result.get("candidate_mount_read_only") is not True):
+        raise HostBoundaryError("candidate test evidence does not bind to the exact successful snapshot",
+                                safe_diagnostic_code="reviewer_test_evidence_invalid")
+    if (not isinstance(workflow_run_id, str) or not re.fullmatch(r"[1-9][0-9]{0,23}", workflow_run_id)
+            or type(workflow_run_attempt) is not int or not 1 <= workflow_run_attempt <= 1_000_000
+            or not isinstance(job_id, str) or not re.fullmatch(r"[1-9][0-9]{0,23}", job_id)):
+        raise HostBoundaryError("workflow run, attempt or job identity is invalid",
+                                safe_diagnostic_code="reviewer_workflow_identity_invalid")
+    for field in ("test_registry_id", "container_image_digest", "log_sha256"):
+        if not isinstance(test_result.get(field), str) or not test_result[field]:
+            raise HostBoundaryError("candidate test result metadata is incomplete",
+                                    safe_diagnostic_code="reviewer_test_evidence_invalid")
+    if not _SHA256.fullmatch(test_result["log_sha256"]):
+        raise HostBoundaryError("candidate test log digest is invalid",
+                                safe_diagnostic_code="reviewer_test_evidence_invalid")
+    evidence = {
+        "schema_version": 1,
+        "repository": task["repository"],
+        "issue_number": task["issue_number"],
+        "task_fingerprint": plan["task_fingerprint"],
+        "source_sha": task["source_sha"],
+        "developer_proposal_sha256": _sha256(dict(proposal)),
+        "patch_sha256": proposal.get("patch_sha256"),
+        "candidate_snapshot_sha256": expected_candidate_digest,
+        "workflow_run_id": workflow_run_id,
+        "workflow_run_attempt": workflow_run_attempt,
+        "job_id": job_id,
+        "test_registry_id": test_result["test_registry_id"],
+        "container_image_digest": test_result["container_image_digest"],
+        "exit_code": 0,
+        "log_sha256": test_result["log_sha256"],
+        "network_disabled": True,
+        "secrets_mounted": False,
+        "candidate_mount_read_only": True,
+    }
+    if not isinstance(evidence["patch_sha256"], str) or not _SHA256.fullmatch(evidence["patch_sha256"]):
+        raise HostBoundaryError("proposal patch digest is invalid", safe_diagnostic_code="reviewer_test_evidence_invalid")
+    return {
+        "schema_version": 1,
+        "domain": "infrastructure",
+        "repository": task["repository"],
+        "issue_number": task["issue_number"],
+        "issue_updated_at": task["updated_at"],
+        "source_sha": task["source_sha"],
+        "task_fingerprint": plan["task_fingerprint"],
+        "plan_sha256": _sha256(dict(plan)),
+        "acceptance_criteria": list(task["acceptance_criteria"]),
+        "acceptance_criteria_sha256": _sha256(task["acceptance_criteria"]),
+        "developer_proposal_sha256": evidence["developer_proposal_sha256"],
+        "patch_sha256": evidence["patch_sha256"],
+        "changed_paths": list(changed_paths),
+        "candidate_snapshot_sha256": expected_candidate_digest,
+        "test_evidence": evidence,
+    }
+
+
 def run_checked_out_source_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
