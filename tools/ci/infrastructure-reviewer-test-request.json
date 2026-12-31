@@ -1,5 +1,5 @@
 {
-  "request_id": "infra-reviewer-tests-manifest-v2-full-suite-20261231",
+  "request_id": "infra-reviewer-tests-manifest-v2-diagnostics-20261231",
   "enabled": true,
-  "source_sha": "c704ebd7ce10f6096d9c0189681e10fbbdd3a614"
+  "source_sha": "1790eae2157c2aa7716aa22b2b847b5a6ffbebcc"
 }
