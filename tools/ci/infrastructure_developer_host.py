@@ -1430,7 +1430,7 @@ def run_checked_out_source_pipeline(
                 envelope = {
                     "schema_version": 1,
                     "phase": "attest-publish",
-                    "task": dict(current_task),
+                    "task": {key: current_task[key] for key in sorted(set(current_task) & attestor_task_fields)},
                     "proposal": dict(proposal),
                     "reviewer_input_envelope": dict(reviewer_receipt["reviewer_input_envelope"]),
                     "reviewer_result": dict(reviewer_receipt["reviewer_result"]),
