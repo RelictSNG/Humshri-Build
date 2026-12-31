@@ -134,7 +134,13 @@ def run_sandbox_phase(
         # Never expose raw container stderr: it may contain private source or
         # model material. Map only known runtime failure classes to safe codes.
         stderr = getattr(completed, "stderr", b"")
-        diagnostic = "sandbox_process_failed"
+        returncode = getattr(completed, "returncode", None)
+        diagnostic = {
+            125: "sandbox_docker_runtime_failed",
+            126: "sandbox_exec_denied",
+            127: "sandbox_command_missing",
+            137: "sandbox_process_killed",
+        }.get(returncode, "sandbox_process_failed")
         if isinstance(stderr, bytes):
             # Classify only known Docker/Python failure signatures. Never emit
             # arbitrary stderr because the general worker may handle private code.
