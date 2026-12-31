@@ -137,7 +137,7 @@ jobs:
           if escaped_expression in handoff_job or escaped_bash_variable in handoff_job:
               raise SystemExit("private-source handoff contains escaped GitHub/Bash expressions")
           for required in (
-              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-candidate-phase-host-20261231'",
+              "if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-candidate-test-runner-20270101'",
               "repository: RelictSNG/Humshri-GPT",
               "ref: 6bab995fa829cb244939e73f37a7456e830273cf",
               "secrets.HUMSHRI_SOURCE_READ_TOKEN",
@@ -297,7 +297,7 @@ jobs:
           echo "PR validation passed; APK was built for verification only and was not published."
 
   private-source-handoff:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-candidate-phase-host-20261231'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feat/infrastructure-candidate-test-runner-20270101'
     name: Actual private worker with synthetic inference and sink
     runs-on: ubuntu-latest
     timeout-minutes: 12
