@@ -1204,7 +1204,7 @@ class ProposalPipelineTests(unittest.TestCase):
                 revalidate=revalidate, store=lambda proposal: events.append("store"),
             )
         self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
-        self.assertEqual(events, ["sandbox-request", "revalidate"])
+        self.assertEqual(events, ["revalidate"])
 
     def test_stale_after_inference_prevents_sink(self):
         events = []
