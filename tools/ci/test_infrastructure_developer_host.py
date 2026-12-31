@@ -1,0 +1,259 @@
+"""Offline tests for the trusted Infrastructure Developer host boundary."""
+import hashlib
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from tools.ci.infrastructure_developer_host import (
+    HostBoundaryError,
+    run_proposal_pipeline,
+    run_sandbox_phase,
+)
+
+IMAGE = "python:3.12-slim@sha256:" + "a" * 64
+
+
+def canonical(value):
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def digest(value):
+    return hashlib.sha256(canonical(value)).hexdigest()
+
+
+def request_result():
+    request = {
+        "schema_version": 1,
+        "source_sha": "1" * 40,
+        "task_fingerprint": "2" * 64,
+        "source_manifest_sha256": "3" * 64,
+        "messages": [{"role": "user", "content": "synthetic-only"}],
+        "tools": [{"name": "submit_edits"}],
+        "tool_choice": "required",
+    }
+    request["request_sha256"] = digest(request)
+    return {
+        "ok": True,
+        "result": {
+            "schema_version": 1,
+            "phase": "request",
+            "request": request,
+            "request_sha256": request["request_sha256"],
+        },
+    }
+
+
+def proposal_result(task, plan):
+    proposal = {
+        "schema_version": 1,
+        "domain": "infrastructure",
+        "repository": task["repository"],
+        "issue_number": task["issue_number"],
+        "task_fingerprint": plan["task_fingerprint"],
+        "source_sha": plan["source_sha"],
+        "patch": "diff --git a/tools/agent_runtime/example.py b/tools/agent_runtime/example.py\n",
+        "patch_sha256": "4" * 64,
+        "applied": False,
+        "commands_run": False,
+        "tests_run": False,
+    }
+    return {
+        "ok": True,
+        "result": {
+            "schema_version": 1,
+            "phase": "proposal",
+            "proposal": proposal,
+            "proposal_sha256": digest(proposal),
+        },
+    }
+
+
+class SandboxCommandTests(unittest.TestCase):
+    def test_runs_private_worker_with_hardened_networkless_read_only_container(self):
+        with tempfile.TemporaryDirectory() as source:
+            captured = {}
+
+            def fake_runner(command, **kwargs):
+                captured["command"] = command
+                captured["kwargs"] = kwargs
+                return subprocess.CompletedProcess(command, 0, stdout=b'{"ok":true,"result":{"phase":"request"}}\n', stderr=b"private stderr")
+
+            result = run_sandbox_phase(source, {"schema_version": 1}, image=IMAGE, runner=fake_runner)
+            command = captured["command"]
+            joined = " ".join(command)
+            self.assertEqual(result, {"ok": True, "result": {"phase": "request"}})
+            self.assertIn("--network", command)
+            self.assertEqual(command[command.index("--network") + 1], "none")
+            for required in ("--read-only", "--cap-drop=ALL", "--security-opt=no-new-privileges",
+                             "--pids-limit=64", "--memory=512m", "--cpus=1", "--user=65532:65532"):
+                self.assertIn(required, command)
+            self.assertIn("readonly", joined)
+            self.assertIn("noexec,nosuid,nodev", joined)
+            self.assertIn("tools.agent_runtime.infrastructure_developer_sandbox", joined)
+            self.assertEqual(captured["kwargs"]["timeout"], 60)
+            self.assertTrue(captured["kwargs"]["capture_output"])
+            self.assertFalse(captured["kwargs"]["check"])
+            self.assertNotIn("env", captured["kwargs"])
+            for forbidden in ("CLOUDFLARE_API_TOKEN", "GITHUB_TOKEN", "GITHUB_ENV",
+                              "GITHUB_OUTPUT", "docker.sock", "--env-file"):
+                self.assertNotIn(forbidden, joined)
+
+    def test_rejects_mutable_container_image_before_invoking_docker(self):
+        with tempfile.TemporaryDirectory() as source:
+            called = []
+            with self.assertRaises(HostBoundaryError):
+                run_sandbox_phase(source, {}, image="python:3.12-slim",
+                                  runner=lambda *a, **k: called.append(True))
+            self.assertEqual(called, [])
+
+    def test_rejects_oversized_input_before_invoking_docker(self):
+        with tempfile.TemporaryDirectory() as source:
+            called = []
+            with self.assertRaises(HostBoundaryError):
+                run_sandbox_phase(source, {"payload": "x" * (1024 * 1024)},
+                                  image=IMAGE, runner=lambda *a, **k: called.append(True))
+            self.assertEqual(called, [])
+
+    def test_rejects_duplicate_json_keys_and_extra_stdout(self):
+        with tempfile.TemporaryDirectory() as source:
+            for stdout in (
+                b'{"ok":true,"ok":false,"result":{}}\n',
+                b'{"ok":true,"result":{}}\nextra\n',
+                b'{"ok":true,"result":{}}',
+            ):
+                with self.subTest(stdout=stdout):
+                    with self.assertRaises(HostBoundaryError):
+                        run_sandbox_phase(
+                            source, {}, image=IMAGE,
+                            runner=lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout, b""),
+                        )
+
+    def test_sandbox_failure_and_timeout_are_sanitized(self):
+        with tempfile.TemporaryDirectory() as source:
+            with self.assertRaises(HostBoundaryError) as failed:
+                run_sandbox_phase(
+                    source, {}, image=IMAGE,
+                    runner=lambda command, **kwargs: subprocess.CompletedProcess(command, 17, b"private patch", b"secret trace"),
+                )
+            self.assertEqual(failed.exception.safe_diagnostic_code, "sandbox_process_failed")
+            with self.assertRaises(HostBoundaryError) as timed_out:
+                def timeout(*args, **kwargs):
+                    raise subprocess.TimeoutExpired(args[0], kwargs["timeout"], output=b"private patch")
+                run_sandbox_phase(source, {}, image=IMAGE, runner=timeout)
+            self.assertEqual(timed_out.exception.safe_diagnostic_code, "sandbox_timeout")
+
+
+class ProposalPipelineTests(unittest.TestCase):
+    def setUp(self):
+        self.task = {"repository": "RelictSNG/Humshri-GPT", "issue_number": 999}
+        self.plan = {"source_sha": "1" * 40, "task_fingerprint": "2" * 64}
+        self.files = [{"path": "tools/agent_runtime/example.py", "content": "private source"}]
+
+    def _sandbox(self, events):
+        calls = {"count": 0}
+        def sandbox(envelope):
+            calls["count"] += 1
+            if envelope["phase"] == "request":
+                events.append("sandbox-request")
+                return request_result()
+            events.append("sandbox-response")
+            return proposal_result(self.task, self.plan)
+        return sandbox
+
+    def test_calls_inference_once_revalidates_and_stores_only_after_proposal_validation(self):
+        events = []
+        stored = []
+        def revalidate(task, plan):
+            events.append("revalidate")
+            return True
+        def infer(request):
+            events.append("infer")
+            self.assertEqual(request["request_sha256"], request_result()["result"]["request_sha256"])
+            return {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]}
+        def store(proposal):
+            events.append("store")
+            stored.append(proposal)
+            return {"receipt_id": "private-receipt-1"}
+        result = run_proposal_pipeline(
+            self.task, self.plan, self.files, sandbox=self._sandbox(events),
+            infer=infer, revalidate=revalidate, store=store,
+        )
+        self.assertEqual(events, ["sandbox-request", "revalidate", "infer", "revalidate",
+                                  "sandbox-response", "revalidate", "store"])
+        self.assertEqual(len(stored), 1)
+        self.assertEqual(result["status"], "stored")
+        self.assertEqual(result["receipt_id"], "private-receipt-1")
+        self.assertEqual(result["proposal_sha256"], digest(stored[0]))
+        self.assertNotIn("patch", result)
+
+    def test_stale_before_inference_prevents_inference_and_sink(self):
+        events = []
+        def revalidate(task, plan):
+            events.append("revalidate")
+            return False
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer"),
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "task_stale")
+        self.assertEqual(events, ["sandbox-request", "revalidate"])
+
+    def test_stale_after_inference_prevents_sink(self):
+        events = []
+        checks = iter([True, False])
+        def revalidate(task, plan):
+            events.append("revalidate")
+            return next(checks)
+        with self.assertRaises(HostBoundaryError):
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=lambda request: events.append("infer") or {
+                    "schema_version": 1,
+                    "request_sha256": request["request_sha256"],
+                    "tool_calls": [{"name": "submit_edits"}],
+                },
+                revalidate=revalidate, store=lambda proposal: events.append("store"),
+            )
+        self.assertNotIn("store", events)
+
+    def test_inference_failure_is_not_retried_and_never_stores(self):
+        events = []
+        def infer(request):
+            events.append("infer")
+            raise RuntimeError("sensitive provider response")
+        with self.assertRaises(HostBoundaryError) as caught:
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=self._sandbox(events),
+                infer=infer, revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "inference_failed")
+        self.assertEqual(events.count("infer"), 1)
+        self.assertNotIn("store", events)
+
+    def test_invalid_proposal_digest_never_reaches_sink(self):
+        events = []
+        def sandbox(envelope):
+            if envelope["phase"] == "request":
+                events.append("sandbox-request")
+                return request_result()
+            result = proposal_result(self.task, self.plan)
+            result["result"]["proposal_sha256"] = "0" * 64
+            events.append("sandbox-response")
+            return result
+        with self.assertRaises(HostBoundaryError):
+            run_proposal_pipeline(
+                self.task, self.plan, self.files, sandbox=sandbox,
+                infer=lambda request: {"schema_version": 1, "request_sha256": request["request_sha256"], "tool_calls": [{"name": "submit_edits"}]},
+                revalidate=lambda *_: True,
+                store=lambda proposal: events.append("store"),
+            )
+        self.assertNotIn("store", events)
+
+
+if __name__ == "__main__":
+    unittest.main()
