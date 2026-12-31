@@ -138,7 +138,7 @@ def private_compiler_diagnostics(path: Path) -> list[str]:
                     continue
                 signature = candidate.split(" defined in ", 1)[0].strip()
                 if not re.match(
-                    r"^(?:(?:public|private|internal|protected)\s+)"
+                    r"^(?:(?:public|private|internal|protected)\s+)?"
                     r"(?:(?:final|open|override|inline|suspend|operator|infix|external|tailrec)\s+)*"
                     r"fun\s+.{1,240}\)$",
                     signature,
