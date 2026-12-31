@@ -59,7 +59,7 @@ def issue_observation(state="open", *, title_sha=None, updated_sha=None):
 def registry_snapshot(issue_number=47):
     return {
         "schema_version": 1,
-        "source_commit_sha": "2f10f990f04be50e42c0ad40e585ac0bdf731574",
+        "source_commit_sha": "cd1614a702599555b1fa76c69eed6d9c345935b3",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
