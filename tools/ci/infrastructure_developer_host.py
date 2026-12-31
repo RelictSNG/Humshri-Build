@@ -999,6 +999,107 @@ def run_candidate_test_suite(
         }
 
 
+
+
+def build_infrastructure_reviewer_envelope(
+    task: Mapping[str, Any],
+    plan: Mapping[str, Any],
+    proposal: Mapping[str, Any],
+    test_result: Mapping[str, Any],
+    *,
+    workflow_run_id: str,
+    workflow_run_attempt: int,
+    job_id: str,
+) -> dict[str, Any]:
+    """Build the exact Reviewer envelope from host-verified task/proposal/test data."""
+    _validate_host_task_plan(task, plan)
+    if (task.get("schema_version") != 2 or not task.get("acceptance_criteria")
+            or not isinstance(proposal, Mapping) or not isinstance(test_result, Mapping)):
+        raise HostBoundaryError("Reviewer envelope requires a v2 task and verified proposal/test result",
+                                safe_diagnostic_code="reviewer_host_input_invalid")
+    if (proposal.get("repository") != task.get("repository")
+            or proposal.get("issue_number") != task.get("issue_number")
+            or proposal.get("issue_updated_at") != task.get("updated_at")
+            or proposal.get("task_fingerprint") != plan.get("task_fingerprint")
+            or proposal.get("source_sha") != task.get("source_sha")
+            or proposal.get("acceptance_criteria") != task.get("acceptance_criteria")
+            or proposal.get("external_gate_ids") != task.get("external_gate_ids")
+            or proposal.get("applied") is not False
+            or proposal.get("commands_run") is not False
+            or proposal.get("tests_run") is not False):
+        raise HostBoundaryError("proposal does not match the canonical task and plan",
+                                safe_diagnostic_code="reviewer_proposal_identity_invalid")
+    validation = proposal.get("validation")
+    if not isinstance(validation, Mapping) or not isinstance(validation.get("files"), list):
+        raise HostBoundaryError("proposal candidate path manifest is invalid",
+                                safe_diagnostic_code="reviewer_candidate_paths_invalid")
+    changed_paths = validation["files"]
+    if (not changed_paths or len(set(changed_paths)) != len(changed_paths)
+            or not set(changed_paths).issubset(set(plan["scope_paths"]))):
+        raise HostBoundaryError("proposal changed paths exceed the exact task scope",
+                                safe_diagnostic_code="reviewer_candidate_paths_invalid")
+    expected_candidate_digest = proposal.get("candidate_snapshot_sha256")
+    if (not isinstance(expected_candidate_digest, str) or not _SHA256.fullmatch(expected_candidate_digest)
+            or test_result.get("candidate_snapshot_sha256") != expected_candidate_digest
+            or test_result.get("exit_code") != 0
+            or test_result.get("network_disabled") is not True
+            or test_result.get("secrets_mounted") is not False
+            or test_result.get("candidate_mount_read_only") is not True):
+        raise HostBoundaryError("candidate test evidence does not bind to the exact successful snapshot",
+                                safe_diagnostic_code="reviewer_test_evidence_invalid")
+    if (not isinstance(workflow_run_id, str) or not re.fullmatch(r"[1-9][0-9]{0,23}", workflow_run_id)
+            or type(workflow_run_attempt) is not int or not 1 <= workflow_run_attempt <= 1_000_000
+            or not isinstance(job_id, str) or not re.fullmatch(r"[1-9][0-9]{0,23}", job_id)):
+        raise HostBoundaryError("workflow run, attempt or job identity is invalid",
+                                safe_diagnostic_code="reviewer_workflow_identity_invalid")
+    for field in ("test_registry_id", "container_image_digest", "log_sha256"):
+        if not isinstance(test_result.get(field), str) or not test_result[field]:
+            raise HostBoundaryError("candidate test result metadata is incomplete",
+                                    safe_diagnostic_code="reviewer_test_evidence_invalid")
+    if not _SHA256.fullmatch(test_result["log_sha256"]):
+        raise HostBoundaryError("candidate test log digest is invalid",
+                                safe_diagnostic_code="reviewer_test_evidence_invalid")
+    evidence = {
+        "schema_version": 1,
+        "repository": task["repository"],
+        "issue_number": task["issue_number"],
+        "task_fingerprint": plan["task_fingerprint"],
+        "source_sha": task["source_sha"],
+        "developer_proposal_sha256": _sha256(dict(proposal)),
+        "patch_sha256": proposal.get("patch_sha256"),
+        "candidate_snapshot_sha256": expected_candidate_digest,
+        "workflow_run_id": workflow_run_id,
+        "workflow_run_attempt": workflow_run_attempt,
+        "job_id": job_id,
+        "test_registry_id": test_result["test_registry_id"],
+        "container_image_digest": test_result["container_image_digest"],
+        "exit_code": 0,
+        "log_sha256": test_result["log_sha256"],
+        "network_disabled": True,
+        "secrets_mounted": False,
+        "candidate_mount_read_only": True,
+    }
+    if not isinstance(evidence["patch_sha256"], str) or not _SHA256.fullmatch(evidence["patch_sha256"]):
+        raise HostBoundaryError("proposal patch digest is invalid", safe_diagnostic_code="reviewer_test_evidence_invalid")
+    return {
+        "schema_version": 1,
+        "domain": "infrastructure",
+        "repository": task["repository"],
+        "issue_number": task["issue_number"],
+        "issue_updated_at": task["updated_at"],
+        "source_sha": task["source_sha"],
+        "task_fingerprint": plan["task_fingerprint"],
+        "plan_sha256": _sha256(dict(plan)),
+        "acceptance_criteria": list(task["acceptance_criteria"]),
+        "acceptance_criteria_sha256": _sha256(task["acceptance_criteria"]),
+        "developer_proposal_sha256": evidence["developer_proposal_sha256"],
+        "patch_sha256": evidence["patch_sha256"],
+        "changed_paths": list(changed_paths),
+        "candidate_snapshot_sha256": expected_candidate_digest,
+        "test_evidence": evidence,
+    }
+
+
 def run_checked_out_source_pipeline(
     task: Mapping[str, Any],
     plan: Mapping[str, Any],
