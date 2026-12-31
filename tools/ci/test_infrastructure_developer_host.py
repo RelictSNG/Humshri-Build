@@ -239,6 +239,16 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
             "schema_version": 1, "tests_run": 21,
             "candidate_snapshot_sha256": candidate_digest,
             "test_registry_id": "infra-reviewer-contract-v1",
+            "test_command": ["python3", "-m", "unittest", "tests.agent_runtime.test_infrastructure_reviewer_contract", "-v"],
+            "test_command_sha256": digest(["python3", "-m", "unittest", "tests.agent_runtime.test_infrastructure_reviewer_contract", "-v"]),
+            "source_closure": [
+                {"path": "tools/agent_runtime/infrastructure_reviewer_contract.py", "blob_sha": "1" * 40},
+                {"path": "tools/agent_runtime/infrastructure_task.py", "blob_sha": "2" * 40},
+            ],
+            "source_closure_sha256": digest([
+                {"path": "tools/agent_runtime/infrastructure_reviewer_contract.py", "blob_sha": "1" * 40},
+                {"path": "tools/agent_runtime/infrastructure_task.py", "blob_sha": "2" * 40},
+            ]),
             "container_image_digest": "sha256:" + "d" * 64,
             "exit_code": 0, "log_sha256": "e" * 64,
             "network_disabled": True, "secrets_mounted": False,
