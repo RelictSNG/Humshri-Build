@@ -312,7 +312,7 @@ class ReviewerEnvelopeBuilderTests(unittest.TestCase):
 
 class CandidateTestRunnerTests(unittest.TestCase):
     def setUp(self):
-        fixture_blob = _git_blob_sha(b"# pinned fixture\\n")
+        fixture_blob = _git_blob_sha(b"# pinned fixture\n")
         self.runtime_pin_patch = patch(
             "tools.ci.infrastructure_developer_host._REVIEWER_RUNTIME_BLOBS",
             {
