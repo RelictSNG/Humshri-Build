@@ -18,6 +18,7 @@ from tools.ci.infrastructure_developer_host import (
     _validate_host_task_plan,
     _validate_request,
     _validate_proposal,
+    run_candidate_test_suite,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -129,6 +130,139 @@ class BoundedProcessTests(unittest.TestCase):
                 b"", 10,
             )
         self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_output_too_large")
+
+
+
+class CandidateTestRunnerTests(unittest.TestCase):
+    def _git(self, root, *args):
+        return subprocess.run(
+            ["git", "-C", str(root), *args],
+            capture_output=True, check=True, timeout=10,
+        ).stdout.decode("utf-8").strip()
+
+    def _source(self, root):
+        registry_paths = (
+            "tools/agent_runtime/infrastructure_reviewer_contract.py",
+            "tools/agent_runtime/infrastructure_task.py",
+            "tools/agent_runtime/secret_scanner.py",
+            "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+        )
+        for path in registry_paths:
+            target = root / path
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("# pinned fixture\n", encoding="utf-8")
+        self._git(root, "init", "-b", "main")
+        self._git(root, "config", "user.email", "ci@example.invalid")
+        self._git(root, "config", "user.name", "CI")
+        self._git(root, "add", ".")
+        self._git(root, "commit", "-m", "candidate test registry fixture")
+        return self._git(root, "rev-parse", "HEAD")
+
+    def test_runs_only_fixed_registry_command_in_hardened_read_only_networkless_container(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "# candidate reviewer contract\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tools/agent_runtime/infrastructure_reviewer_contract.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            manifest = [{"path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"]}]
+            snapshot_digest = hashlib.sha256(canonical(manifest)).hexdigest()
+            captured = {}
+
+            def fake_runner(command, **kwargs):
+                captured["command"] = command
+                captured["kwargs"] = kwargs
+                return subprocess.CompletedProcess(command, 0, stdout=b"Ran 21 tests\nOK\n", stderr=b"")
+
+            result = run_candidate_test_suite(
+                root, source_sha, candidate, snapshot_digest,
+                registry_id="infra-reviewer-contract-v1",
+                image=PINNED_PYTHON_IMAGE, runner=fake_runner,
+            )
+            command = captured["command"]
+            joined = " ".join(command)
+            self.assertEqual(result["exit_code"], 0)
+            self.assertEqual(result["test_registry_id"], "infra-reviewer-contract-v1")
+            self.assertEqual(result["container_image_digest"], PINNED_PYTHON_IMAGE.rsplit("@", 1)[1])
+            self.assertEqual(result["network_disabled"], True)
+            self.assertEqual(result["secrets_mounted"], False)
+            self.assertEqual(result["candidate_mount_read_only"], True)
+            self.assertEqual(command[-5:], [
+                "python3", "-m", "unittest",
+                "tests.agent_runtime.test_infrastructure_reviewer_contract", "-v",
+            ])
+            for required in ("--network", "none", "--read-only", "--cap-drop=ALL",
+                             "--security-opt=no-new-privileges", "--pids-limit=64",
+                             "--memory=512m", "--cpus=1", "--user=65532:65532"):
+                self.assertIn(required, command if required.startswith("--") else joined)
+            self.assertIn("readonly", joined)
+            self.assertEqual(captured["kwargs"]["timeout"], 120)
+            self.assertFalse(captured["kwargs"]["check"])
+            self.assertNotIn("GITHUB_TOKEN", joined)
+            self.assertNotIn("CLOUDFLARE_API_TOKEN", joined)
+            self.assertEqual(
+                (root / "tools/agent_runtime/infrastructure_reviewer_contract.py").read_text(encoding="utf-8"),
+                "# pinned fixture\n",
+            )
+
+    def test_rejects_unknown_registry_and_uncovered_candidate_path_before_docker(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "VALUE = 2\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tests/agent_runtime/test_infrastructure_task.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            digest = hashlib.sha256(canonical([{
+                "path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"],
+            }])).hexdigest()
+            called = []
+            with self.assertRaises(HostBoundaryError) as unknown:
+                run_candidate_test_suite(
+                    root, source_sha, candidate, digest,
+                    registry_id="model-selected-command",
+                    image=PINNED_PYTHON_IMAGE, runner=lambda *a, **k: called.append(True),
+                )
+            self.assertEqual(unknown.exception.safe_diagnostic_code, "candidate_test_registry_unknown")
+            self.assertEqual(called, [])
+            with self.assertRaises(HostBoundaryError) as uncovered:
+                run_candidate_test_suite(
+                    root, source_sha, candidate, digest,
+                    registry_id="infra-reviewer-contract-v1",
+                    image=PINNED_PYTHON_IMAGE, runner=lambda *a, **k: called.append(True),
+                )
+            self.assertEqual(uncovered.exception.safe_diagnostic_code, "candidate_snapshot_registry_mismatch")
+            self.assertEqual(called, [])
+
+    def test_rejects_failed_candidate_test_without_returning_private_logs(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            source_sha = self._source(root)
+            content = "VALUE = 2\n"
+            raw = content.encode("utf-8")
+            candidate = [{
+                "path": "tests/agent_runtime/test_infrastructure_reviewer_contract.py",
+                "content": content, "size": len(raw), "sha256": hashlib.sha256(raw).hexdigest(),
+            }]
+            digest = hashlib.sha256(canonical([{
+                "path": candidate[0]["path"], "size": len(raw), "sha256": candidate[0]["sha256"],
+            }])).hexdigest()
+            with self.assertRaises(HostBoundaryError) as failed:
+                run_candidate_test_suite(
+                    root, source_sha, candidate, digest,
+                    registry_id="infra-reviewer-contract-v1",
+                    image=PINNED_PYTHON_IMAGE,
+                    runner=lambda command, **kwargs: subprocess.CompletedProcess(
+                        command, 1, stdout=b"SECRET-PRIVATE-TEST-OUTPUT", stderr=b"traceback",
+                    ),
+                )
+            self.assertEqual(failed.exception.safe_diagnostic_code, "candidate_tests_failed")
+            self.assertNotIn("SECRET-PRIVATE", str(failed.exception))
 
 
 class SandboxCommandTests(unittest.TestCase):
