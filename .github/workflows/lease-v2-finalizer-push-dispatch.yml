@@ -1,7 +1,10 @@
-name: Dispatch Humshri Lease v2 finalizer after main updates
+name: Dispatch Humshri Lease v2 finalizer after private pipeline completion
 
 on:
-  push:
+  workflow_run:
+    workflows:
+      - "Humshri private agent pipeline (single-runner, no private artifacts)"
+    types: [completed]
     branches: [main]
 
 permissions:
@@ -9,19 +12,55 @@ permissions:
   contents: read
 
 concurrency:
-  group: humshri-lease-v2-finalizer-push-dispatch
+  group: humshri-lease-v2-finalizer-workflow-run
   cancel-in-progress: false
 
 jobs:
   dispatch:
-    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == 'RelictSNG/Humshri-Build'
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     permissions:
       actions: write
       contents: read
     steps:
+      - name: Checkout the exact completed pipeline request (read-only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Require explicit application pipeline execution
+        id: intent
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          try:
+              request = json.loads(
+                  Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8")
+              )
+          except (OSError, UnicodeError, json.JSONDecodeError):
+              raise SystemExit("FINALIZER_REQUEST_INVALID")
+          if not isinstance(request, dict):
+              raise SystemExit("FINALIZER_REQUEST_INVALID")
+          if request.get("execute") is True:
+              print("dispatch=true")
+              print("FINALIZER_DISPATCH_AUTHORIZED=1")
+          else:
+              print("dispatch=false")
+              print("FINALIZER_DISPATCH_SKIPPED_EXECUTE_FALSE=1")
+          PY
+
       - name: Dispatch the independently guarded finalizer
+        if: steps.intent.outputs.dispatch == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -47,7 +86,7 @@ jobs:
                   "Accept": "application/vnd.github+json",
                   "X-GitHub-Api-Version": "2022-11-28",
                   "Content-Type": "application/json",
-                  "User-Agent": "Humshri-Lease-Finalizer-Push-Dispatcher",
+                  "User-Agent": "Humshri-Lease-Finalizer-Workflow-Run-Dispatcher",
               },
               method="POST",
           )
@@ -56,12 +95,11 @@ jobs:
                   if response.status != 204:
                       raise SystemExit("FINALIZER_DISPATCH_UNEXPECTED_STATUS")
           except urllib.error.HTTPError as exc:
-              # Never print response bodies, headers, or credentials.
               raise SystemExit("FINALIZER_DISPATCH_REJECTED_" + str(exc.code)) from None
           except (urllib.error.URLError, TimeoutError):
               raise SystemExit("FINALIZER_DISPATCH_API_UNAVAILABLE") from None
 
           print("FINALIZER_DISPATCH_ACCEPTED=1")
           print("FINALIZER_WORKFLOW_ID=" + str(workflow_id))
-          print("FINALIZER_REF=main")
+          print("FINALIZER_SOURCE_RUN_ID=" + os.environ.get("GITHUB_RUN_ID", ""))
           PY
