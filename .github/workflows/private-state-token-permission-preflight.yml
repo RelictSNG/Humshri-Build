@@ -147,10 +147,10 @@ jobs:
           JOB_OUTCOME: ${{ job.status }}
         run: |
           {
-            echo "## Private repository token permission preflight"
+            echo "## Private agent-state probe cleanup"
             echo
             echo "- Job outcome: ${JOB_OUTCOME}"
-            echo "- Operation: GET repository metadata only."
-            echo "- Repository contents and Project state were not changed."
+            echo "- Operation: verify exact temporary probe content, delete only that path, and verify 404 readback."
+            echo "- No other repository path or Project state was changed."
             echo "- Token values and response bodies were not emitted."
           } >> "$GITHUB_STEP_SUMMARY"
