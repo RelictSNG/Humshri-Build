@@ -1285,7 +1285,7 @@ def run_checked_out_source_pipeline(
     reviewer_rows = list(runtime_rows.values())
     with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
         staged = Path(temporary) / "source"
-        _stage_source_snapshot(list(reviewer_rows.values()) + [worker_row], staged)
+        _stage_source_snapshot(reviewer_rows + [worker_row], staged)
         def sandbox(envelope):
             return run_sandbox_phase(staged, envelope, image=image, runner=runner)
         worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
