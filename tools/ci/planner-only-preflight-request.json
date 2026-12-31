@@ -1,6 +1,6 @@
 {
-  "request_id": "planner-only-source-sync-20261230-474",
+  "request_id": "planner-only-source-sync-20261231-497",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "53c29c16e6aa9cda32da2fca2fc4667b5321740b"
+  "source_sha": "82ba98d5ecf31a0b8d477c3aeb0e057414bc1cf3"
 }
