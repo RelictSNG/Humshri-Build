@@ -1266,12 +1266,17 @@ def run_checked_out_source_pipeline(
     infer: Callable[[Mapping[str, Any]], Mapping[str, Any]],
     revalidate: Callable[[Mapping[str, Any], Mapping[str, Any]], bool],
     store: Callable[[Mapping[str, Any]], Mapping[str, Any]],
+    reviewer_infer: Callable[[Mapping[str, Any]], str] | None = None,
+    workflow_run_id: str | None = None,
+    workflow_run_attempt: int | None = None,
+    job_id: str | None = None,
     runner: Callable[..., Any] | None = None,
-) -> dict[str, str]:
-    """Run the actual pinned private worker from a minimal staged source snapshot.
+    candidate_runner: Callable[..., Any] | None = None,
+) -> dict[str, Any]:
+    """Run Developer, candidate tests and Reviewer before the private sink.
 
-    infer, revalidate, and store are trusted-host adapters. Tests inject
-    synthetic inference and a fake private sink; no adapter runs implicitly.
+    Reviewer inference and test execution are explicit trusted-host adapters.
+    Missing Reviewer configuration fails closed before storage.
     """
     rows = _checkout_snapshot(source_dir, source_sha, task, plan)
     root = Path(source_dir).resolve(strict=True)
@@ -1323,7 +1328,25 @@ def run_checked_out_source_pipeline(
         def sandbox(envelope):
             return run_sandbox_phase(staged, envelope, image=image, runner=runner)
         worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
+        reviewer_gate = None
+        if callable(reviewer_infer):
+            if (not isinstance(workflow_run_id, str)
+                    or type(workflow_run_attempt) is not int
+                    or not isinstance(job_id, str)):
+                raise HostBoundaryError("Reviewer workflow identity is required",
+                                        safe_diagnostic_code="reviewer_workflow_identity_invalid")
+            def reviewer_gate(current_task, current_plan, proposal, candidate_rows):
+                test_result = run_candidate_test_suite(
+                    root, source_sha, candidate_rows, proposal["candidate_snapshot_sha256"],
+                    registry_id="infra-reviewer-contract-v1", image=image, runner=candidate_runner,
+                )
+                return run_infrastructure_reviewer_gate(
+                    current_task, current_plan, proposal, test_result,
+                    sandbox=sandbox, reviewer_infer=reviewer_infer,
+                    workflow_run_id=workflow_run_id,
+                    workflow_run_attempt=workflow_run_attempt, job_id=job_id,
+                )
         return run_proposal_pipeline(
             task, plan, worker_input, sandbox=sandbox, infer=infer,
-            revalidate=revalidate, store=store,
+            revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
         )
