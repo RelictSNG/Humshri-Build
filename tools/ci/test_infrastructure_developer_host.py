@@ -949,10 +949,12 @@ class ExactIssueRevalidationAdapterTests(unittest.TestCase):
         def private_revalidate(fetch_response, original_task):
             self.assertIs(fetch_response, fetch)
             self.assertIs(original_task, task)
+            response = fetch_response(f"/repos/{original_task['repository']}/issues/{original_task['issue_number']}")
+            self.assertEqual(response["status"], 200)
             return {key: value for key, value in task.items() if key != "domain"}
         callback = make_exact_issue_revalidator(fetch, private_revalidate)
         self.assertTrue(callback(task, plan))
-        self.assertEqual(paths, [])
+        self.assertEqual(paths, ["/repos/RelictSNG/Humshri-GPT/issues/293"])
 
     def test_rejects_any_refetched_identity_or_manifest_change(self):
         task, plan = self._inputs()
