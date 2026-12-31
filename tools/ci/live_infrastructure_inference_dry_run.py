@@ -44,6 +44,8 @@ REVIEW_ERROR_CODES = {
     "Reviewer response is missing or oversized": "reviewer_response_missing_or_oversized",
     "Reviewer response contains credential material": "reviewer_response_secret_detected",
     "Reviewer response is not strict JSON": "reviewer_response_not_json",
+    "duplicate JSON object key": "reviewer_duplicate_json_key",
+    "non-finite JSON number is forbidden": "reviewer_nonfinite_json_number",
     "Reviewer response has missing or unknown fields": "reviewer_response_fields_invalid",
     "Reviewer verdict is invalid": "reviewer_verdict_invalid",
     "Reviewer scope or security result is invalid": "reviewer_scope_security_invalid",
@@ -59,6 +61,11 @@ REVIEW_ERROR_CODES = {
     "pending criterion requires a declared external gate": "reviewer_evidence_gate_missing",
     "Reviewer findings are malformed or oversized": "reviewer_findings_invalid",
     "Reviewer rationale is missing or oversized": "reviewer_rationale_invalid",
+}
+
+RUN_STATE: dict[str, Any] = {
+    "model_requests": {"planner": 0, "developer": 0, "reviewer": 0},
+    "model_usage": {"planner": None, "developer": None, "reviewer": None},
 }
 
 REVIEWER_SYSTEM = """You are the independent Humshri infrastructure Reviewer.
@@ -212,8 +219,11 @@ def run() -> dict[str, Any]:
         raise RuntimeError("private source HEAD does not match the reviewed pin")
 
     task = _task(source_sha)
-    counters = {"planner": 0, "developer": 0, "reviewer": 0}
-    usage: dict[str, Mapping[str, Any] | None] = {"planner": None, "developer": None, "reviewer": None}
+    counters = RUN_STATE["model_requests"]
+    usage = RUN_STATE["model_usage"]
+    for role in counters:
+        counters[role] = 0
+        usage[role] = None
 
     planner_client = CloudflareWorkersAI.from_env(
         model_id=MODEL_ID, max_tokens=512, timeout_seconds=45, json_mode=True,
@@ -385,6 +395,17 @@ def main() -> int:
         else:
             print("LIVE_DRY_RUN=FAILED")
             print("DIAGNOSTIC=live_dry_run_contract_failed")
+        for role in ("planner", "developer", "reviewer"):
+            print(role.upper() + "_REQUESTS=" + str(RUN_STATE["model_requests"][role]))
+            counts = RUN_STATE["model_usage"][role]
+            prompt_tokens = counts.get("prompt_tokens", 0) if isinstance(counts, Mapping) else 0
+            completion_tokens = counts.get("completion_tokens", 0) if isinstance(counts, Mapping) else 0
+            if type(prompt_tokens) is not int or prompt_tokens < 0:
+                prompt_tokens = 0
+            if type(completion_tokens) is not int or completion_tokens < 0:
+                completion_tokens = 0
+            print(role.upper() + "_PROMPT_TOKENS=" + str(prompt_tokens))
+            print(role.upper() + "_COMPLETION_TOKENS=" + str(completion_tokens))
         return 1
 
     print("LIVE_INFERENCE_DRY_RUN=PASS")
