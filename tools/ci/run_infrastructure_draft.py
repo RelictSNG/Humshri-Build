@@ -33,6 +33,10 @@ def main() -> int:
         if os.environ.get("GITHUB_REF") != "refs/heads/main" or os.environ.get("GITHUB_REPOSITORY") != "RelictSNG/Humshri-Build":
             raise ValueError("trusted main execution context required")
 
+        # Resolve public trusted-host code before adding the exact private source.
+        from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline
+        from tools.ci.infrastructure_draft_runner import run_exact_task_draft
+
         # Import pure contracts from the exact private checkout. The checkout
         # has no persisted Git credentials and is never writable by the worker.
         sys.path.insert(0, str(private_root))
@@ -41,8 +45,6 @@ def main() -> int:
             fetch_infrastructure_issue, revalidate_infrastructure_issue,
         )
         from tools.agent_runtime.infrastructure_planner import plan_infrastructure_task
-        from tools.ci.infrastructure_developer_host import run_checked_out_source_pipeline
-        from tools.ci.infrastructure_draft_runner import run_exact_task_draft
 
         def model_factory(values, model_id):
             return CloudflareWorkersAI.from_env(
@@ -62,7 +64,7 @@ def main() -> int:
             model_factory=model_factory,
             workflow_run_id=os.environ["GITHUB_RUN_ID"],
             workflow_run_attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
-            job_id=os.environ["GITHUB_JOB_ID"],
+            job_id=os.environ["GITHUB_JOB"],
         )
         encoded = json.dumps(result, sort_keys=True, separators=(",", ":"))
         if len(encoded.encode("utf-8")) > 16 * 1024:
