@@ -233,6 +233,33 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         self.assertEqual(report["ledger_blocked_count"], 1)
         self.assertEqual(report["scheduled_count"], 0)
 
+    def test_orphan_ledger_entry_blocks_scheduling(self):
+        ledger = ledger_report()
+        extra = dict(ledger["entries"][0])
+        extra["canonical_issue_node_id_sha256"] = "7" * 64
+        extra["project_item_id_sha256"] = "8" * 64
+        ledger["entries"].append(extra)
+        ledger["entry_count"] = 2
+        report = build_orchestrator_report(registry_snapshot(), project_report(), ledger)
+        self.assertFalse(report["ledger_gate_open"])
+        self.assertEqual(report["ledger_observation_match_count"], 1)
+        self.assertEqual(report["scheduled_count"], 0)
+
+    def test_duplicate_project_item_fingerprint_is_rejected(self):
+        state = project_report(issue_numbers=(47, 49))
+        state["ledger_observations"][1]["project_item_id_sha256"] = state["ledger_observations"][0]["project_item_id_sha256"]
+        registry = registry_snapshot()
+        second = copy.deepcopy(registry["eligible_tasks"][0])
+        second["task_id"] = "HUM-049"
+        second["issue_number"] = 49
+        registry["eligible_tasks"].append(second)
+        registry["eligible_task_count"] = 2
+        state["registry_eligible_task_count"] = 2
+        state["ready_registry_candidate_count"] = 2
+        state["ready_manifest_validated_count"] = 2
+        with self.assertRaises(DispatcherPreflightError):
+            build_orchestrator_report(registry, state, ledger_report(issue_numbers=(47, 49)))
+
     def test_schema_drift_in_ledger_attestation_fails_closed(self):
         ledger = ledger_report()
         ledger["schema_fingerprint"] = "6" * 64
