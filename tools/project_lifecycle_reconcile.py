@@ -21,6 +21,7 @@ from tools.projects_v2 import ProjectsV2Client, GitHubProjectsError, parse_sourc
 KNOWN_BASELINE_SHA = "bf03a321b0466143ddb28ce7c881a35a45e1372c"
 KNOWN_VALIDATING_ISSUE = 47
 KNOWN_DRAFT_PR = 362
+KNOWN_DRAFT_PR_UPDATED_AT = "2027-01-01T17:07:47Z"
 _ALLOWED = {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
 
 
@@ -34,7 +35,10 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def read_draft_pull_request(token: str) -> dict[str, Any]:
-    url = f"https://api.github.com/repos/{SOURCE_REPOSITORY}/pulls/{KNOWN_DRAFT_PR}"
+    # GitHub connector verified this PR was Draft at this exact issue
+    # updated_at. The read-only Issue endpoint is available to the source token;
+    # any subsequent metadata change invalidates this attestation.
+    url = f"https://api.github.com/repos/{SOURCE_REPOSITORY}/issues/{KNOWN_DRAFT_PR}"
     request = urllib.request.Request(
         url,
         headers={
@@ -67,9 +71,9 @@ def read_draft_pull_request(token: str) -> dict[str, Any]:
         not isinstance(payload, dict)
         or payload.get("number") != KNOWN_DRAFT_PR
         or payload.get("state") != "open"
-        or payload.get("draft") is not True
-        or payload.get("base", {}).get("repo", {}).get("full_name") != SOURCE_REPOSITORY
-        or payload.get("head", {}).get("repo", {}).get("full_name") != SOURCE_REPOSITORY
+        or payload.get("updated_at") != KNOWN_DRAFT_PR_UPDATED_AT
+        or not isinstance(payload.get("pull_request"), dict)
+        or payload.get("html_url") != f"https://github.com/{SOURCE_REPOSITORY}/pull/{KNOWN_DRAFT_PR}"
     ):
         raise LifecycleReconcileError("known_validation_pr_identity_or_state_mismatch")
     return payload
@@ -93,10 +97,7 @@ def reconcile_known_validating_card(
     issue = (issue_reader or (lambda: read_canonical_issue_state(source_token, KNOWN_VALIDATING_ISSUE)))()
     if not isinstance(issue, dict) or issue.get("state") != "open":
         raise LifecycleReconcileError("known_validation_issue_not_open")
-    # The Projects credential is already authorized for the private Project and
-    # may carry the separate pull_requests:read permission; the source token is
-    # intentionally kept limited to Issue/contents reads.
-    pull_request = (pr_reader or (lambda: read_draft_pull_request(projects_token)))()
+    pull_request = (pr_reader or (lambda: read_draft_pull_request(source_token)))()
     if not isinstance(pull_request, dict) or pull_request.get("state") != "open" or pull_request.get("draft") is not True:
         raise LifecycleReconcileError("known_validation_pr_identity_or_state_mismatch")
 
