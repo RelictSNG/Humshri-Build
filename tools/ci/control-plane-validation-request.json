@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-humshri-developer-inference-timeout-20270102",
+  "request_id": "validate-humshri-developer-tool-diagnostics-20270102",
   "source_ref": "main",
-  "expected_sha": "550d31575503bdbe4edf39d77bb368e89715d27a",
+  "expected_sha": "67616647df912387a9f9dcc610b0d5acee76006f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private source after Developer inference timeout diagnostic visibility and bounded timeout adjustment; full offline suite only, no inference or writes.",
+  "reason": "Validate exact private source after Developer structured-tool argument rejection diagnostics were split into safe bounded categories; full offline suite only, no inference or writes.",
   "enabled": false
 }
