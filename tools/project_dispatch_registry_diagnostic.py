@@ -41,12 +41,12 @@ def main() -> int:
         report = build_dispatch_registry_snapshot(
             github_fetcher, token, source_commit_sha=source_sha,
         )
-    except TaskRegistryError as exc:
-        reason = SAFE_ERRORS.get(str(exc), "registry_snapshot_invalid")
+    except Exception as exc:
+        if type(exc).__name__ == "TaskRegistryError":
+            reason = SAFE_ERRORS.get(str(exc), "registry_snapshot_invalid")
+        else:
+            reason = "registry_diagnostic_failed"
         print(json.dumps({"result": "blocked", "reason": reason}, sort_keys=True))
-        return 2
-    except Exception:
-        print(json.dumps({"result": "blocked", "reason": "registry_diagnostic_failed"}, sort_keys=True))
         return 2
     print(json.dumps(report, sort_keys=True, separators=(",", ":")))
     return 0
