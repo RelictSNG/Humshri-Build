@@ -31,6 +31,7 @@ from tools.ci.infrastructure_developer_host import (
     select_candidate_test_registry,
     _CANDIDATE_TEST_REGISTRY,
     _trace_phase,
+    _temporary_workspace,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -194,6 +195,32 @@ class PhaseTraceTests(unittest.TestCase):
             "HOST_PHASE_START=unknown\nHOST_PHASE_OK=unknown\n",
         )
         self.assertNotIn("private candidate path", output.getvalue())
+
+    def test_temporary_workspace_cleanup_emits_fixed_markers(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            with _temporary_workspace(prefix="humshri-test-") as path:
+                self.assertTrue(os.path.isdir(path))
+        self.assertEqual(
+            output.getvalue(),
+            "HOST_PHASE_START=temporary_workspace_cleanup\nHOST_PHASE_OK=temporary_workspace_cleanup\n",
+        )
+
+    def test_temporary_workspace_cleanup_failure_is_sanitized(self):
+        class BrokenTemporaryDirectory:
+            name = "/tmp/unused-test-path"
+            def cleanup(self):
+                raise RuntimeError("private cleanup detail")
+        output = io.StringIO()
+        with patch(
+            "tools.ci.infrastructure_developer_host.tempfile.TemporaryDirectory",
+            return_value=BrokenTemporaryDirectory(),
+        ):
+            with redirect_stdout(output), self.assertRaises(HostBoundaryError) as caught:
+                with _temporary_workspace(prefix="humshri-test-"):
+                    pass
+        self.assertEqual(caught.exception.safe_diagnostic_code, "temporary_workspace_cleanup_failed")
+        self.assertNotIn("private cleanup detail", str(caught.exception))
 
     def test_failed_phase_logs_no_exception_message(self):
         output = io.StringIO()
