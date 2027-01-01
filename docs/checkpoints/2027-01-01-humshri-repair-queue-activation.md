@@ -28,3 +28,9 @@
 - No paid inference has been used.
 - Await run 53183843385; verify task selection, lease, Planner and Developer stages. Do not claim code work until those stages actually execute.
 - Physical Android acceptance remains mandatory for PiP and media lifecycle behavior.
+
+## Follow-up pin synchronization
+- Agent run #53183736084 failed before agent stages because the public request validator still pinned the old baseline SHA. Updated `tools/ci/agent_request.py`.
+- Agent run #53183843385 exposed a second stale hard-coded SHA in `.github/workflows/public-agent-pipeline.yml`. Updated that pin and the diagnostic text.
+- The latest retry [53184032930](https://github.com/RelictSNG/Humshri-Build/actions/runs/53184032930) has been created and is currently queued. No Planner/Developer execution is confirmed yet.
+- Public request validator, pipeline YAML and workflow tests still need confirmation on the latest commit before treating the agent pipeline as operational.
