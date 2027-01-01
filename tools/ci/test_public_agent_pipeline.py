@@ -5,6 +5,7 @@ import re
 import unittest
 
 from tools.ci.agent_request import validate_request
+from tools.ci.test_project_queue_promotion import PromotionTests
 
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
