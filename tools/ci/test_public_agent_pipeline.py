@@ -52,6 +52,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('"return_run_details": True', dispatcher)
         self.assertIn("/dispatches", dispatcher)
         self.assertIn("FINALIZER_DISPATCH_RUN_ID=", dispatcher)
+        self.assertIn("ref: " + pipeline["source_sha"], finalizer)
+        self.assertIn("EXPECTED_PRIVATE_SOURCE_SHA: " + pipeline["source_sha"], finalizer)
 
     def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
         base = {
@@ -88,6 +90,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
         self.assertIs(type(pipeline.get("execute")), bool)
         expected_sha = pipeline["source_sha"]
+        manual_preflight = Path(".github/workflows/manual-agent-no-write-preflight.yml").read_text(encoding="utf-8")
+        self.assertIn('"source_sha": "' + expected_sha + '"', manual_preflight)
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
         baseline_sha = canonical_baseline_sha()
         self.assertEqual(pipeline["source_sha"], expected_sha)
