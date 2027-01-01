@@ -29,6 +29,7 @@ def _integer(report: Mapping[str, Any], key: str) -> int:
 def build_orchestrator_report(
     registry_snapshot: dict[str, Any],
     project_report: dict[str, Any],
+    ledger_report: dict[str, Any],
     *,
     max_parallel: int = 3,
 ) -> dict[str, Any]:
@@ -57,6 +58,90 @@ def build_orchestrator_report(
     lifecycle_conflicts = _integer(project_report, "lifecycle_conflict_count")
     if registry_count != task_count or candidate_count > task_count or manifest_count > task_count:
         raise DispatcherPreflightError("orchestrator_project_registry_count_mismatch")
+
+    schema_fingerprint = project_report.get("project_schema_fingerprint")
+    if not isinstance(schema_fingerprint, str) or not _SHA256.fullmatch(schema_fingerprint):
+        raise DispatcherPreflightError("orchestrator_project_schema_fingerprint_invalid")
+    if (
+        not isinstance(ledger_report, dict)
+        or set(ledger_report) != {"result", "schema_version", "schema_fingerprint", "entry_count", "entries", "execution_authorized"}
+        or ledger_report.get("result") != "private_project_ledger_attestation_complete"
+        or type(ledger_report.get("schema_version")) is not int
+        or ledger_report.get("schema_version") != 1
+        or ledger_report.get("schema_fingerprint") != schema_fingerprint
+        or ledger_report.get("execution_authorized") is not False
+    ):
+        raise DispatcherPreflightError("orchestrator_private_ledger_attestation_invalid")
+    ledger_entries = ledger_report.get("entries")
+    if not isinstance(ledger_entries, list) or len(ledger_entries) > 5000 or type(ledger_report.get("entry_count")) is not int or ledger_report["entry_count"] != len(ledger_entries):
+        raise DispatcherPreflightError("orchestrator_private_ledger_entries_invalid")
+    ledger_by_issue_hash = {}
+    seen_ledger_items = set()
+    for entry in ledger_entries:
+        expected_entry = {"canonical_issue_node_id_sha256", "project_item_id_sha256", "idempotency_key", "issue_freshness_sha256", "last_lifecycle", "outcome"}
+        if not isinstance(entry, dict) or set(entry) != expected_entry:
+            raise DispatcherPreflightError("orchestrator_private_ledger_entry_invalid")
+        issue_hash = entry["canonical_issue_node_id_sha256"]
+        item_hash = entry["project_item_id_sha256"]
+        if (
+            not isinstance(issue_hash, str) or not _SHA256.fullmatch(issue_hash)
+            or not isinstance(item_hash, str) or not _SHA256.fullmatch(item_hash)
+            or issue_hash in ledger_by_issue_hash or item_hash in seen_ledger_items
+            or not isinstance(entry["idempotency_key"], str) or not _SHA256.fullmatch(entry["idempotency_key"])
+            or not isinstance(entry["issue_freshness_sha256"], str) or not _SHA256.fullmatch(entry["issue_freshness_sha256"])
+            or entry["last_lifecycle"] not in {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
+            or entry["outcome"] not in {"observed", "unchanged", "blocked"}
+        ):
+            raise DispatcherPreflightError("orchestrator_private_ledger_entry_invalid")
+        ledger_by_issue_hash[issue_hash] = entry
+        seen_ledger_items.add(item_hash)
+
+    observations = project_report.get("ledger_observations")
+    if not isinstance(observations, list) or len(observations) > 5000:
+        raise DispatcherPreflightError("orchestrator_project_ledger_observations_invalid")
+    observation_by_issue = {}
+    seen_observation_hashes = set()
+    for observation in observations:
+        expected_observation = {"issue_number", "canonical_issue_node_id_sha256", "project_item_id_sha256", "issue_freshness_sha256", "lifecycle"}
+        if not isinstance(observation, dict) or set(observation) != expected_observation:
+            raise DispatcherPreflightError("orchestrator_project_ledger_observation_invalid")
+        issue_number = observation["issue_number"]
+        issue_hash = observation["canonical_issue_node_id_sha256"]
+        item_hash = observation["project_item_id_sha256"]
+        freshness = observation["issue_freshness_sha256"]
+        lifecycle = observation["lifecycle"]
+        if (
+            type(issue_number) is not int or not 1 <= issue_number <= 999999999
+            or issue_number in observation_by_issue
+            or not isinstance(issue_hash, str) or not _SHA256.fullmatch(issue_hash)
+            or issue_hash in seen_observation_hashes
+            or not isinstance(item_hash, str) or not _SHA256.fullmatch(item_hash)
+            or not isinstance(freshness, str) or not _SHA256.fullmatch(freshness)
+            or lifecycle not in {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
+        ):
+            raise DispatcherPreflightError("orchestrator_project_ledger_observation_invalid")
+        observation_by_issue[issue_number] = observation
+        seen_observation_hashes.add(issue_hash)
+
+    ledger_match_count = 0
+    ledger_blocked_count = 0
+    for task in tasks:
+        observation = observation_by_issue.get(task["issue_number"])
+        if observation is None:
+            ledger_blocked_count += 1
+            continue
+        entry = ledger_by_issue_hash.get(observation["canonical_issue_node_id_sha256"])
+        if (
+            entry is not None
+            and entry["project_item_id_sha256"] == observation["project_item_id_sha256"]
+            and entry["issue_freshness_sha256"] == observation["issue_freshness_sha256"]
+            and entry["last_lifecycle"] == observation["lifecycle"] == "Ready"
+            and entry["outcome"] in {"observed", "unchanged"}
+        ):
+            ledger_match_count += 1
+        else:
+            ledger_blocked_count += 1
+    ledger_gate_open = ledger_match_count == task_count and ledger_blocked_count == 0
 
     project_gate_open = (
         task_count > 0
