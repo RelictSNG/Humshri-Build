@@ -97,6 +97,16 @@ class KnownValidatingLifecycleTests(unittest.TestCase):
             self.reconcile(client, pr={"state": "closed", "draft": False})
         self.assertEqual(client.mutations, 0)
 
+    def test_pr_metadata_change_invalidates_draft_attestation(self):
+        client = FakeProjectClient(status="Ready")
+        changed = {
+            "state": "open", "updated_at": "2027-01-01T18:00:00Z",
+            "pull_request": {}, "html_url": "https://github.com/RelictSNG/Humshri-GPT/pull/362",
+        }
+        with self.assertRaisesRegex(LifecycleReconcileError, "pr_identity_or_state_mismatch"):
+            self.reconcile(client, pr=changed)
+        self.assertEqual(client.mutations, 0)
+
     def test_baseline_change_fails_closed(self):
         client = FakeProjectClient(status="Ready")
         with self.assertRaisesRegex(LifecycleReconcileError, "baseline_changed"):
