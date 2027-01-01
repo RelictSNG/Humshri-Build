@@ -364,7 +364,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("project_ledger_attestation", lease)
         self.assertIn("project_orchestrator_preflight", lease)
         self.assertIn("LEASE_PRECHECK_PROJECT_LEDGER_GATE=PASS", lease)
-        self.assertLess(WORKFLOW.index("Verify canonical Project Ready card"), WORKFLOW.index("Reconcile private Project ledger"))
+        self.assertLess(WORKFLOW.index("Prepare canonical Project Ready card"), WORKFLOW.index("Reconcile private Project ledger"))
         self.assertLess(WORKFLOW.index("Reconcile private Project ledger"), WORKFLOW.index("Attest private Project ledger"))
         self.assertLess(WORKFLOW.index("Attest private Project ledger"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
