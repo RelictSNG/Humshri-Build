@@ -38,6 +38,7 @@ class FakeProjectClient:
 
     def set_single_select(self, *_args, **_kwargs):
         self.mutations += 1
+        self.status = "Testing"
         self.item["fieldValues"]["nodes"][0]["name"] = "Testing"
 
 
@@ -61,7 +62,7 @@ class KnownValidatingLifecycleTests(unittest.TestCase):
     def test_ready_card_for_known_validating_task_moves_to_testing(self):
         client = FakeProjectClient(status="Ready")
         self.assertEqual(self.reconcile(client), "demoted_ready_to_testing")
-        self.assertEqual(client.status, "Ready")
+        self.assertEqual(client.status, "Testing")
         self.assertEqual(client.item["fieldValues"]["nodes"][0]["name"], "Testing")
         self.assertEqual(client.mutations, 1)
 
