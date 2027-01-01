@@ -284,7 +284,7 @@ class LedgerReconciliationTests(unittest.TestCase):
 
     def test_blocking_preflight_counters_prevent_any_observation(self):
         blocked = dict(self.expected, duplicate_project_pointer_count=1)
-        with self.assertRaisesRegex(ReconcileError, "unreconciled_cards"):
+        with self.assertRaisesRegex(ReconcileError, "project_snapshot_blocked_duplicate_project_pointer_1"):
             self.plan(project_report=blocked)
 
 
