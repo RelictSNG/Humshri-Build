@@ -336,6 +336,17 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Checkout trusted public workflow helpers"))
         self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
+    def test_offline_control_plane_tests_run_before_task_selection(self):
+        tests = step_block("Run trusted offline control-plane and Project reconciliation tests")
+        self.assertIn("python3 -m compileall", tests)
+        self.assertIn("python3 -m unittest tools.ci.test_public_agent_pipeline", tests)
+        self.assertNotIn("HUMSHRI_PRIVATE_WRITE_TOKEN", tests)
+        self.assertNotIn("CLOUDFLARE_API_TOKEN", tests)
+        self.assertLess(
+            WORKFLOW.index("Run trusted offline control-plane and Project reconciliation tests"),
+            WORKFLOW.index("Select one canonical registry-approved task"),
+        )
+
     def test_project_ready_gate_precedes_lease_acquisition(self):
         preflight = step_block("Prepare canonical Project Ready card and run read-only preflight")
         reconcile = step_block("Reconcile private Project ledger with exact CAS snapshot")
