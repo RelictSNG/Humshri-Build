@@ -596,7 +596,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
         smoke = Path("tools/ci/private_state_cas_lease_smoke.py").read_text(encoding="utf-8")
         workflow = Path(".github/workflows/private-state-cas-lease-smoke.yml").read_text(encoding="utf-8")
-        self.assertIs(request["enabled"], True)
+        self.assertIs(request["enabled"], False)
         self.assertEqual(request["source_sha"], pipeline["source_sha"])
         self.assertIn('ISSUE_NUMBER = 2147483647', smoke)
         self.assertIn('SOURCE_SHA = "' + pipeline["source_sha"] + '"', smoke)
