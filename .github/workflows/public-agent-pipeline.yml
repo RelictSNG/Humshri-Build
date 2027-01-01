@@ -355,6 +355,7 @@ jobs:
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/registry-snapshot.json
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
+          HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/ledger-attestation.json
         shell: bash
         run: |
           set -euo pipefail
@@ -367,6 +368,13 @@ jobs:
             echo "::error::Read-only Project lifecycle preflight failed; no lease or model stage ran."
             exit 1
           fi
+          fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/project-preflight.json")"
+          if ! (cd private-source && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation) > "$STATE_DIR/ledger-attestation.json"; then
+            echo "::error::Private Project ledger attestation failed; no lease or model stage ran."
+            exit 1
+          fi
+          echo "Private ledger identity/freshness attestation completed; raw IDs were not exported."
+          
           if ! python3 -m tools.project_orchestrator_preflight > "$STATE_DIR/project-schedule.json"; then
             echo "::error::Project scheduler preflight failed; no lease or model stage ran."
             exit 1
@@ -381,13 +389,24 @@ jobs:
                   or type(report.get("project_gate_open")) is not bool
                   or type(report.get("eligible_task_count")) is not int
                   or type(report.get("scheduled_count")) is not int
-                  or type(report.get("blocked_count")) is not int):
+                  or type(report.get("blocked_count")) is not int
+              or type(report.get("ledger_gate_open")) is not bool
+              or type(report.get("ledger_match_count")) is not int
+              or type(report.get("ledger_blocked_count")) is not int
+              or type(report.get("ledger_observation_match_count")) is not int
+              or type(report.get("ledger_observation_blocked_count")) is not int
+              or type(report.get("ledger_entry_count")) is not int):
               raise SystemExit("PROJECT_SCHEDULER_REPORT_INVALID")
           ready = (
               report["project_gate_open"] is True
+              and report["ledger_gate_open"] is True
               and report["eligible_task_count"] > 0
               and report["scheduled_count"] == report["eligible_task_count"]
               and report["blocked_count"] == 0
+              and report["ledger_match_count"] == report["eligible_task_count"]
+              and report["ledger_blocked_count"] == 0
+              and report["ledger_observation_match_count"] == report["ledger_entry_count"]
+              and report["ledger_observation_blocked_count"] == 0
           )
           with open(sys.argv[2], "a", encoding="utf-8") as output:
               output.write("project_ready=" + ("true" if ready else "false") + "\n")
@@ -410,6 +429,11 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
           HUMSHRI_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/lease-registry-snapshot.json
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/lease-project-preflight.json
+          HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/lease-ledger-attestation.json
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.summary
         working-directory: private-source
@@ -417,6 +441,47 @@ jobs:
         run: |
           set -euo pipefail
           echo "lease_acquired=false" >> "$GITHUB_OUTPUT"
+          if ! (cd private-source && python3 -m tools.agent_runtime.project_dispatch_registry) > "$STATE_DIR/lease-registry-snapshot.json"; then
+            echo "::error::Fresh canonical registry revalidation failed; lease acquisition withheld."
+            exit 1
+          fi
+          if ! (cd "$GITHUB_WORKSPACE" && python3 -m tools.project_dispatcher_preflight) > "$STATE_DIR/lease-project-preflight.json"; then
+            echo "::error::Fresh Project and Issue revalidation failed; lease acquisition withheld."
+            exit 1
+          fi
+          fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/lease-project-preflight.json")"
+          if ! (cd private-source && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation) > "$STATE_DIR/lease-ledger-attestation.json"; then
+            echo "::error::Fresh private ledger attestation failed; lease acquisition withheld."
+            exit 1
+          fi
+          if ! (cd "$GITHUB_WORKSPACE" && python3 -m tools.project_orchestrator_preflight) > "$STATE_DIR/lease-project-schedule.json"; then
+            echo "::error::Fresh Project/ledger scheduler check failed; lease acquisition withheld."
+            exit 1
+          fi
+          python3 - "$STATE_DIR/lease-project-schedule.json" <<'PY'
+          import json, sys
+          from pathlib import Path
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          ready = (
+              isinstance(report, dict)
+              and report.get("result") == "read_only_schedule_complete"
+              and report.get("execution_authorized") is False
+              and report.get("project_gate_open") is True
+              and report.get("ledger_gate_open") is True
+              and type(report.get("eligible_task_count")) is int
+              and report["eligible_task_count"] > 0
+              and report.get("scheduled_count") == report["eligible_task_count"]
+              and report.get("blocked_count") == 0
+              and report.get("ledger_match_count") == report["eligible_task_count"]
+              and report.get("ledger_blocked_count") == 0
+              and report.get("ledger_observation_match_count") == report.get("ledger_entry_count")
+              and report.get("ledger_observation_blocked_count") == 0
+          )
+          if not ready:
+              raise SystemExit("LEASE_PRECHECK_PROJECT_LEDGER_GATE_CLOSED")
+          print("LEASE_PRECHECK_PROJECT_LEDGER_GATE=PASS")
+          PY
+          
           issue="$(awk -F= '$1=="issue_number"{print $2}' "$STATE_DIR/queue.out")"
           task="$(awk -F= '$1=="task_id"{print $2}' "$STATE_DIR/queue.out")"
           priority="$(awk -F= '$1=="priority"{print $2}' "$STATE_DIR/queue.out")"
