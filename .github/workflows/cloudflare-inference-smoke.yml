@@ -63,5 +63,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m unittest tests.test_cloudflare_inference_smoke -v
+          python3 -m unittest discover -s tests -p test_cloudflare_inference_smoke.py -v
           python3 -m tools.ci.cloudflare_inference_smoke
