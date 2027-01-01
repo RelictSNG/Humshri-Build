@@ -95,6 +95,15 @@ class PromotionTests(unittest.TestCase):
 
     @patch("tools.project_queue_promotion.ProjectsV2Client")
     @patch("tools.project_queue_promotion.read_canonical_issue_state", return_value={"state": "open"})
+    def test_unique_eligible_card_with_unset_lifecycle_is_promoted(self, _issue, client_cls):
+        client = FakeClient(status=None)
+        client_cls.return_value = client
+        self.assertEqual(promote_selected_issue("p", "s", snapshot(), 45), "promoted")
+        self.assertEqual(client.mutations, 1)
+        self.assertEqual(client.status, "Ready")
+
+    @patch("tools.project_queue_promotion.ProjectsV2Client")
+    @patch("tools.project_queue_promotion.read_canonical_issue_state", return_value={"state": "open"})
     def test_already_ready_is_idempotent(self, _issue, client_cls):
         client = FakeClient(status="Ready")
         client_cls.return_value = client
