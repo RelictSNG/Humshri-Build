@@ -2,6 +2,7 @@ import hashlib
 import unittest
 
 from tools.project_ledger_reconcile import ReconcileError, build_exact_ledger_snapshot, build_reconciliation_plan
+from tools.project_schema_fingerprint import build_project_schema_fingerprint
 
 
 def digest(value):
@@ -42,9 +43,22 @@ class LedgerReconciliationTests(unittest.TestCase):
         self.item_id = "PVTI_example"
         self.freshness = "b" * 64
         self.project = {
-            "title": "Humshri Development", "closed": False,
+            "id": "PVT_project", "title": "Humshri Development", "closed": False,
             "public": False, "viewerCanUpdate": True,
+            "fields": {"nodes": [{
+                "__typename": "ProjectV2SingleSelectField", "id": "PVT_lifecycle",
+                "name": "Lifecycle", "options": [
+                    {"id": "opt-backlog", "name": "Backlog"},
+                    {"id": "opt-ready", "name": "Ready"},
+                    {"id": "opt-progress", "name": "In Progress"},
+                    {"id": "opt-review", "name": "Review"},
+                    {"id": "opt-testing", "name": "Testing"},
+                    {"id": "opt-done", "name": "Done"},
+                    {"id": "opt-release", "name": "Release"},
+                ],
+            }]},
         }
+        self.fingerprint = build_project_schema_fingerprint(self.project)
         self.items = [{
             "id": self.item_id,
             "content": {
@@ -60,13 +74,14 @@ class LedgerReconciliationTests(unittest.TestCase):
             "issue_freshness_sha256": self.freshness,
         }
         self.expected = report(45, self.node_id, self.item_id, self.freshness)
+        self.expected["project_schema_fingerprint"] = self.fingerprint
 
     def plan(self, *, items=None, project_report=None, issue=None):
         return build_reconciliation_plan(
             self.project, self.items if items is None else items,
             lambda _number: self.issue if issue is None else issue,
             self.expected if project_report is None else project_report,
-            "a" * 64, "2027-01-01T00:00:00Z", LedgerModule,
+            self.fingerprint, "2027-01-01T00:00:00Z", LedgerModule,
         )
 
     def _ledger(self, entries):
@@ -142,6 +157,15 @@ class LedgerReconciliationTests(unittest.TestCase):
         self.assertEqual(entries[0]["canonical_issue_node_id"], self.node_id)
         self.assertEqual(entries[0]["project_item_id"], self.item_id)
         self.assertEqual(entries[0]["last_lifecycle"], "Ready")
+
+    def test_project_schema_change_since_preflight_fails_closed(self):
+        changed = dict(self.project)
+        changed["fields"] = {"nodes": []}
+        with self.assertRaisesRegex(ReconcileError, "current_project_schema_invalid"):
+            build_reconciliation_plan(
+                changed, self.items, lambda _number: self.issue, self.expected,
+                self.fingerprint, "2027-01-01T00:00:00Z", LedgerModule,
+            )
 
     def test_issue_identity_mismatch_fails_closed(self):
         wrong = dict(self.issue, node_id="I_kwDOOther")
