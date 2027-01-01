@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 3d5cf02112cff309fa17f68e6dcc899e1f004493
+          ref: f7a230722397c9b9924e2dec7088f0b1367effa7
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 1
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C private-source rev-parse HEAD)" = "3d5cf02112cff309fa17f68e6dcc899e1f004493"
+          test "$(git -C private-source rev-parse HEAD)" = "f7a230722397c9b9924e2dec7088f0b1367effa7"
           if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
             echo "::error::Private checkout credentials persisted unexpectedly."
             exit 1

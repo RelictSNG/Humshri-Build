@@ -30,7 +30,7 @@ from tools.agent_runtime.lease_v2_manager import (
 
 REPOSITORY = "RelictSNG/Humshri-GPT"
 ISSUE_NUMBER = 2147483647
-SOURCE_SHA = "3d5cf02112cff309fa17f68e6dcc899e1f004493"
+SOURCE_SHA = "f7a230722397c9b9924e2dec7088f0b1367effa7"
 BASELINE_SHA = "99119ac4d13f13afc7cb0933f6337ff72c625dc2"
 PATH = f".humshri/leases/issue-{ISSUE_NUMBER}.json"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
