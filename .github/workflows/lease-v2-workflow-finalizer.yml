@@ -57,7 +57,7 @@ jobs:
           if request["private_source_sha"] != os.environ["EXPECTED_PRIVATE_SOURCE_SHA"]:
               raise SystemExit("FINALIZER_SOURCE_PIN_MISMATCH")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("run_finalizer=" + ("true" if request["enabled"] else "false") + "\\n")
+              output.write("run_finalizer=" + ("true" if request["enabled"] else "false") + "\n")
           print("Exact one-shot finalizer request accepted." if request["enabled"] else "Finalizer request disabled; no reconciliation run.")
 
       - name: Checkout exact private finalizer source
@@ -80,7 +80,7 @@ jobs:
           set -euo pipefail
           actual="$(git -C private-source rev-parse HEAD)"
           test "$actual" = "$EXPECTED_PRIVATE_SOURCE_SHA"
-          if git -C private-source config --local --get-regexp 'http\\..*\\.extraheader' >/dev/null 2>&1; then
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
             echo "::error::Private checkout credentials persisted unexpectedly."
             exit 1
           fi
