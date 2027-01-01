@@ -266,47 +266,63 @@ def run_sandbox_phase(
 
     returncode = _trace_phase("sandbox_returncode_check", lambda: getattr(completed, "returncode", None))
     if returncode != 0:
-        # The private worker emits a strict, content-free diagnostic envelope
-        # on stdout for handled failures. Preserve only its bounded enum code;
-        # never expose raw stdout/stderr, which may contain private material.
-        stdout = getattr(completed, "stdout", b"")
-        if (isinstance(stdout, bytes) and len(stdout) <= MAX_OUTPUT_BYTES
-                and stdout.endswith(b"\n") and stdout.count(b"\n") == 1):
-            try:
-                worker_failure = _strict_json(stdout[:-1])
-            except HostBoundaryError:
-                worker_failure = None
-            if (isinstance(worker_failure, dict)
-                    and set(worker_failure) == {"ok", "diagnostic_code"}
-                    and worker_failure.get("ok") is False
-                    and isinstance(worker_failure.get("diagnostic_code"), str)
-                    and re.fullmatch(r"infra_[a-z0-9_]{1,48}", worker_failure["diagnostic_code"])):
-                raise HostBoundaryError(
-                    "sandbox worker rejected the request (" + worker_failure["diagnostic_code"] + ")",
-                    safe_diagnostic_code=worker_failure["diagnostic_code"],
+        print("HOST_PHASE_START=sandbox_nonzero_exit_handling", flush=True)
+        try:
+            # The private worker emits a strict, content-free diagnostic envelope
+            # on stdout for handled failures. Preserve only its bounded enum code;
+            # never expose raw stdout/stderr, which may contain private material.
+            print("HOST_PHASE_START=sandbox_failure_stdout_capture", flush=True)
+            stdout = getattr(completed, "stdout", b"")
+            print("HOST_PHASE_OK=sandbox_failure_stdout_capture", flush=True)
+            if (isinstance(stdout, bytes) and len(stdout) <= MAX_OUTPUT_BYTES
+                    and stdout.endswith(b"\n") and stdout.count(b"\n") == 1):
+                print("HOST_PHASE_START=sandbox_failure_envelope_parse", flush=True)
+                try:
+                    worker_failure = _strict_json(stdout[:-1])
+                except HostBoundaryError:
+                    worker_failure = None
+                print("HOST_PHASE_OK=sandbox_failure_envelope_parse", flush=True)
+                if (isinstance(worker_failure, dict)
+                        and set(worker_failure) == {"ok", "diagnostic_code"}
+                        and worker_failure.get("ok") is False
+                        and isinstance(worker_failure.get("diagnostic_code"), str)
+                        and re.fullmatch(r"infra_[a-z0-9_]{1,48}", worker_failure["diagnostic_code"])):
+                    raise HostBoundaryError(
+                        "sandbox worker rejected the request (" + worker_failure["diagnostic_code"] + ")",
+                        safe_diagnostic_code=worker_failure["diagnostic_code"],
+                    )
+            # Never expose raw container stderr: it may contain private source or
+            # model material. Map only known runtime failure classes to safe codes.
+            print("HOST_PHASE_START=sandbox_failure_stderr_capture", flush=True)
+            stderr = getattr(completed, "stderr", b"")
+            print("HOST_PHASE_OK=sandbox_failure_stderr_capture", flush=True)
+            diagnostic = {
+                1: "sandbox_worker_failed",
+                125: "sandbox_docker_runtime_failed",
+                126: "sandbox_exec_denied",
+                127: "sandbox_command_missing",
+                137: "sandbox_process_killed",
+            }.get(returncode, "sandbox_process_failed")
+            if isinstance(stderr, bytes):
+                print("HOST_PHASE_START=sandbox_failure_marker_scan", flush=True)
+                markers = re.findall(
+                    rb"^HUMSHRI_SANDBOX_DIAGNOSTIC=(network_probe|readonly_probe|tmpfs_probe|environment_probe|module_startup|unknown)$",
+                    stderr, flags=re.MULTILINE,
                 )
-        # Never expose raw container stderr: it may contain private source or
-        # model material. Map only known runtime failure classes to safe codes.
-        stderr = getattr(completed, "stderr", b"")
-        diagnostic = {
-            1: "sandbox_worker_failed",
-            125: "sandbox_docker_runtime_failed",
-            126: "sandbox_exec_denied",
-            127: "sandbox_command_missing",
-            137: "sandbox_process_killed",
-        }.get(returncode, "sandbox_process_failed")
-        if isinstance(stderr, bytes):
-            # Only fixed diagnostic enums from the synthetic integration fixture are accepted.
-            markers = re.findall(
-                rb"^HUMSHRI_SANDBOX_DIAGNOSTIC=(network_probe|readonly_probe|tmpfs_probe|environment_probe|module_startup|unknown)$",
-                stderr, flags=re.MULTILINE,
+                if len(markers) == 1:
+                    diagnostic = "sandbox_probe_" + markers[0].decode("ascii")
+                print("HOST_PHASE_OK=sandbox_failure_marker_scan", flush=True)
+            raise HostBoundaryError(
+                "sandbox process returned a non-zero status (" + diagnostic + ")",
+                safe_diagnostic_code=diagnostic,
             )
-            if len(markers) == 1:
-                diagnostic = "sandbox_probe_" + markers[0].decode("ascii")
-        raise HostBoundaryError(
-            "sandbox process returned a non-zero status (" + diagnostic + ")",
-            safe_diagnostic_code=diagnostic,
-        )
+        except HostBoundaryError:
+            raise
+        except Exception as exc:
+            raise HostBoundaryError(
+                "sandbox non-zero exit response handling failed",
+                safe_diagnostic_code="sandbox_failure_handler_error",
+            ) from exc
     stdout = _trace_phase("sandbox_output_capture", lambda: getattr(completed, "stdout", None))
     if not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         raise HostBoundaryError("sandbox output is missing or oversized", safe_diagnostic_code="sandbox_output_too_large")

@@ -830,6 +830,26 @@ class SandboxCommandTests(unittest.TestCase):
                             runner=lambda command, **kwargs: subprocess.CompletedProcess(command, 0, stdout, b""),
                         )
 
+    def test_unexpected_nonzero_exit_handler_error_is_sanitized(self):
+        class BrokenCompleted:
+            returncode = 1
+            @property
+            def stdout(self):
+                raise RuntimeError("private worker output")
+            @property
+            def stderr(self):
+                return b"private stderr"
+
+        with tempfile.TemporaryDirectory() as source:
+            with self.assertRaises(HostBoundaryError) as caught:
+                run_sandbox_phase(
+                    source, {}, image=IMAGE,
+                    runner=lambda command, **kwargs: BrokenCompleted(),
+                )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "sandbox_failure_handler_error")
+        self.assertNotIn("private worker output", str(caught.exception))
+        self.assertNotIn("private stderr", str(caught.exception))
+
     def test_sandbox_failure_and_timeout_are_sanitized(self):
         with tempfile.TemporaryDirectory() as source:
             with self.assertRaises(HostBoundaryError) as failed:
