@@ -131,3 +131,10 @@
 - Added tests for unchanged-snapshot no-op behavior and a static safety assertion that the reconciler uses the fixed-path private CAS store and contains no Project Lifecycle/card mutation calls (`set_single_select`, `add_draft_projection`, `delete_draft_projection`).
 - Latest commits: `d7573f356bc1f3a6c099fd7eb3435f18caee822a` (idempotent no-op logic), `04e3abd4cc94d3c408a7de6d662ac02c0c785b36` (no-op test), `870a1e2ce0b313953b79997b6a2e231c0853b240` (ledger-only safety test).
 - Waiting for the 19:37 UTC scheduled live pipeline to run the pre-agent compile/unit suite and the reconciliation. No run result is claimed yet.
+
+
+## Follow-up 10 — CAS wrapper test coverage (2027-01-01)
+
+- Added fake-store tests for the public reconciler's bounded CAS wrapper: exact post-write readback is required after a write, and a fully matching `unchanged` snapshot performs zero CAS writes. This complements the pinned private-source CAS implementation tests and the public evidence-based identity-reconciliation tests.
+- Latest test commit: `703a8a6fb6867c25f5855556c49c15d14e7a9818`. The live pipeline trigger path includes the ledger test module and will run the entire offline suite before queue selection.
+- Awaiting the scheduled 19:37 UTC run; no result is assumed before Actions reports it.
