@@ -1,4 +1,5 @@
-import copy
+import hashlib
+import json
 import unittest
 from unittest.mock import patch
 
@@ -77,6 +78,17 @@ class ProjectLedgerObservationTests(unittest.TestCase):
         self.assertEqual(entry["last_lifecycle"], "Ready")
         self.assertEqual(entry["outcome"], "observed")
         self.assertRegex(entry["issue_freshness_sha256"], r"^[0-9a-f]{64}$")
+        payload = {
+            "canonical_issue_node_id": ISSUE["node_id"],
+            "project_item_id": "PVTI_item",
+            "operation": "project_lifecycle_observation_v1",
+            "lifecycle": "Ready",
+            "schema_fingerprint": self.fingerprint,
+        }
+        expected_key = hashlib.sha256(
+            json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        ).hexdigest()
+        self.assertEqual(entry["idempotency_key"], expected_key)
         self.assertEqual(read_issue.call_count, 1)
 
     @patch("tools.ci.reconcile_private_project_ledger.read_issue", return_value=ISSUE)
