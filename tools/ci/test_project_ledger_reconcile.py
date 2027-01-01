@@ -19,6 +19,9 @@ def report(issue_number, node_id, item_id, freshness, lifecycle="Ready"):
     return {
         "result": "read_only_preflight_complete",
         "project_schema_fingerprint": "a" * 64,
+        "lifecycle_reconciliation": "complete",
+        "project_private": True,
+        "lifecycle_schema": "valid",
         "execution_authorized": False,
         "malformed_draft_count": 0,
         "duplicate_project_pointer_count": 0,
