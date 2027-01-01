@@ -270,6 +270,8 @@ def build_preflight_report(
 
     registry = validate_registry_snapshot(registry_snapshot) if registry_snapshot is not None else None
     eligible_by_issue = {task["issue_number"]: task for task in (registry["eligible_tasks"] if registry else [])}
+    ready_registry_blocked_issue_fingerprints: set[str] = set()
+    ready_manifest_blocked_issue_fingerprints: set[str] = set()
     counts = {
         "project_item_count": len(items), "draft_card_count": 0,
         "malformed_draft_count": 0, "ready_card_count": 0,
@@ -347,6 +349,16 @@ def build_preflight_report(
     if registry is not None:
         counts["ready_registry_blocked_count"] += counts["duplicate_ready_pointer_count"]
         counts["ready_manifest_blocked_count"] += counts["duplicate_ready_pointer_count"]
+        duplicate_ready_issues = {
+            issue_number for issue_number, _pointer, status, _item_id in rows
+            if status == "Ready" and pointer_counts[issue_number] > 1
+        }
+        duplicate_fingerprints = {
+            hashlib.sha256(str(issue_number).encode("ascii")).hexdigest()[:12]
+            for issue_number in duplicate_ready_issues
+        }
+        ready_registry_blocked_issue_fingerprints.update(duplicate_fingerprints)
+        ready_manifest_blocked_issue_fingerprints.update(duplicate_fingerprints)
 
     # Read each canonical Issue once. Duplicate cards are reported but never
     # treated as candidates; unavailable source state is a hard reconciliation warning.
@@ -422,6 +434,9 @@ def build_preflight_report(
                     counts["ready_issue_identity_blocked_count"] += 1
                     counts["ready_manifest_blocked_count"] += 1
                     counts["ready_registry_blocked_count"] += 1
+                    fingerprint = hashlib.sha256(str(issue_number).encode("ascii")).hexdigest()[:12]
+                    ready_registry_blocked_issue_fingerprints.add(fingerprint)
+                    ready_manifest_blocked_issue_fingerprints.add(fingerprint)
                 if (identity_matches
                     and _SHA256.fullmatch(proof["manifest_sha256"])
                     and proof["dependencies_satisfied"] is True
@@ -431,9 +446,15 @@ def build_preflight_report(
                 elif identity_matches:
                     counts["ready_manifest_blocked_count"] += 1
                     counts["ready_registry_blocked_count"] += 1
+                    fingerprint = hashlib.sha256(str(issue_number).encode("ascii")).hexdigest()[:12]
+                    ready_registry_blocked_issue_fingerprints.add(fingerprint)
+                    ready_manifest_blocked_issue_fingerprints.add(fingerprint)
             elif registry is not None:
                 counts["ready_registry_blocked_count"] += 1
                 counts["ready_manifest_blocked_count"] += 1
+                fingerprint = hashlib.sha256(str(issue_number).encode("ascii")).hexdigest()[:12]
+                ready_registry_blocked_issue_fingerprints.add(fingerprint)
+                ready_manifest_blocked_issue_fingerprints.add(fingerprint)
 
     return {
         "result": "read_only_preflight_complete",
@@ -441,6 +462,8 @@ def build_preflight_report(
         "ledger_observations": ledger_observations,
         "lifecycle_reconciliation": "complete",
         "project_private": True, "lifecycle_schema": "valid", **counts,
+        "ready_registry_blocked_issue_fingerprints": sorted(ready_registry_blocked_issue_fingerprints),
+        "ready_manifest_blocked_issue_fingerprints": sorted(ready_manifest_blocked_issue_fingerprints),
         "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
         "task_manifest_gate": "validated" if registry is not None else "not_evaluated",
         "registry_eligible_task_count": len(registry["eligible_tasks"]) if registry is not None else None,
