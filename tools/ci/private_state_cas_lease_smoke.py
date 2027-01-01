@@ -27,7 +27,7 @@ from tools.agent_runtime.lease_v2_manager import (
 
 REPOSITORY = "RelictSNG/Humshri-GPT"
 ISSUE_NUMBER = 2147483647
-SOURCE_SHA = "5df1244c1033a6afff78c4c41abcb36f813ac911"
+SOURCE_SHA = "c8d20402777eedb31daffac1589cc829aee2f8ce"
 BASELINE_SHA = "99119ac4d13f13afc7cb0933f6337ff72c625dc2"
 PATH = f".humshri/leases/issue-{ISSUE_NUMBER}.json"
 _SHA40 = re.compile(r"^[0-9a-f]{40}$")
@@ -165,24 +165,51 @@ def main() -> int:
             raise RuntimeError("synthetic lease renewal changed phase")
         print("CAS_RENEW=PASS")
 
-        failed = manager.transition(
-            issue_number=ISSUE_NUMBER,
-            run_id=run_id,
-            run_attempt=run_attempt,
-            task_fingerprint_value=fingerprint,
-            target_phase="FAILED",
-            now=now + timedelta(seconds=10),
+        # A stale Contents blob SHA must lose without changing the durable
+        # record. This exercises the real GitHub CAS conflict path, not a mock.
+        before_conflict, before_conflict_sha = store.read(ISSUE_NUMBER)
+        stale_success, stale_sha = store.compare_and_swap(
+            ISSUE_NUMBER, acquired["sha"], before_conflict,
         )
+        after_conflict, after_conflict_sha = store.read(ISSUE_NUMBER)
         if (
-            failed["record"]["phase"] != "FAILED"
-            or failed["record"]["failed_from_phase"] != "PLANNING"
-            or failed["record"]["lease_expires_at"] is not None
+            stale_success is not False
+            or stale_sha is not None
+            or after_conflict != before_conflict
+            or after_conflict_sha != before_conflict_sha
         ):
-            raise RuntimeError("synthetic terminal transition result invalid")
+            raise RuntimeError("stale CAS did not fail without mutating the lease")
+        print("CAS_STALE_WRITE_REJECTED=PASS")
+
+        patch = manager.transition(
+            issue_number=ISSUE_NUMBER, run_id=run_id, run_attempt=run_attempt,
+            task_fingerprint_value=fingerprint, target_phase="PATCH_PROPOSED",
+            now=now + timedelta(seconds=10), evidence_sha256="1" * 64,
+        )
+        if patch["record"]["phase"] != "PATCH_PROPOSED":
+            raise RuntimeError("synthetic PATCH_PROPOSED transition failed")
+        print("CAS_PATCH_PROPOSED=PASS")
+
+        tested = manager.transition(
+            issue_number=ISSUE_NUMBER, run_id=run_id, run_attempt=run_attempt,
+            task_fingerprint_value=fingerprint, target_phase="TESTED",
+            now=now + timedelta(seconds=15), evidence_sha256="2" * 64,
+        )
+        if tested["record"]["phase"] != "TESTED":
+            raise RuntimeError("synthetic TESTED transition failed")
+        print("CAS_TESTED=PASS")
+
+        reviewed = manager.transition(
+            issue_number=ISSUE_NUMBER, run_id=run_id, run_attempt=run_attempt,
+            task_fingerprint_value=fingerprint, target_phase="REVIEWED",
+            now=now + timedelta(seconds=20), evidence_sha256="3" * 64,
+        )
+        if reviewed["record"]["phase"] != "REVIEWED":
+            raise RuntimeError("synthetic REVIEWED transition failed")
         observed, observed_sha = store.read(ISSUE_NUMBER)
-        if observed != failed["record"] or observed_sha != failed["sha"]:
+        if observed != reviewed["record"] or observed_sha != reviewed["sha"]:
             raise RuntimeError("synthetic lease durable readback mismatch")
-        print("CAS_TERMINAL_TRANSITION=PASS")
+        print("CAS_REVIEWED=PASS")
     finally:
         delete_exact_record(
             token, store, run_id=run_id,
