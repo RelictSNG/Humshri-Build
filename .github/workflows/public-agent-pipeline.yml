@@ -9,6 +9,7 @@ on:
       - .github/workflows/public-agent-pipeline.yml
       - tools/project_queue_promotion.py
       - tools/project_ledger_reconcile.py
+      - tools/project_lifecycle_reconcile.py
       - tools/ci/test_project_ledger_reconcile.py
       - tools/ci/test_project_queue_promotion.py
       - tools/ci/test_public_agent_pipeline.py
@@ -323,7 +324,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m compileall -q tools/ci tools/project_ledger_reconcile.py tools/project_queue_promotion.py tools/project_dispatcher_preflight.py tools/project_orchestrator_preflight.py
+          python3 -m compileall -q tools/ci tools/project_ledger_reconcile.py tools/project_queue_promotion.py tools/project_lifecycle_reconcile.py tools/project_dispatcher_preflight.py tools/project_orchestrator_preflight.py
           python3 -m unittest tools.ci.test_public_agent_pipeline
           echo "Trusted offline control-plane tests passed; no network, secrets or model calls were used."
 
@@ -385,7 +386,13 @@ jobs:
             echo "::error::Guarded Project Ready promotion failed ($reason); no lease or model stage ran."
             exit 1
           fi
-          echo "Selected registry-approved queue card reconciled to Ready (or already Ready); no other Project item was changed."
+          echo "Selected registry-approved queue card reconciled to Ready (or already Ready)."
+          if ! python3 -m tools.project_lifecycle_reconcile > "$STATE_DIR/project-lifecycle-reconcile.json"; then
+            reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "lifecycle_reconcile_error"))' "$STATE_DIR/project-lifecycle-reconcile.json" 2>/dev/null || echo lifecycle_reconcile_report_invalid)"
+            echo "::error::Known validating Project card reconciliation failed ($reason); no lease or model stage ran."
+            exit 1
+          fi
+          echo "Known validating Project card reconciled against the pinned registry state and open Draft PR."
           if ! python3 tools/project_dispatcher_preflight.py > "$STATE_DIR/project-preflight.json"; then
             echo "::error::Read-only Project lifecycle preflight failed; no lease or model stage ran."
             exit 1
