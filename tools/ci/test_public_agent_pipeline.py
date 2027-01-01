@@ -7,6 +7,7 @@ import unittest
 from tools.ci.agent_request import validate_request
 from tools.ci.test_project_queue_promotion import PromotionTests
 from tools.ci.test_project_ledger_reconcile import LedgerReconciliationTests
+from tools.ci.test_project_lifecycle_reconcile import KnownValidatingLifecycleTests
 
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
@@ -354,6 +355,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         lease = step_block("Acquire task-bound schema-v2 lease before Planner")
         self.assertIn("project_dispatch_registry", preflight)
         self.assertIn("project_queue_promotion", preflight)
+        self.assertIn("project_lifecycle_reconcile", preflight)
         self.assertIn("project_dispatcher_preflight.py", preflight)
         self.assertIn("project_ledger_reconcile", reconcile)
         self.assertIn("HUMSHRI_PRIVATE_WRITE_TOKEN", reconcile)
