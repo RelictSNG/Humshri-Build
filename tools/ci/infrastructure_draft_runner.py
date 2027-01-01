@@ -163,6 +163,22 @@ def make_pinned_git_fetcher(source_dir: str | Path, source_sha: str) -> Callable
     return fetch
 
 
+def _normalize_developer_tool_calls(tool_calls: Any) -> Any:
+    """Strip provider transport metadata; retain only the private runtime's strict call schema."""
+    if not isinstance(tool_calls, (list, tuple)):
+        return tool_calls
+    normalized = []
+    for call in tool_calls:
+        if isinstance(call, Mapping):
+            normalized.append({
+                "name": call.get("name"),
+                "arguments": call.get("arguments"),
+            })
+        else:
+            normalized.append(call)
+    return normalized
+
+
 def _reviewer_messages(envelope: Mapping[str, Any]) -> list[dict[str, str]]:
     """Create one bounded, strict-JSON Reviewer request from host evidence."""
     encoded = _json_bytes(dict(envelope)).decode("utf-8")
@@ -302,7 +318,7 @@ def run_exact_task_draft(
         return {
             "schema_version": 1,
             "request_sha256": request["request_sha256"],
-            "tool_calls": list(result.tool_calls),
+            "tool_calls": _normalize_developer_tool_calls(result.tool_calls),
         }
 
     def reviewer_infer(envelope: Mapping[str, Any]) -> str:
