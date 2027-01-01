@@ -3,5 +3,5 @@
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "source_sha": "2bf80c4dc3817233c87cc83bd1dec63afc34a657",
   "source_ref": "main",
-  "execute": false
+  "execute": true
 }
