@@ -51,10 +51,16 @@ def promote_selected_issue(projects_token: str, source_token: str,
 
     pointer = f"{SOURCE_REPOSITORY}#{issue_number}"
     matches = []
+    draft_count = 0
+    canonical_pointer_count = 0
     for item in client.list_project_items(project["id"]):
         content = item.get("content")
         if isinstance(content, dict) and content.get("__typename") == "DraftIssue":
-            if parse_source_issue_pointer(content.get("body")) == pointer:
+            draft_count += 1
+            parsed_pointer = parse_source_issue_pointer(content.get("body"))
+            if parsed_pointer is not None:
+                canonical_pointer_count += 1
+            if parsed_pointer == pointer:
                 matches.append(item)
     if len(matches) != 1:
         statuses = []
@@ -77,6 +83,8 @@ def promote_selected_issue(projects_token: str, source_token: str,
             + "_other" + str(len(matches) - counts["Ready"] - counts["Backlog"])
             + "_titles_same" + str(int(len(set(titles)) <= 1))
             + "_fields_same" + str(int(len(set(field_values)) <= 1))
+            + "_draft_cards" + str(draft_count)
+            + "_canonical_pointers" + str(canonical_pointer_count)
         )
         raise GitHubProjectsError(reason)
     item = matches[0]
