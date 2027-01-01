@@ -8,7 +8,7 @@ from tools.projects_v2 import GitHubProjectsError
 def snapshot(issue=45):
     return {
         "schema_version": 1,
-        "source_commit_sha": "cd1a4ffa11e37a69738cf6fd0814d6cabc5977fe",
+        "source_commit_sha": "117dd024d348339ff0c8f4d3ceab8faeced149b2",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "b" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
