@@ -232,7 +232,7 @@ class LedgerReconciliationTests(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["canonical_issue_node_id"], self.node_id)
         self.assertEqual(entries[0]["project_item_id"], self.item_id)
-        self.assertEqual(entries[0]["last_lifecycle"], "Ready")
+        self.assertEqual(entries[0]["lifecycle"], "Ready")
 
     def test_project_schema_change_since_preflight_fails_closed(self):
         changed = dict(self.project)
