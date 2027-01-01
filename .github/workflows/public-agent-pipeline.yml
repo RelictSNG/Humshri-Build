@@ -519,7 +519,8 @@ jobs:
           set -euo pipefail
           echo "lease_acquired=false" >> "$GITHUB_OUTPUT"
           if ! (cd private-source && python3 -m tools.agent_runtime.project_dispatch_registry) > "$STATE_DIR/lease-registry-snapshot.json"; then
-            echo "::error::Fresh canonical registry revalidation failed; lease acquisition withheld."
+            reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "registry_revalidation_error"))' "$STATE_DIR/lease-registry-snapshot.json" 2>/dev/null || echo registry_revalidation_report_invalid)"
+            echo "::error::Fresh canonical registry revalidation failed ($reason); lease acquisition withheld."
             exit 1
           fi
           if ! (cd "$GITHUB_WORKSPACE" && python3 -m tools.project_dispatcher_preflight) > "$STATE_DIR/lease-project-preflight.json"; then
