@@ -31,6 +31,18 @@ def report(issue_number, node_id, item_id, freshness, lifecycle="Ready"):
         "source_issue_unavailable_count": 0,
         "lifecycle_conflict_count": 0,
         "canonical_pointer_card_count": 1,
+        "registry_eligible_task_count": 1,
+        "ready_registry_candidate_count": 1,
+        "ready_manifest_validated_count": 1,
+        "ready_issue_identity_validated_count": 1,
+        "duplicate_ready_pointer_count": 0,
+        "ready_closed_issue_count": 0,
+        "ready_unavailable_issue_count": 0,
+        "ready_registry_blocked_count": 0,
+        "ready_manifest_blocked_count": 0,
+        "ready_issue_identity_blocked_count": 0,
+        "closed_issue_not_done_count": 0,
+        "open_issue_marked_done_count": 0,
         "ledger_observations": [{
             "issue_number": issue_number,
             "canonical_issue_node_id_sha256": digest(node_id),
@@ -255,6 +267,11 @@ class LedgerReconciliationTests(unittest.TestCase):
         duplicate = self.items + [dict(self.items[0], id="PVTI_second")]
         with self.assertRaisesRegex(ReconcileError, "snapshot_observation_set_mismatch|duplicate_pointer"):
             self.plan(items=duplicate)
+
+    def test_registry_manifest_must_be_fully_validated_before_ledger_write(self):
+        blocked = dict(self.expected, ready_issue_identity_validated_count=0)
+        with self.assertRaisesRegex(ReconcileError, "registry_task_readiness_not_fully_validated"):
+            self.plan(project_report=blocked)
 
     def test_malformed_draft_pointer_fails_closed(self):
         malformed = [dict(self.items[0], content={
