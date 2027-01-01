@@ -155,6 +155,7 @@ def build_orchestrator_report(
         and invalid_lifecycle == 0
         and unavailable_issues == 0
         and lifecycle_conflicts == 0
+        and ledger_gate_open
     )
     scheduler_tasks = []
     for task in tasks:
@@ -191,6 +192,10 @@ def build_orchestrator_report(
             1 for task in tasks if task["requires_physical_device"] is True
         ),
         "project_gate_open": project_gate_open,
+        "ledger_gate_open": ledger_gate_open,
+        "ledger_match_count": ledger_match_count,
+        "ledger_blocked_count": ledger_blocked_count,
+        "ledger_entry_count": ledger_report["entry_count"],
         "wave_sizes": [len(wave) for wave in schedule["waves"]],
         "scheduled_count": schedule["scheduled_count"],
         "blocked_count": schedule["blocked_count"],
