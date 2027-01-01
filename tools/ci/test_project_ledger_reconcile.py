@@ -1,5 +1,6 @@
 import hashlib
 import unittest
+from pathlib import Path
 
 from tools.project_ledger_reconcile import ReconcileError, build_exact_ledger_snapshot, build_reconciliation_plan
 from tools.project_schema_fingerprint import build_project_schema_fingerprint
@@ -163,6 +164,14 @@ class LedgerReconciliationTests(unittest.TestCase):
                 self._ledger([old]), [new], {"PVTI_new"},
                 "a" * 64, self._validate,
             )
+
+    def test_reconciler_is_ledger_only_and_uses_fixed_cas_store(self):
+        source = Path("tools/project_ledger_reconcile.py").read_text(encoding="utf-8")
+        self.assertIn("GitHubContentsProjectLedgerStore", source)
+        self.assertIn("compare_and_swap", source)
+        self.assertIn("HUMSHRI_PRIVATE_WRITE_TOKEN", source)
+        for forbidden in ("set_single_select(", "add_draft_projection(", "delete_draft_projection("):
+            self.assertNotIn(forbidden, source)
 
     def test_exact_verified_snapshot_builds_one_observation(self):
         entries = self.plan()
