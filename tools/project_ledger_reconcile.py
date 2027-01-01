@@ -276,8 +276,11 @@ def main() -> int:
             env["HUMSHRI_PROJECTS_TOKEN"], env["HUMSHRI_SOURCE_READ_TOKEN"],
             env["HUMSHRI_PRIVATE_WRITE_TOKEN"], report, env["HUMSHRI_PRIVATE_SOURCE_PATH"],
         )
-    except (OSError, ValueError, KeyError, TypeError, ReconcileError):
-        print(json.dumps({"result": "blocked", "reason": "project_ledger_reconciliation_blocked", "execution_authorized": False}, sort_keys=True))
+    except ReconcileError as exc:
+        print(json.dumps({"result": "blocked", "reason": exc.code, "execution_authorized": False}, sort_keys=True))
+        return 2
+    except (OSError, ValueError, KeyError, TypeError):
+        print(json.dumps({"result": "blocked", "reason": "project_ledger_reconciliation_invalid_input", "execution_authorized": False}, sort_keys=True))
         return 2
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     return 0
