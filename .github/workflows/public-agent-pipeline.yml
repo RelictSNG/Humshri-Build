@@ -11,6 +11,7 @@ on:
       - tools/project_ledger_reconcile.py
       - tools/project_lifecycle_reconcile.py
       - tools/ci/test_project_ledger_reconcile.py
+      - tools/ci/test_project_lifecycle_reconcile.py
       - tools/ci/test_project_queue_promotion.py
       - tools/ci/test_public_agent_pipeline.py
   schedule:
