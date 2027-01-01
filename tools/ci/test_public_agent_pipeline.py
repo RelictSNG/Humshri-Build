@@ -36,7 +36,6 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_finalizer_one_shot_request_is_disabled_and_exactly_pinned(self):
         request = json.loads(Path("tools/ci/lease-v2-finalizer-request.json").read_text(encoding="utf-8"))
-        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
         self.assertEqual(set(request), {"request_id", "enabled", "private_source_sha"})
         self.assertIs(request["enabled"], False)
         self.assertRegex(request["request_id"], r"^lease-v2-finalizer-[0-9]{8}-[0-9]{3}$")
@@ -621,9 +620,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         smoke = Path("tools/ci/private_state_cas_lease_smoke.py").read_text(encoding="utf-8")
         workflow = Path(".github/workflows/private-state-cas-lease-smoke.yml").read_text(encoding="utf-8")
         self.assertIs(request["enabled"], False)
-        self.assertEqual(request["source_sha"], pipeline["source_sha"])
+        self.assertEqual(request["source_sha"], "7197665064b4def8c9a57b9aa93f587d8b751717")
         self.assertIn('ISSUE_NUMBER = 2147483647', smoke)
-        self.assertIn('SOURCE_SHA = "' + pipeline["source_sha"] + '"', smoke)
+        self.assertIn('SOURCE_SHA = "' + request["source_sha"] + '"', smoke)
+        self.assertIn('expected_source_sha = "' + request["source_sha"] + '"', workflow)
         for marker in (
             "CAS_ACQUIRE=PASS",
             "CAS_RENEW=PASS",
