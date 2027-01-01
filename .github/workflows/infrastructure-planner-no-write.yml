@@ -57,8 +57,8 @@ jobs:
               raise SystemExit("Explicit zero-cost approval is missing; inference is disabled.")
           if request["source_sha"] != pin.get("source_sha") or pin.get("source_ref") != "main":
               raise SystemExit("Infrastructure Planner request does not match the reviewed private main pin.")
-          if pin.get("execute") is not False:
-              raise SystemExit("Full agent pipeline request must remain disabled during isolated Planner execution.")
+          if request["enabled"] and pin.get("execute") is not False:
+              raise SystemExit("Full agent pipeline must remain disabled while the isolated Planner is enabled.")
           if not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
               raise SystemExit("Infrastructure Planner private source SHA is malformed.")
           run = request["enabled"] and request["zero_cost_confirmed"]
