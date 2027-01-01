@@ -368,6 +368,13 @@ jobs:
             echo "::error::Read-only Project lifecycle preflight failed; no lease or model stage ran."
             exit 1
           fi
+          fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/project-preflight.json")"
+          if ! (cd private-source && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation) > "$STATE_DIR/ledger-attestation.json"; then
+            echo "::error::Private Project ledger attestation failed; no lease or model stage ran."
+            exit 1
+          fi
+          echo "Private ledger identity/freshness attestation completed; raw IDs were not exported."
+          
           if ! python3 -m tools.project_orchestrator_preflight > "$STATE_DIR/project-schedule.json"; then
             echo "::error::Project scheduler preflight failed; no lease or model stage ran."
             exit 1
