@@ -1,5 +1,5 @@
 {
-  "request_id": "lease-v2-finalizer-20270101-003",
-  "enabled": false,
+  "request_id": "lease-v2-finalizer-20270102-001",
+  "enabled": true,
   "private_source_sha": "03d30043dcac99d7606e3fc8abec8caabdcb8693"
 }
