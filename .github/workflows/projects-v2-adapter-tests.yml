@@ -9,11 +9,15 @@ on:
       - "tools/project_dispatcher_preflight.py"
       - "tools/engineering_orchestrator.py"
       - "tools/project_orchestrator_preflight.py"
+      - "tools/project_schema_fingerprint.py"
+      - "tools/ci/reconcile_private_project_ledger.py"
       - "tests/test_projects_v2.py"
       - "tests/test_project_draft_mutation_pilot.py"
       - "tests/test_project_dispatcher_preflight.py"
       - "tests/test_engineering_orchestrator.py"
       - "tests/test_project_orchestrator_preflight.py"
+      - "tests/test_project_schema_fingerprint.py"
+      - "tests/test_project_ledger_observation.py"
       - ".github/workflows/projects-v2-adapter-tests.yml"
       - ".github/workflows/project-dispatcher-preflight.yml"
   pull_request:
@@ -23,11 +27,15 @@ on:
       - "tools/project_dispatcher_preflight.py"
       - "tools/engineering_orchestrator.py"
       - "tools/project_orchestrator_preflight.py"
+      - "tools/project_schema_fingerprint.py"
+      - "tools/ci/reconcile_private_project_ledger.py"
       - "tests/test_projects_v2.py"
       - "tests/test_project_draft_mutation_pilot.py"
       - "tests/test_project_dispatcher_preflight.py"
       - "tests/test_engineering_orchestrator.py"
       - "tests/test_project_orchestrator_preflight.py"
+      - "tests/test_project_schema_fingerprint.py"
+      - "tests/test_project_ledger_observation.py"
       - ".github/workflows/projects-v2-adapter-tests.yml"
       - ".github/workflows/project-dispatcher-preflight.yml"
 
@@ -48,9 +56,11 @@ jobs:
         run: |
           set -euo pipefail
           python3 --version
-          python3 -m py_compile tools/projects_v2.py tools/project_dispatcher_preflight.py tools/project_draft_mutation_pilot.py tools/engineering_orchestrator.py tools/project_orchestrator_preflight.py tests/test_project_orchestrator_preflight.py tests/test_projects_v2.py tests/test_project_dispatcher_preflight.py tests/test_project_draft_mutation_pilot.py tests/test_engineering_orchestrator.py
+          python3 -m py_compile tools/projects_v2.py tools/project_dispatcher_preflight.py tools/project_draft_mutation_pilot.py tools/engineering_orchestrator.py tools/project_orchestrator_preflight.py tests/test_project_orchestrator_preflight.py tests/test_projects_v2.py tests/test_project_dispatcher_preflight.py tests/test_project_draft_mutation_pilot.py tests/test_engineering_orchestrator.py tools/project_schema_fingerprint.py tools/ci/reconcile_private_project_ledger.py tests/test_project_schema_fingerprint.py tests/test_project_ledger_observation.py
           python3 -m unittest discover -s tests -p 'test_projects_v2.py' -v
           python3 -m unittest discover -s tests -p 'test_project_dispatcher_preflight.py' -v
           python3 -m unittest discover -s tests -p 'test_project_draft_mutation_pilot.py' -v
           python3 -m unittest discover -s tests -p 'test_engineering_orchestrator.py' -v
           python3 -m unittest discover -s tests -p 'test_project_orchestrator_preflight.py' -v
+          python3 -m unittest discover -s tests -p 'test_project_schema_fingerprint.py' -v
+          python3 -m unittest discover -s tests -p 'test_project_ledger_observation.py' -v
