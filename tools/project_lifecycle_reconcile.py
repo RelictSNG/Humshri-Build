@@ -97,7 +97,7 @@ def reconcile_known_validating_card(
     issue = (issue_reader or (lambda: read_canonical_issue_state(source_token, KNOWN_VALIDATING_ISSUE)))()
     if not isinstance(issue, dict) or issue.get("state") != "open":
         raise LifecycleReconcileError("known_validation_issue_not_open")
-    pull_request = (pr_reader or (lambda: read_draft_pull_request(source_token)))()
+    pull_request = (pr_reader or (lambda: read_draft_pull_request(projects_token)))()
     if (
         not isinstance(pull_request, dict)
         or pull_request.get("state") != "open"
