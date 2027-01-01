@@ -1,7 +1,7 @@
 {
-  "execute": true,
-  "source_ref": "main",
-  "source_sha": "03d30043dcac99d7606e3fc8abec8caabdcb8693",
+  "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c"
+  "source_sha": "03d30043dcac99d7606e3fc8abec8caabdcb8693",
+  "source_ref": "main",
+  "execute": true
 }
