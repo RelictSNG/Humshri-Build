@@ -45,6 +45,8 @@ _TRACE_PHASES = frozenset({
     "candidate_snapshot_sandbox", "candidate_test_suite", "reviewer_input_sandbox",
     "reviewer_inference", "reviewer_result_sandbox", "reviewer_input_validation",
     "reviewer_result_validation", "reviewer_gate", "attestor_sandbox",
+    "sandbox_envelope_encode", "sandbox_worker_execute", "sandbox_output_capture",
+    "sandbox_returncode_check", "sandbox_output_decode", "sandbox_output_validation",
     "draft_publisher_sandbox", "proposal_pipeline",
 })
 
@@ -213,7 +215,7 @@ def run_sandbox_phase(
         raise HostBoundaryError("sandbox image must be pinned by SHA-256 digest", safe_diagnostic_code="sandbox_image_unpinned")
     if not isinstance(envelope, Mapping):
         raise HostBoundaryError("sandbox envelope must be an object", safe_diagnostic_code="host_envelope_invalid")
-    payload = _canonical_bytes(dict(envelope))
+    payload = _trace_phase("sandbox_envelope_encode", lambda: _canonical_bytes(dict(envelope)))
     if len(payload) > MAX_ENVELOPE_BYTES:
         raise HostBoundaryError("sandbox input exceeds the byte limit", safe_diagnostic_code="sandbox_input_too_large")
 
@@ -242,17 +244,19 @@ def run_sandbox_phase(
         image,
         "python3", "-m", "tools.agent_runtime.infrastructure_developer_sandbox",
     ]
-    try:
+    def execute_sandbox():
         if runner is None:
-            completed = _run_bounded_process(command, payload, SANDBOX_TIMEOUT_SECONDS)
-        else:
-            completed = runner(
-                command,
-                input=payload,
-                capture_output=True,
-                timeout=SANDBOX_TIMEOUT_SECONDS,
-                check=False,
-            )
+            return _run_bounded_process(command, payload, SANDBOX_TIMEOUT_SECONDS)
+        return runner(
+            command,
+            input=payload,
+            capture_output=True,
+            timeout=SANDBOX_TIMEOUT_SECONDS,
+            check=False,
+        )
+
+    try:
+        completed = _trace_phase("sandbox_worker_execute", execute_sandbox)
     except subprocess.TimeoutExpired as exc:
         raise HostBoundaryError("sandbox execution timed out", safe_diagnostic_code="sandbox_timeout") from exc
     except (OSError, subprocess.SubprocessError) as exc:
@@ -260,7 +264,8 @@ def run_sandbox_phase(
     except Exception as exc:
         raise HostBoundaryError("sandbox process failed", safe_diagnostic_code="sandbox_process_failed") from exc
 
-    if getattr(completed, "returncode", None) != 0:
+    returncode = _trace_phase("sandbox_returncode_check", lambda: getattr(completed, "returncode", None))
+    if returncode != 0:
         # The private worker emits a strict, content-free diagnostic envelope
         # on stdout for handled failures. Preserve only its bounded enum code;
         # never expose raw stdout/stderr, which may contain private material.
@@ -283,7 +288,6 @@ def run_sandbox_phase(
         # Never expose raw container stderr: it may contain private source or
         # model material. Map only known runtime failure classes to safe codes.
         stderr = getattr(completed, "stderr", b"")
-        returncode = getattr(completed, "returncode", None)
         diagnostic = {
             1: "sandbox_worker_failed",
             125: "sandbox_docker_runtime_failed",
@@ -303,16 +307,18 @@ def run_sandbox_phase(
             "sandbox process returned a non-zero status (" + diagnostic + ")",
             safe_diagnostic_code=diagnostic,
         )
-    stdout = getattr(completed, "stdout", None)
+    stdout = _trace_phase("sandbox_output_capture", lambda: getattr(completed, "stdout", None))
     if not isinstance(stdout, bytes) or len(stdout) > MAX_OUTPUT_BYTES:
         raise HostBoundaryError("sandbox output is missing or oversized", safe_diagnostic_code="sandbox_output_too_large")
     if not stdout.endswith(b"\n") or stdout.count(b"\n") != 1:
         raise HostBoundaryError("sandbox output must contain exactly one JSON line", safe_diagnostic_code="sandbox_output_invalid")
-    decoded = _strict_json(stdout[:-1])
+    decoded = _trace_phase("sandbox_output_decode", lambda: _strict_json(stdout[:-1]))
+    print("HOST_PHASE_START=sandbox_output_validation", flush=True)
     if not isinstance(decoded, dict) or decoded.get("ok") is not True:
         raise HostBoundaryError("sandbox rejected the request", safe_diagnostic_code="sandbox_rejected")
     if set(decoded) != {"ok", "result"} or not isinstance(decoded.get("result"), dict):
         raise HostBoundaryError("sandbox output envelope is invalid", safe_diagnostic_code="sandbox_output_invalid")
+    print("HOST_PHASE_OK=sandbox_output_validation", flush=True)
     return decoded
 
 
