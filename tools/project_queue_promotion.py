@@ -108,9 +108,9 @@ def promote_selected_issue(projects_token: str, source_token: str,
     status = lifecycle_value.get("name") if isinstance(lifecycle_value, dict) else None
     if status == "Ready":
         return "already_ready"
-    if status != "Backlog" and not (created_projection and status is None):
-        safe_status = status if status in {"Ready", "Backlog", "In Progress", "Review", "Testing", "Done", "Release"} else "none"
-        raise GitHubProjectsError("project_card_not_in_promotable_backlog_status_" + safe_status.lower().replace(" ", "_") + "_created_" + str(int(created_projection)))
+    if status not in {"Backlog", None}:
+        safe_status = status if status in {"Ready", "Backlog", "In Progress", "Review", "Testing", "Done", "Release"} else "unknown"
+        raise GitHubProjectsError("project_card_not_in_promotable_backlog_status_" + safe_status.lower().replace(" ", "_"))
     if not isinstance(item.get("id"), str):
         raise GitHubProjectsError("project_item_id_missing")
 
