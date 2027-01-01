@@ -15,12 +15,6 @@ from typing import Any
 
 from tools.projects_v2 import ProjectsV2Client, parse_source_issue_pointer
 from tools.project_schema_fingerprint import build_project_schema_fingerprint
-from tools.agent_protocol.github_http import fetch_github_get
-from tools.agent_runtime.project_reconciliation_ledger import build_observation
-from tools.agent_runtime.project_reconciliation_store import (
-    GitHubContentsProjectLedgerStore,
-    ProjectLedgerCAS,
-)
 
 REPOSITORY = "RelictSNG/Humshri-GPT"
 PROJECT_TITLE = "Humshri Development"
@@ -48,6 +42,7 @@ def required(name: str, *, maximum: int = 4096) -> str:
 
 
 def read_issue(issue_number: int, token: str) -> dict[str, Any]:
+    from tools.agent_protocol.github_http import fetch_github_get
     path = f"/repos/{REPOSITORY}/issues/{issue_number}"
     response = fetch_github_get(path, token)
     if response.get("status") != 200 or not isinstance(response.get("body"), bytes):
@@ -69,6 +64,41 @@ def read_issue(issue_number: int, token: str) -> dict[str, Any]:
     ):
         raise RuntimeError("canonical_issue_identity_invalid")
     return issue
+
+
+def build_observation(*, canonical_issue_node_id: str, project_item_id: str,
+                      issue_freshness_sha256: str, lifecycle: str,
+                      schema_fingerprint: str, last_synced_at: str,
+                      outcome: str = "observed") -> dict[str, str]:
+    if not isinstance(canonical_issue_node_id, str) or not _OPAQUE_ID.fullmatch(canonical_issue_node_id):
+        raise RuntimeError("issue_node_id_invalid")
+    if not isinstance(project_item_id, str) or not _OPAQUE_ID.fullmatch(project_item_id):
+        raise RuntimeError("project_item_id_invalid")
+    if lifecycle not in _LIFECYCLE_OPTIONS or outcome not in {"observed", "unchanged", "blocked"}:
+        raise RuntimeError("observation_state_invalid")
+    if not isinstance(issue_freshness_sha256, str) or not _SHA256.fullmatch(issue_freshness_sha256):
+        raise RuntimeError("observation_digest_invalid")
+    if not isinstance(schema_fingerprint, str) or not _SHA256.fullmatch(schema_fingerprint):
+        raise RuntimeError("observation_digest_invalid")
+    payload = {
+        "canonical_issue_node_id": canonical_issue_node_id,
+        "project_item_id": project_item_id,
+        "operation": "project_lifecycle_observation_v1",
+        "lifecycle": lifecycle,
+        "schema_fingerprint": schema_fingerprint,
+    }
+    idempotency = hashlib.sha256(
+        json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
+    return {
+        "canonical_issue_node_id": canonical_issue_node_id,
+        "project_item_id": project_item_id,
+        "idempotency_key": idempotency,
+        "issue_freshness_sha256": issue_freshness_sha256,
+        "last_lifecycle": lifecycle,
+        "last_synced_at": last_synced_at,
+        "outcome": outcome,
+    }
 
 
 def collect_observation(project: dict[str, Any], items: list[dict[str, Any]],
@@ -180,6 +210,10 @@ def main() -> int:
         raise SystemExit("PROJECT_ITEM_COUNT_CHANGED_AFTER_PREFLIGHT")
 
     write_token = required("HUMSHRI_PRIVATE_WRITE_TOKEN")
+    from tools.agent_runtime.project_reconciliation_store import (
+        GitHubContentsProjectLedgerStore,
+        ProjectLedgerCAS,
+    )
     store = GitHubContentsProjectLedgerStore(write_token)
     ledger, ledger_sha = store.read()
     if ledger is None or ledger.get("schema_fingerprint") != observed_schema:
