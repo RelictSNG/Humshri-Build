@@ -221,6 +221,8 @@ class LedgerReconciliationTests(unittest.TestCase):
         source = Path("tools/project_ledger_reconcile.py").read_text(encoding="utf-8")
         self.assertIn("GitHubContentsProjectLedgerStore", source)
         self.assertIn("compare_and_swap", source)
+        self.assertIn("_NoRedirect", source)
+        self.assertIn("ProxyHandler({})", source)
         self.assertIn("HUMSHRI_PRIVATE_WRITE_TOKEN", source)
         for forbidden in ("set_single_select(", "add_draft_projection(", "delete_draft_projection("):
             self.assertNotIn(forbidden, source)
