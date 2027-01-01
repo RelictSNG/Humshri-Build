@@ -124,11 +124,23 @@ def build_reconciliation_plan(
         raise ReconcileError("project_preflight_report_invalid")
     blocking_counts = (
         "malformed_draft_count", "duplicate_project_pointer_count",
-        "missing_lifecycle_count", "invalid_lifecycle_count",
-        "source_issue_unavailable_count", "lifecycle_conflict_count",
+        "duplicate_ready_pointer_count", "missing_lifecycle_count",
+        "invalid_lifecycle_count", "source_issue_unavailable_count",
+        "ready_closed_issue_count", "ready_unavailable_issue_count",
+        "ready_registry_blocked_count", "ready_manifest_blocked_count",
+        "ready_issue_identity_blocked_count", "closed_issue_not_done_count",
+        "open_issue_marked_done_count", "lifecycle_conflict_count",
     )
     if any(type(project_report.get(key)) is not int or project_report[key] != 0 for key in blocking_counts):
         raise ReconcileError("project_snapshot_has_unreconciled_cards")
+    registry_count = project_report.get("registry_eligible_task_count")
+    if (
+        type(registry_count) is not int or registry_count < 1
+        or project_report.get("ready_registry_candidate_count") != registry_count
+        or project_report.get("ready_manifest_validated_count") != registry_count
+        or project_report.get("ready_issue_identity_validated_count") != registry_count
+    ):
+        raise ReconcileError("registry_task_readiness_not_fully_validated")
 
     observations = project_report.get("ledger_observations")
     if not isinstance(observations, list) or len(observations) > 5000:
