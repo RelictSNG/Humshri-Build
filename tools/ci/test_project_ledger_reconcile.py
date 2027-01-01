@@ -109,6 +109,16 @@ class LedgerReconciliationTests(unittest.TestCase):
             "outcome": "observed",
         }
 
+    def test_unchanged_snapshot_preserves_timestamp_and_avoids_cas_delta(self):
+        previous = self._entry("I_kwDOExample", "PVTI_current")
+        previous["outcome"] = "unchanged"
+        expected = dict(previous, last_synced_at="2027-01-02T00:00:00Z", outcome="observed")
+        result = build_exact_ledger_snapshot(
+            self._ledger([previous]), [expected], {"PVTI_current"},
+            "a" * 64, self._validate,
+        )
+        self.assertEqual(result["entries"], [previous])
+
     def test_rebinds_recreated_projection_only_when_old_item_is_absent(self):
         old = self._entry("I_kwDOExample", "PVTI_old")
         new = self._entry("I_kwDOExample", "PVTI_new")
