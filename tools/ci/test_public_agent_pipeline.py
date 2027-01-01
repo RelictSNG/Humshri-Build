@@ -337,7 +337,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertLess(WORKFLOW.index("Verify required agent credentials"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
     def test_project_ready_gate_precedes_lease_acquisition(self):
-        preflight = step_block("Verify canonical Project Ready card and read-only state")
+        preflight = step_block("Prepare canonical Project Ready card and run read-only preflight")
         reconcile = step_block("Reconcile private Project ledger with exact CAS snapshot")
         project_gate = step_block("Attest private Project ledger and schedule task")
         lease = step_block("Acquire task-bound schema-v2 lease before Planner")
