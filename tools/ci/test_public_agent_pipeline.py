@@ -36,6 +36,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_finalizer_one_shot_request_is_disabled_and_exactly_pinned(self):
         request = json.loads(Path("tools/ci/lease-v2-finalizer-request.json").read_text(encoding="utf-8"))
+        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
         self.assertEqual(set(request), {"request_id", "enabled", "private_source_sha"})
         self.assertIs(request["enabled"], False)
         self.assertRegex(request["request_id"], r"^lease-v2-finalizer-[0-9]{8}-[0-9]{3}$")
