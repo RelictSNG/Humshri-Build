@@ -2,7 +2,7 @@ import hashlib
 import unittest
 from pathlib import Path
 
-from tools.project_ledger_reconcile import ReconcileError, build_exact_ledger_snapshot, build_reconciliation_plan
+from tools.project_ledger_reconcile import ReconcileError, _cas_exact_snapshot, build_exact_ledger_snapshot, build_reconciliation_plan
 from tools.project_schema_fingerprint import build_project_schema_fingerprint
 
 
@@ -39,6 +39,24 @@ def report(issue_number, node_id, item_id, freshness, lifecycle="Ready"):
             "lifecycle": lifecycle,
         }],
     }
+
+
+class FakeStore:
+    def __init__(self, ledger):
+        self.ledger = ledger
+        self.sha = "a" * 40
+        self.writes = 0
+
+    def read(self):
+        return self.ledger, self.sha
+
+    def compare_and_swap(self, expected_sha, proposed):
+        if expected_sha != self.sha:
+            return False, None
+        self.ledger = proposed
+        self.sha = "b" * 40
+        self.writes += 1
+        return True, self.sha
 
 
 class LedgerReconciliationTests(unittest.TestCase):
@@ -119,6 +137,28 @@ class LedgerReconciliationTests(unittest.TestCase):
             "a" * 64, self._validate,
         )
         self.assertEqual(result["entries"], [previous])
+
+    def test_cas_snapshot_writes_once_and_reads_back_exact_state(self):
+        old = self._entry("I_kwDOExample", "PVTI_old")
+        new = self._entry("I_kwDOExample", "PVTI_new")
+        store = FakeStore(self._ledger([old]))
+        result = _cas_exact_snapshot(
+            store, [new], {"PVTI_new"}, "a" * 64, self._validate,
+        )
+        self.assertEqual(result["entries"], [new])
+        self.assertEqual(store.writes, 1)
+        self.assertEqual(store.sha, "b" * 40)
+
+    def test_cas_snapshot_is_noop_when_exact_state_already_matches(self):
+        current = self._entry("I_kwDOExample", "PVTI_current")
+        current["outcome"] = "unchanged"
+        store = FakeStore(self._ledger([current]))
+        result = _cas_exact_snapshot(
+            store, [dict(current, last_synced_at="2027-01-02T00:00:00Z", outcome="observed")],
+            {"PVTI_current"}, "a" * 64, self._validate,
+        )
+        self.assertEqual(result["entries"], [current])
+        self.assertEqual(store.writes, 0)
 
     def test_rebinds_recreated_projection_only_when_old_item_is_absent(self):
         old = self._entry("I_kwDOExample", "PVTI_old")
