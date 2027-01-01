@@ -357,6 +357,7 @@ jobs:
           EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/registry-snapshot.json
+          HUMSHRI_SELECTED_ISSUE_PATH: ${{ runner.temp }}/humshri-private-state/issue_number
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
           HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/ledger-attestation.json
         shell: bash
@@ -367,6 +368,11 @@ jobs:
             echo "::error::Canonical Project registry snapshot failed; no lease or model stage ran."
             exit 1
           fi
+          if ! python3 -m tools.project_queue_promotion > "$STATE_DIR/project-promotion.json"; then
+            echo "::error::Guarded Project Ready promotion failed; no lease or model stage ran."
+            exit 1
+          fi
+          echo "Selected registry-approved queue card reconciled to Ready (or already Ready); no other Project item was changed."
           if ! python3 tools/project_dispatcher_preflight.py > "$STATE_DIR/project-preflight.json"; then
             echo "::error::Read-only Project lifecycle preflight failed; no lease or model stage ran."
             exit 1
