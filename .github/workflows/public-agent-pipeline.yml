@@ -11,6 +11,7 @@ on:
       - tools/project_ledger_reconcile.py
       - tools/project_lifecycle_reconcile.py
       - tools/project_dispatch_registry_diagnostic.py
+      - tools/project_ledger_attestation_diagnostic.py
       - tools/ci/test_project_ledger_reconcile.py
       - tools/ci/test_project_lifecycle_reconcile.py
       - tools/ci/test_project_queue_promotion.py
@@ -326,7 +327,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python3 -m compileall -q tools/ci tools/project_ledger_reconcile.py tools/project_queue_promotion.py tools/project_lifecycle_reconcile.py tools/project_dispatch_registry_diagnostic.py tools/project_dispatcher_preflight.py tools/project_orchestrator_preflight.py
+          python3 -m compileall -q tools/ci tools/project_ledger_reconcile.py tools/project_queue_promotion.py tools/project_lifecycle_reconcile.py tools/project_dispatch_registry_diagnostic.py tools/project_ledger_attestation_diagnostic.py tools/project_dispatcher_preflight.py tools/project_orchestrator_preflight.py
           python3 -m unittest tools.ci.test_public_agent_pipeline
           echo "Trusted offline control-plane tests passed; no network, secrets or model calls were used."
 
@@ -532,7 +533,9 @@ jobs:
             exit 1
           fi
           fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/lease-project-preflight.json")"
-          if ! (cd private-source && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation) > "$STATE_DIR/lease-ledger-attestation.json"; then
+          if ! (cd "$GITHUB_WORKSPACE" && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.project_ledger_attestation_diagnostic) > "$STATE_DIR/lease-ledger-attestation.json"; then
+            reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "ledger_attestation_error"))' "$STATE_DIR/lease-ledger-attestation.json" 2>/dev/null || echo ledger_attestation_report_invalid)"
+            printf 'LEASE_LEDGER_ATTESTATION_FAILURE=%s\n' "$reason"
             echo "::error::Fresh private ledger attestation failed; lease acquisition withheld."
             exit 1
           fi
