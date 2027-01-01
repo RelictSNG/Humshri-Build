@@ -153,3 +153,9 @@
 - Source inspection found that the public Build repository's `tools/` directory is a PEP 420 namespace package (no `tools/__init__.py`). The first reconciler draft attempted `tools.__path__.insert(...)`, which is not supported by `_NamespacePath` and would fail at runtime before private ledger imports.
 - Corrected the loader to prepend the exact pinned `private-source` checkout root to `sys.path` and invalidate import caches. Verified that the public repository has no `tools/agent_runtime` package shadowing the private one. This lets Python's namespace-package path include `private-source/tools/agent_runtime` while retaining the public `tools.projects_v2` and preflight modules.
 - Commit: `c791d69accc6d3a68d1540818fca5873ae5ae2f6`. The live offline test step compiles/imports the reconciler; the scheduled pipeline will exercise the private import against the exact pinned checkout.
+
+
+## Follow-up 13 — pin source Issue HTTP transport (2027-01-01)
+
+- Hardened the reconciler's raw source-Issue reads to use direct GitHub API transport with redirects disabled. A redirect is treated as an unavailable source observation; the private read token is never forwarded through a redirect chain. Added a static test for the no-redirect/direct-transport contract.
+- Commits: `11067cd0da81b5c95a8a7ed57cdbcf515cfb3f5d` (transport hardening), `158c2f2b38c1f16ee6374b2cb02c614bbc48c9c2` (safety assertion).
