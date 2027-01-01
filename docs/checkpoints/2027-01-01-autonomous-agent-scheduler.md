@@ -1,24 +1,41 @@
 # Humshri autonomous agent scheduler checkpoint — 2027-01-01
 
-## Problem
-The production agent workflow was enabled, but its triggers were only `workflow_dispatch` and a push to `tools/ci/public-agent-pipeline-request.json`. New eligible tasks in the private `Humshri-GPT` repository do not automatically generate a push in the public control-plane repository, so the pipeline would remain idle until manually dispatched or the request file was touched.
+## Problem and repair
+The production agent workflow previously triggered only on manual dispatch or a push to the public request file. Changes to private task eligibility do not cause a push in the public control-plane repository, so autonomous queue polling was missing.
 
-## Change
-Add a scheduled poll every 15 minutes (UTC) to `.github/workflows/public-agent-pipeline.yml`, and allow the agent job's existing gate to accept the `schedule` event.
+Added a scheduled queue poll every 15 minutes at UTC minutes 07, 22, 37, and 52 in `.github/workflows/public-agent-pipeline.yml`. The agent job now accepts the `schedule` event while preserving all existing gates:
+- repository must be `RelictSNG/Humshri-Build`;
+- ref must be `main`;
+- `execute: true`;
+- `HUMSHRI_ZERO_COST_CONFIRMED`, `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED`, and `HUMSHRI_AGENT_PIPELINE_ENABLED` must all be `true`;
+- exact private source/baseline pins and validation attestation;
+- canonical queue selection, Project Ready, task-bound lease, and all downstream stage gates;
+- global concurrency `humshri-agent-global`, `cancel-in-progress: false`.
 
-## Safety
-- Keep `github.repository == 'RelictSNG/Humshri-Build'` and `github.ref == 'refs/heads/main'`.
-- Preserve all three repository variable gates and `execute: true`.
-- Preserve exact private source/baseline pin checks.
-- Preserve read-only queue selection, Project Ready, task-bound lease, no duplicate PR, and physical-device acceptance gates.
-- Preserve global concurrency `humshri-agent-global` with `cancel-in-progress: false`.
-- Empty queue must skip Project Ready, lease, Cloudflare Planner, Developer, build, Reviewer, Attestor and publication. No inference on empty queue.
-- Scheduled runs use standard GitHub-hosted runners in the public repository; no paid runner.
-- No application source or task registry changes.
+## Test correction
+The first offline fixture run after adding the schedule failed because `tools/ci/test_public_agent_pipeline.py` contained an obsolete assertion forbidding any `schedule` trigger. Updated the contract test to require the 15-minute cron and permit `schedule` only in the already-gated agent event condition.
 
-## Validation
-The previously enabled production workflow run `53179859806` passed all pre-queue checks and exited successfully with no eligible task. The schedule trigger must be statically audited and its first scheduled execution observed before claiming scheduled autonomy is confirmed.
+The corrected fixture run [#53181408683](https://github.com/RelictSNG/Humshri-Build/actions/runs/53181408683) passed:
+- fixture request/static isolation contract;
+- exact private source checkout and identity;
+- synthetic adapter validation;
+- Android smoke exclusion;
+- isolated networkless automation lifecycle suite;
+- no application binaries created;
+- metadata-only attestation.
 
+Related checks passed:
+- zizmor [#53181408576](https://github.com/RelictSNG/Humshri-Build/actions/runs/53181408576);
+- Repository Guardian [#53181408604](https://github.com/RelictSNG/Humshri-Build/actions/runs/53181408604);
+- OpenSSF Scorecard [#53181408605](https://github.com/RelictSNG/Humshri-Build/actions/runs/53181408605);
+- lease finalizer observer [#53181408572](https://github.com/RelictSNG/Humshri-Build/actions/runs/53181408572);
+- Gradle dependency submission [#53181407184](https://github.com/RelictSNG/Humshri-Build/actions/runs/53181407184).
 
-## Test-contract finding
-The offline fixture was triggered by the workflow change and failed in its static contract test because `tools/ci/test_public_agent_pipeline.py` explicitly asserted that the live pipeline must not contain a schedule. This is an obsolete guard, not a runtime safety failure. Update that test to require the new 15-minute schedule and allow the `schedule` event only in the already-gated agent job. Re-run the offline fixture and security audit before treating scheduled autonomy as validated.
+## Safety and current state
+- No Humshri application source, task registry, lease, or PR was modified.
+- No Cloudflare inference was invoked by any validation or pipeline run.
+- Empty queue still exits before Project Ready, lease, Planner, Developer, build/tests, Reviewer, Attestor, and publication.
+- Production run [#53179859806](https://github.com/RelictSNG/Humshri-Build/actions/runs/53179859806) passed pre-queue checks and found no eligible task.
+- Queue remains blocked by HUM-047's existing PR_OPEN lease / draft PR #362. HUM-045, HUM-046, and HUM-048 remain triage without task manifests; HUM-045 also has open PR #117 awaiting physical acceptance.
+- The schedule was added and statically validated, but the first scheduled invocation was not yet visible by 18:37 UTC. Check the next scheduled tick at 18:52 UTC before claiming scheduler runtime verification.
+- Preserve the $0-only rule. GitHub standard runners in the public repository are free; Cloudflare preflight verified credentials/model schemas with zero inference. Billing mode and remaining daily neuron allocation were not independently checked.
