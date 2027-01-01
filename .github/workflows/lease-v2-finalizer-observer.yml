@@ -2,7 +2,7 @@ name: Observe Humshri Lease v2 finalizer
 
 on:
   schedule:
-    - cron: "7/15 * * * *"
+    - cron: "8/15 * * * *"
   workflow_dispatch:
   # Push-triggered polling is a read-only fallback when scheduled events are delayed.
   # The observer never dispatches the finalizer or mutates lease/project state.
