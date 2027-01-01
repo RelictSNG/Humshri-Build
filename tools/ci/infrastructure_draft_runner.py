@@ -30,6 +30,16 @@ class DraftRunnerError(RuntimeError):
         self.diagnostic_code = diagnostic_code
 
 
+def _host_pipeline_diagnostic(exc: Exception) -> str:
+    """Expose only a bounded code-owned enum from a trusted host exception."""
+    safe_code = getattr(exc, "safe_diagnostic_code", None)
+    if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
+        safe_code = getattr(exc, "diagnostic_code", None)
+    if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
+        return "host_pipeline_rejected"
+    return "host_" + safe_code
+
+
 def _json_bytes(value: Any) -> bytes:
     return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":"), allow_nan=False).encode("utf-8")
 
@@ -295,18 +305,10 @@ def run_exact_task_draft(
             job_id=job_id, candidate_runner=candidate_runner,
         ))
     except Exception as exc:
-        # Preserve only a bounded code-owned enum from the trusted host boundary.
-        # The exception text may contain private candidate or provider material.
-        safe_code = getattr(exc, "safe_diagnostic_code", None)
-        if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
-            safe_code = getattr(exc, "diagnostic_code", None)
-        if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
-            diagnostic = "host_pipeline_rejected"
-        else:
-            diagnostic = "host_" + safe_code
+        # Exception text may contain private candidate or provider material.
         raise DraftRunnerError(
             "draft-only host pipeline rejected the task",
-            diagnostic_code=diagnostic,
+            diagnostic_code=_host_pipeline_diagnostic(exc),
         ) from exc
 
     publication = result.get("publication")
