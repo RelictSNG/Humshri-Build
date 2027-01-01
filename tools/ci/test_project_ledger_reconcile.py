@@ -41,6 +41,8 @@ def report(issue_number, node_id, item_id, freshness, lifecycle="Ready"):
         "ready_registry_blocked_count": 0,
         "ready_manifest_blocked_count": 0,
         "ready_issue_identity_blocked_count": 0,
+        "ready_registry_blocked_issue_fingerprints": [],
+        "ready_manifest_blocked_issue_fingerprints": [],
         "closed_issue_not_done_count": 0,
         "open_issue_marked_done_count": 0,
         "ledger_observations": [{
