@@ -1,5 +1,5 @@
 {
   "request_id": "private-cas-smoke-lease-v2-20270101",
-  "enabled": false,
-  "source_sha": "5df1244c1033a6afff78c4c41abcb36f813ac911"
+  "enabled": true,
+  "source_sha": "c8d20402777eedb31daffac1589cc829aee2f8ce"
 }
