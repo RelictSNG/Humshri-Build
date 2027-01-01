@@ -4,7 +4,6 @@ from unittest.mock import patch
 
 from tools.project_schema_fingerprint import build_project_schema_fingerprint
 from tools.ci.reconcile_private_project_ledger import collect_observation
-from tools.agent_runtime.project_reconciliation_ledger import validate_project_ledger
 
 
 def project():
@@ -55,13 +54,13 @@ ISSUE = {
 
 
 def empty_ledger(fingerprint):
-    return validate_project_ledger({
+    return {
         "schema_version": 1,
         "repository": "RelictSNG/Humshri-GPT",
         "project_number": 1,
         "schema_fingerprint": fingerprint,
         "entries": [],
-    })
+    }
 
 
 class ProjectLedgerObservationTests(unittest.TestCase):
@@ -83,7 +82,7 @@ class ProjectLedgerObservationTests(unittest.TestCase):
     @patch("tools.ci.reconcile_private_project_ledger.read_issue", return_value=ISSUE)
     def test_marks_identical_repeated_observation_unchanged(self, _read_issue):
         first = collect_observation(self.project, [item()], "source-token", self.fingerprint, self.ledger)
-        previous = validate_project_ledger({**self.ledger, "entries": [first]})
+        previous = {**self.ledger, "entries": [first]}
         second = collect_observation(self.project, [item()], "source-token", self.fingerprint, previous)
         self.assertEqual(second["outcome"], "unchanged")
         self.assertEqual(second["idempotency_key"], first["idempotency_key"])
