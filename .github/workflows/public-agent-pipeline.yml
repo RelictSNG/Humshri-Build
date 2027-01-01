@@ -364,6 +364,9 @@ jobs:
           HUMSHRI_SELECTED_ISSUE_PATH: ${{ runner.temp }}/humshri-private-state/issue_number
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
           HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/ledger-attestation.json
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
+          HUMSHRI_PRIVATE_SOURCE_PATH: private-source
         shell: bash
         run: |
           set -euo pipefail
@@ -383,6 +386,12 @@ jobs:
             exit 1
           fi
           fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/project-preflight.json")"
+          if ! python3 -m tools.project_ledger_reconcile > "$STATE_DIR/ledger-reconcile.json"; then
+            reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "ledger_reconcile_error"))' "$STATE_DIR/ledger-reconcile.json" 2>/dev/null || echo ledger_reconcile_report_invalid)"
+            echo "::error::Private Project ledger reconciliation failed ($reason); no lease or model stage ran."
+            exit 1
+          fi
+          echo "Verified current Project observations reconciled to the private CAS ledger."
           if ! (cd private-source && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation) > "$STATE_DIR/ledger-attestation.json"; then
             echo "::error::Private Project ledger attestation failed; no lease or model stage ran."
             exit 1
