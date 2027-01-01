@@ -93,13 +93,25 @@ def read_canonical_issue_state(token: str, issue_number: int) -> dict[str, Any] 
         return {"state": "unavailable"}
     title = payload.get("title")
     updated_at = payload.get("updated_at")
+    node_id = payload.get("node_id")
     if (not isinstance(title, str) or not 1 <= len(title) <= 256
-            or not isinstance(updated_at, str) or not 1 <= len(updated_at) <= 64):
+            or not isinstance(updated_at, str) or not 1 <= len(updated_at) <= 64
+            or not isinstance(node_id, str) or not re.fullmatch(r"[A-Za-z0-9_+/=-]{1,256}", node_id)):
         return {"state": "unavailable"}
+    freshness_payload = {
+        "issue_state": payload["state"],
+        "issue_title": title,
+        "issue_updated_at": updated_at,
+    }
+    freshness = hashlib.sha256(
+        json.dumps(freshness_payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    ).hexdigest()
     return {
         "state": payload["state"],
         "issue_title_sha256": hashlib.sha256(title.encode("utf-8")).hexdigest(),
         "issue_updated_at_sha256": hashlib.sha256(updated_at.encode("utf-8")).hexdigest(),
+        "canonical_issue_node_id_sha256": hashlib.sha256(node_id.encode("utf-8")).hexdigest(),
+        "issue_freshness_sha256": freshness,
     }
 
 
@@ -277,7 +289,7 @@ def build_preflight_report(
         "review_card_count": 0, "testing_card_count": 0,
         "done_card_count": 0, "release_card_count": 0,
     }
-    rows: list[tuple[int, str, str | None]] = []
+    rows: list[tuple[int, str, str | None, str]] = []
     for item in items:
         content = item.get("content") if isinstance(item, dict) else None
         if not isinstance(content, dict) or content.get("__typename") != "DraftIssue":
@@ -317,10 +329,13 @@ def build_preflight_report(
             }.get(status)
             if lifecycle_counter is not None:
                 counts[lifecycle_counter] += 1
-        rows.append((issue_number, pointer, status))
+        item_id = item.get("id")
+        if not isinstance(item_id, str) or not re.fullmatch(r"[A-Za-z0-9_+/=-]{1,256}", item_id):
+            item_id = ""
+        rows.append((issue_number, pointer, status, item_id))
 
     pointer_counts: dict[int, int] = {}
-    for issue_number, _pointer, _status in rows:
+    for issue_number, _pointer, _status, _item_id in rows:
         pointer_counts[issue_number] = pointer_counts.get(issue_number, 0) + 1
     counts["duplicate_project_pointer_count"] = sum(
         1 for issue_number, _pointer, _status in rows if pointer_counts[issue_number] > 1
@@ -345,7 +360,8 @@ def build_preflight_report(
                 observed = {"state": "unavailable"}
             state_by_issue[issue_number] = observed
 
-    for issue_number, _pointer, status in rows:
+    ledger_observations: list[dict[str, Any]] = []
+    for issue_number, _pointer, status, item_id in rows:
         if pointer_counts[issue_number] > 1:
             continue
         issue_observation = state_by_issue[issue_number]
@@ -375,6 +391,22 @@ def build_preflight_report(
             or (state == "closed" and status not in {"Done", "Release"})
         ):
             counts["lifecycle_conflict_count"] += 1
+
+        if (
+            item_id
+            and status in LIFECYCLE_OPTIONS
+            and isinstance(issue_observation.get("canonical_issue_node_id_sha256"), str)
+            and _SHA256.fullmatch(issue_observation["canonical_issue_node_id_sha256"])
+            and isinstance(issue_observation.get("issue_freshness_sha256"), str)
+            and _SHA256.fullmatch(issue_observation["issue_freshness_sha256"])
+        ):
+            ledger_observations.append({
+                "issue_number": issue_number,
+                "canonical_issue_node_id_sha256": issue_observation["canonical_issue_node_id_sha256"],
+                "project_item_id_sha256": hashlib.sha256(item_id.encode("utf-8")).hexdigest(),
+                "issue_freshness_sha256": issue_observation["issue_freshness_sha256"],
+                "lifecycle": status,
+            })
 
         if status == "Ready":
             if registry is not None and issue_number in eligible_by_issue and state == "open":
@@ -406,6 +438,7 @@ def build_preflight_report(
     return {
         "result": "read_only_preflight_complete",
         "project_schema_fingerprint": build_project_schema_fingerprint(project),
+        "ledger_observations": ledger_observations,
         "lifecycle_reconciliation": "complete",
         "project_private": True, "lifecycle_schema": "valid", **counts,
         "registry_manifest_gate": "registry_and_task_manifests_validated" if registry is not None else "not_evaluated",
