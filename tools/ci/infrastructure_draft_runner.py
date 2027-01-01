@@ -295,7 +295,19 @@ def run_exact_task_draft(
             job_id=job_id, candidate_runner=candidate_runner,
         ))
     except Exception as exc:
-        raise DraftRunnerError("draft-only host pipeline rejected the task", diagnostic_code="host_pipeline_rejected") from exc
+        # Preserve only a bounded code-owned enum from the trusted host boundary.
+        # The exception text may contain private candidate or provider material.
+        safe_code = getattr(exc, "safe_diagnostic_code", None)
+        if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
+            safe_code = getattr(exc, "diagnostic_code", None)
+        if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
+            diagnostic = "host_pipeline_rejected"
+        else:
+            diagnostic = "host_" + safe_code
+        raise DraftRunnerError(
+            "draft-only host pipeline rejected the task",
+            diagnostic_code=diagnostic,
+        ) from exc
 
     publication = result.get("publication")
     if (planner_calls["count"] != 1 or calls != {"developer": 1, "reviewer": 1}
