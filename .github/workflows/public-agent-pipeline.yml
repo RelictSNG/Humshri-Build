@@ -373,7 +373,8 @@ jobs:
             exit 1
           fi
           if ! python3 -m tools.project_queue_promotion > "$STATE_DIR/project-promotion.json"; then
-            echo "::error::Guarded Project Ready promotion failed; no lease or model stage ran."
+            reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "promotion_error"))' "$STATE_DIR/project-promotion.json" 2>/dev/null || echo promotion_report_invalid)"
+            echo "::error::Guarded Project Ready promotion failed ($reason); no lease or model stage ran."
             exit 1
           fi
           echo "Selected registry-approved queue card reconciled to Ready (or already Ready); no other Project item was changed."
