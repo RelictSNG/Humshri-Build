@@ -1,7 +1,7 @@
 {
   "request_id": "validate-private-main-after-project-ledger-read-allowlist-20270101",
   "source_ref": "main",
-  "expected_sha": "5df1244c1033a6afff78c4c41abcb36f813ac911",
+  "expected_sha": "6d21cf5bd00e4887dc9c259d273c039a0d9ee09c",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
