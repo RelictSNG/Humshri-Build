@@ -8,7 +8,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tools.ci.infrastructure_draft_runner import (
-    DraftRunnerError, _host_pipeline_diagnostic, make_pinned_git_fetcher, run_exact_task_draft,
+    DraftRunnerError, _host_pipeline_diagnostic, _normalize_developer_tool_calls,
+    make_pinned_git_fetcher, run_exact_task_draft,
 )
 
 
@@ -17,6 +18,28 @@ def git(root: Path, *args: str) -> str:
         ["git", "-C", str(root), *args], check=True,
         capture_output=True, text=True, timeout=10,
     ).stdout.strip()
+
+
+class ProviderToolCallNormalizationTests(unittest.TestCase):
+    def test_strips_transport_metadata_and_keeps_strict_runtime_fields(self):
+        arguments = {"edits": [{"file_id": "write_01", "old_text": "old", "new_text": "new"}]}
+        calls = [{
+            "id": "call_123",
+            "type": "function",
+            "name": "submit_edits",
+            "arguments": arguments,
+        }]
+        self.assertEqual(
+            _normalize_developer_tool_calls(calls),
+            [{"name": "submit_edits", "arguments": arguments}],
+        )
+
+    def test_non_mapping_call_is_preserved_for_private_validator_rejection(self):
+        calls = [None, "invalid"]
+        self.assertEqual(_normalize_developer_tool_calls(calls), calls)
+
+    def test_non_sequence_tool_call_value_is_preserved(self):
+        self.assertEqual(_normalize_developer_tool_calls("invalid"), "invalid")
 
 
 class DraftRunnerTests(unittest.TestCase):
