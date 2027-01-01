@@ -27,9 +27,11 @@ def snapshot(issue=45):
 
 
 class FakeClient:
-    def __init__(self, status="Backlog", duplicate=False):
+    def __init__(self, status="Backlog", duplicate=False, missing=False):
         self.status = status
         self.duplicate = duplicate
+        self.missing = missing
+        self.created = False
         self.mutations = 0
 
     def get_project(self, *_):
@@ -46,6 +48,8 @@ class FakeClient:
         }
 
     def list_project_items(self, _):
+        if self.missing:
+            return []
         count = 2 if self.duplicate else 1
         return [{
             "id": "PVTI_item" + str(i),
@@ -55,6 +59,11 @@ class FakeClient:
                 "name": self.status, "field": {"name": "Lifecycle"},
             }]},
         } for i in range(count)]
+
+    def add_draft_projection(self, _project_id, _title, _pointer):
+        self.missing = False
+        self.created = True
+        return ("PVTI_created", True)
 
     def set_single_select(self, *_args, **_kwargs):
         self.mutations += 1
@@ -69,6 +78,17 @@ class PromotionTests(unittest.TestCase):
         client_cls.return_value = client
         result = promote_selected_issue("projects-token", "source-token", snapshot(), 45)
         self.assertEqual(result, "promoted")
+        self.assertEqual(client.mutations, 1)
+        self.assertEqual(client.status, "Ready")
+
+    @patch("tools.project_queue_promotion.ProjectsV2Client")
+    @patch("tools.project_queue_promotion.read_canonical_issue_state", return_value={"state": "open"})
+    def test_missing_canonical_projection_is_created_then_promoted(self, _issue, client_cls):
+        client = FakeClient(missing=True)
+        client_cls.return_value = client
+        result = promote_selected_issue("p", "s", snapshot(), 45)
+        self.assertEqual(result, "promoted")
+        self.assertTrue(client.created)
         self.assertEqual(client.mutations, 1)
         self.assertEqual(client.status, "Ready")
 
