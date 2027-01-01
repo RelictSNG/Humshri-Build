@@ -312,11 +312,15 @@ def run_sandbox_phase(
                 )
                 print("HOST_PHASE_OK=sandbox_failure_envelope_classification", flush=True)
                 if is_worker_failure:
+                    worker_code = worker_failure["diagnostic_code"]
+                    print("HOST_WORKER_DIAGNOSTIC_CODE=" + worker_code, flush=True)
                     print("HOST_PHASE_START=sandbox_worker_diagnostic_rejection", flush=True)
-                    raise HostBoundaryError(
-                        "sandbox worker rejected the request (" + worker_failure["diagnostic_code"] + ")",
-                        safe_diagnostic_code=worker_failure["diagnostic_code"],
+                    failure = HostBoundaryError(
+                        "sandbox worker rejected the request (" + worker_code + ")",
+                        safe_diagnostic_code=worker_code,
                     )
+                    print("HOST_PHASE_OK=sandbox_worker_diagnostic_rejection", flush=True)
+                    raise failure
             # Never expose raw container stderr: it may contain private source or
             # model material. Map only known runtime failure classes to safe codes.
             print("HOST_PHASE_START=sandbox_failure_stderr_capture", flush=True)
@@ -752,7 +756,12 @@ def run_proposal_pipeline(
     try:
         proposal_result = sandbox(response_envelope)
         proposal, proposal_digest = _validate_proposal(proposal_result, task, plan)
-    except HostBoundaryError:
+    except HostBoundaryError as exc:
+        safe_code = getattr(exc, "safe_diagnostic_code", "missing")
+        if isinstance(safe_code, str) and re.fullmatch(r"[a-z0-9_]{1,48}", safe_code):
+            print("HOST_SANDBOX_RESPONSE_DIAGNOSTIC_CODE=" + safe_code, flush=True)
+        else:
+            print("HOST_SANDBOX_RESPONSE_DIAGNOSTIC_CODE=invalid", flush=True)
         raise
     except Exception as exc:
         raise HostBoundaryError("sandbox response phase failed", safe_diagnostic_code="sandbox_response_failed") from exc
