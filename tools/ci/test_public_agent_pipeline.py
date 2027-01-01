@@ -379,6 +379,12 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertLess(WORKFLOW.index("Reconcile private Project ledger"), WORKFLOW.index("Attest private Project ledger"))
         self.assertLess(WORKFLOW.index("Attest private Project ledger"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
+    def test_ledger_reconciliation_reports_only_sanitized_counter_codes(self):
+        source = Path("tools/project_ledger_reconcile.py").read_text(encoding="utf-8")
+        self.assertIn("project_snapshot_blocked_", source)
+        self.assertIn("safe_value = str(value)", source)
+        self.assertNotIn("issue[\"title\"]", source.split("def main()", 1)[1])
+
     def test_checked_in_execution_request_matches_exact_pinned_schema(self):
         request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
         self.assertTrue(validate_request(request))
