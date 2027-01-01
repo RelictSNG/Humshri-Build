@@ -52,13 +52,13 @@ jobs:
               raise SystemExit("FINALIZER_REQUEST_SCHEMA_INVALID")
           if not isinstance(request["request_id"], str) or not re.fullmatch(r"lease-v2-finalizer-[0-9]{8}-[0-9]{3}", request["request_id"]):
               raise SystemExit("FINALIZER_REQUEST_ID_INVALID")
-          if request["enabled"] is not True:
-              raise SystemExit("FINALIZER_REQUEST_DISABLED")
+          if type(request["enabled"]) is not bool:
+              raise SystemExit("FINALIZER_REQUEST_FLAG_INVALID")
           if request["private_source_sha"] != os.environ["EXPECTED_PRIVATE_SOURCE_SHA"]:
               raise SystemExit("FINALIZER_SOURCE_PIN_MISMATCH")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("run_finalizer=true\\n")
-          print("Exact one-shot finalizer request accepted.")
+              output.write("run_finalizer=" + ("true" if request["enabled"] else "false") + "\\n")
+          print("Exact one-shot finalizer request accepted." if request["enabled"] else "Finalizer request disabled; no reconciliation run.")
 
       - name: Checkout exact private finalizer source
         if: github.event_name != 'push' || steps.request.outputs.run_finalizer == 'true'
