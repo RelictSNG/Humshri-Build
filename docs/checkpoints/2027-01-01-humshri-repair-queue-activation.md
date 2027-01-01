@@ -146,3 +146,10 @@
 - Added a negative test proving a missing canonical Issue identity validation blocks ledger writes. This prevents a ledger update from masking a stale task manifest or issue identity; the later scheduler still independently rechecks the full gate.
 - Commits: `d6f0a780878cf254661e1258311527d4138b5a69` (strict readiness counters), `c83ab3ce873e1739df09e0d52d955d4a044ed944` (tests).
 - The 19:37 UTC scheduled run will now test this stricter path before any lease or model call.
+
+
+## Follow-up 12 — fix private namespace-package loading (2027-01-01)
+
+- Source inspection found that the public Build repository's `tools/` directory is a PEP 420 namespace package (no `tools/__init__.py`). The first reconciler draft attempted `tools.__path__.insert(...)`, which is not supported by `_NamespacePath` and would fail at runtime before private ledger imports.
+- Corrected the loader to prepend the exact pinned `private-source` checkout root to `sys.path` and invalidate import caches. Verified that the public repository has no `tools/agent_runtime` package shadowing the private one. This lets Python's namespace-package path include `private-source/tools/agent_runtime` while retaining the public `tools.projects_v2` and preflight modules.
+- Commit: `c791d69accc6d3a68d1540818fca5873ae5ae2f6`. The live offline test step compiles/imports the reconciler; the scheduled pipeline will exercise the private import against the exact pinned checkout.
