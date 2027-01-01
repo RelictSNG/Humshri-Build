@@ -424,6 +424,18 @@ jobs:
           )
           with open(sys.argv[2], "a", encoding="utf-8") as output:
               output.write("project_ready=" + ("true" if ready else "false") + "\n")
+          print(
+              "Project scheduler counters: project_open=" + str(report["project_gate_open"]).lower()
+              + "; ledger_open=" + str(report["ledger_gate_open"]).lower()
+              + "; eligible=" + str(report["eligible_task_count"])
+              + "; scheduled=" + str(report["scheduled_count"])
+              + "; blocked=" + str(report["blocked_count"])
+              + "; ledger_match=" + str(report["ledger_match_count"])
+              + "; ledger_blocked=" + str(report["ledger_blocked_count"])
+              + "; observations=" + str(report["ledger_observation_match_count"])
+              + "/" + str(report["ledger_entry_count"])
+              + "; observation_blocked=" + str(report["ledger_observation_blocked_count"])
+          )
           if not ready:
               Path(sys.argv[3]).write_text("blocked\n", encoding="utf-8")
               print("Project lifecycle gate is closed; no lease, model, Developer or write stage ran.")
