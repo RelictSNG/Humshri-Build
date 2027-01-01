@@ -9,6 +9,7 @@ on:
       - .github/workflows/public-agent-pipeline.yml
       - tools/project_queue_promotion.py
       - tools/project_ledger_reconcile.py
+      - tools/ci/test_project_ledger_reconcile.py
       - tools/ci/test_project_queue_promotion.py
       - tools/ci/test_public_agent_pipeline.py
   schedule:
