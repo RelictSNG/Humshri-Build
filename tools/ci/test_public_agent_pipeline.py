@@ -607,6 +607,9 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             "CAS_PATCH_PROPOSED=PASS",
             "CAS_TESTED=PASS",
             "CAS_REVIEWED=PASS",
+            "RUN_INDEX_PUBLISHED=PASS",
+            "RUN_INDEX_READBACK=PASS",
+            "RUN_INDEX_CLEANUP=PASS",
             "SYNTHETIC_LEASE_CLEANUP=PASS",
             "CANONICAL_TASKS_TOUCHED=0",
             "PROJECT_MUTATIONS=0",
@@ -616,6 +619,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
             with self.subTest(marker=marker):
                 self.assertIn(marker, smoke)
         self.assertIn("delete_exact_record(", smoke)
+        self.assertIn("publish_run_index(", smoke)
+        self.assertIn("GitHubContentsRunIndexStoreV2", smoke)
         self.assertIn("observed_sha is not None", smoke)
         self.assertIn("SYNTHETIC_LEASE_PATH_ALREADY_EXISTS; refusing to overwrite", smoke)
         self.assertIn("private_state_cas_lease_smoke.py", workflow)
