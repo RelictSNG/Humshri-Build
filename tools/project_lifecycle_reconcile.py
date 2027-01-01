@@ -98,7 +98,13 @@ def reconcile_known_validating_card(
     if not isinstance(issue, dict) or issue.get("state") != "open":
         raise LifecycleReconcileError("known_validation_issue_not_open")
     pull_request = (pr_reader or (lambda: read_draft_pull_request(source_token)))()
-    if not isinstance(pull_request, dict) or pull_request.get("state") != "open" or pull_request.get("draft") is not True:
+    if (
+        not isinstance(pull_request, dict)
+        or pull_request.get("state") != "open"
+        or pull_request.get("updated_at") != KNOWN_DRAFT_PR_UPDATED_AT
+        or not isinstance(pull_request.get("pull_request"), dict)
+        or pull_request.get("html_url") != f"https://github.com/{SOURCE_REPOSITORY}/pull/{KNOWN_DRAFT_PR}"
+    ):
         raise LifecycleReconcileError("known_validation_pr_identity_or_state_mismatch")
 
     project_client = client or ProjectsV2Client(projects_token)
