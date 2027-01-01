@@ -93,7 +93,10 @@ def reconcile_known_validating_card(
     issue = (issue_reader or (lambda: read_canonical_issue_state(source_token, KNOWN_VALIDATING_ISSUE)))()
     if not isinstance(issue, dict) or issue.get("state") != "open":
         raise LifecycleReconcileError("known_validation_issue_not_open")
-    pull_request = (pr_reader or (lambda: read_draft_pull_request(source_token)))()
+    # The Projects credential is already authorized for the private Project and
+    # may carry the separate pull_requests:read permission; the source token is
+    # intentionally kept limited to Issue/contents reads.
+    pull_request = (pr_reader or (lambda: read_draft_pull_request(projects_token)))()
     if not isinstance(pull_request, dict) or pull_request.get("state") != "open" or pull_request.get("draft") is not True:
         raise LifecycleReconcileError("known_validation_pr_identity_or_state_mismatch")
 
