@@ -144,7 +144,23 @@ def build_reconciliation_plan(
             safe_value = str(value) if type(value) is int else "invalid"
             blocked.append(key.replace("_count", "") + "_" + safe_value)
     if blocked:
-        raise ReconcileError("project_snapshot_blocked_" + "_".join(blocked)[:360])
+        registry_fingerprints = project_report.get("ready_registry_blocked_issue_fingerprints", [])
+        manifest_fingerprints = project_report.get("ready_manifest_blocked_issue_fingerprints", [])
+        if (
+            not isinstance(registry_fingerprints, list)
+            or len(registry_fingerprints) > 100
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{12}", value) for value in registry_fingerprints)
+            or not isinstance(manifest_fingerprints, list)
+            or len(manifest_fingerprints) > 100
+            or any(not isinstance(value, str) or not re.fullmatch(r"[0-9a-f]{12}", value) for value in manifest_fingerprints)
+        ):
+            raise ReconcileError("project_snapshot_blocked_diagnostics_invalid")
+        suffix = ""
+        if registry_fingerprints:
+            suffix += "_ready_registry_fp_" + "_".join(sorted(set(registry_fingerprints)))
+        if manifest_fingerprints:
+            suffix += "_ready_manifest_fp_" + "_".join(sorted(set(manifest_fingerprints)))
+        raise ReconcileError("project_snapshot_blocked_" + "_".join(blocked)[:220] + suffix[:120])
     registry_count = project_report.get("registry_eligible_task_count")
     if (
         type(registry_count) is not int or registry_count < 1
