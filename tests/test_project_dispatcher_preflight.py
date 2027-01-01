@@ -54,13 +54,15 @@ def issue_observation(state="open", *, title_sha=None, updated_sha=None):
         "state": state,
         "issue_title_sha256": title_sha or "e" * 64,
         "issue_updated_at_sha256": updated_sha or "f" * 64,
+        "canonical_issue_node_id_sha256": "1" * 64,
+        "issue_freshness_sha256": "2" * 64,
     }
 
 
 def registry_snapshot(issue_number=47):
     return {
         "schema_version": 1,
-        "source_commit_sha": "5df1244c1033a6afff78c4c41abcb36f813ac911",
+        "source_commit_sha": "6d21cf5bd00e4887dc9c259d273c039a0d9ee09c",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
@@ -162,6 +164,9 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["ready_manifest_blocked_count"], 0)
         self.assertEqual(report["ready_issue_identity_validated_count"], 1)
         self.assertEqual(report["ready_issue_identity_blocked_count"], 0)
+        self.assertEqual(len(report["ledger_observations"]), 1)
+        self.assertRegex(report["ledger_observations"][0]["canonical_issue_node_id_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotIn("item-1", str(report))
         self.assertFalse(report["execution_authorized"])
 
     def test_ready_card_with_stale_issue_freshness_is_blocked(self):
