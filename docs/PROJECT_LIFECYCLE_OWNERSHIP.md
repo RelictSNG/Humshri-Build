@@ -77,6 +77,7 @@ The trusted Build reconciler may read:
 - canonical Issue identity and open/closed/unavailable state;
 - sanitized registry and manifest proof counters, including the exact private source checkout SHA, application baseline SHA, registry blob SHA, task-manifest digest, verified source-blob pins, dependency eligibility and opaque candidate-write-path fingerprints;
 - canonical Issue title and `updated_at` fingerprints, checked against a fresh read of the exact Issue endpoint. The private snapshot builder also reuses the production task-approval preflight to validate Issue title, freshness and exact acceptance-criteria equality against the canonical manifest. Raw Issue content is never emitted to Project or public logs.
+- the private `agent-state` reconciliation ledger, read through a pinned private-source attestation module. Public orchestration receives only SHA-256 fingerprints of canonical Issue and Project item IDs, the Issue freshness digest, Lifecycle, outcome and idempotency key; raw GraphQL IDs and sync timestamps remain private.
 
 It reports, without mutating:
 
@@ -85,6 +86,7 @@ It reports, without mutating:
 - open Issues marked `Done`/`Release`;
 - closed Issues not marked `Done`/`Release`;
 - Ready cards that do not pass the registry/manifest eligibility gate.
+- missing, stale, remapped, duplicated or orphaned private ledger entries, and any mismatch in the Project schema fingerprint, Issue identity, Project item identity, freshness digest or Lifecycle.
 
 Issue closure is a drift signal, not an instruction to rewrite Lifecycle. An unavailable Issue is not assumed closed or deleted. Duplicate pointers are excluded from task selection and must be resolved explicitly.
 
@@ -100,12 +102,13 @@ A task is selectable only when all of the following are independently true:
 - dependencies are satisfied and the task is not stale, closed or superseded;
 - required validation and physical-device evidence policy are known;
 - global execution, zero-cost, one-shot and per-stage gates are enabled.
+- every canonical Project card has exactly one current matching private ledger entry, and every eligible Ready task matches that entry by Issue identity, Project item identity, freshness and Lifecycle. Missing, stale, remapped or orphaned state closes the scheduler gate.
 
 The current production state remains `execute=false`. Project field changes, including setting `Ready`, must never flip execution gates or create a lease.
 
 ## Rollout boundary
 
-Current state: canonical pointer projection is live. The projector now initializes only missing Lifecycle values to Backlog and verifies the write; existing human-selected values are preserved. The read-only dispatcher now validates the exact private source pin and compares live canonical Issue title/freshness fingerprints against the registry snapshot before counting a Ready card as manifest-validated. The latest live read-only run found one Ready card, one validated manifest/Issue identity, no duplicate or malformed pointers, and no lifecycle conflicts. Full lifecycle transition reconciliation remains read-only. No agent execution is authorized.
+Current state: canonical pointer projection is live. The projector now initializes only missing Lifecycle values to Backlog and verifies the write; existing human-selected values are preserved. The private reconciliation ledger has been initialized and its CAS upsert/readback and idempotent replay have been verified. The trusted read-only scheduler now requires one-to-one agreement between every canonical Project card and the private ledger. Live run #53065850910 verified one Ready card, one matching ledger entry, the exact Project schema fingerprint, matching Issue/Project item identity hashes and freshness, zero blocked/orphan entries, and one scheduled candidate. The public agent pipeline now repeats this ledger gate before schema-v2 lease acquisition; its execution request remains `execute=false`, so no lease or agent stage was started. Full lifecycle transition reconciliation remains read-only.
 
 Not yet enabled: automated In Progress/Review/Testing/Done transitions, lease acquisition from Project cards, Planner inference, Developer/Reviewer/Attestor/Publisher execution, PR publication, Android builds and releases.
 
