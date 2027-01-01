@@ -54,3 +54,13 @@
 - Retriggered the push-filtered workflow by a whitespace-only valid JSON update to `tools/ci/public-agent-pipeline-request.json`; trigger commit `4df4897c05373084f8ccecd0cd3e1b5dea2d11f2`.
 - At checkpoint time, the GitHub commit-run lookup had not yet returned the new push run. Next scheduled run is the next quarter-hour schedule. Do not claim agent execution until jobs confirm lease acquisition and Planner start.
 - No application source files changed; no candidate generated; no PR created; no physical-device request.
+
+
+## Follow-up 2 — stale source pin in Project dispatcher (2027-01-01)
+
+- Run #53184524006 confirmed the first fix worked: private source checkout and canonical registry snapshot completed. It then failed at `tools/project_dispatcher_preflight.py` with `Read-only Project lifecycle preflight failed`.
+- Root cause confirmed in public Build source: `EXPECTED_PRIVATE_SOURCE_SHA` was still hardcoded to stale `c8d20402777eedb31daffac1589cc829aee2f8ce`, while the approved private source pin in the request and actual checkout is `2bf80c4dc3817233c87cc83bd1dec63afc34a657`. The preflight therefore rejected the otherwise valid registry snapshot as a source SHA mismatch.
+- Corrected `tools/project_dispatcher_preflight.py` to the current approved source pin. Commit: `237ea2f31a70ecdedd279945638a123b9212be36`.
+- Triggered another push run with a whitespace-only valid JSON request touch. Trigger commit: `1a95216941fd6872a554157f22ae5a98c262877b`.
+- New pipeline run #53184710602 (run number 166) has started; at checkpoint time its gate job was still in progress. No claim yet that Project Ready passed, lease was acquired, or Planner/Developer started.
+- Prior run #53184524006 ended failure at Project Ready preflight. No lease, model inference, application candidate, source change, or PR was produced.
