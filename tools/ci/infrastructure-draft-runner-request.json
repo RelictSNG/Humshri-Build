@@ -1,7 +1,7 @@
 {
-  "request_id": "infra-draft-once-disabled-20261231",
-  "enabled": false,
-  "zero_cost_confirmed": false,
-  "issue_number": 0,
-  "source_sha": "ceaed26326674cfb2d1057a2689c99d9cb47c4bb"
+  "request_id": "infra-draft-once-reviewer-unicode-20270101",
+  "enabled": true,
+  "zero_cost_confirmed": true,
+  "issue_number": 410,
+  "source_sha": "3d5cf02112cff309fa17f68e6dcc899e1f004493"
 }
