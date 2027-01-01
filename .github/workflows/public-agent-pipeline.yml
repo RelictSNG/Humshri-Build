@@ -353,7 +353,7 @@ jobs:
           echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One registry-approved task selected; private task metadata withheld."
 
-      - name: Verify canonical Project Ready gate (read-only)
+      - name: Verify and reconcile canonical Project Ready gate
         id: project_gate
         if: steps.queue.outputs.task_ready == 'true'
         timeout-minutes: 5
@@ -366,7 +366,6 @@ jobs:
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
           HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/ledger-attestation.json
           HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
-          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
           HUMSHRI_PRIVATE_SOURCE_PATH: private-source
         shell: bash
         run: |
