@@ -46,11 +46,11 @@ jobs:
           if type(request["enabled"]) is not bool:
               raise SystemExit("FINALIZER_REQUEST_FLAG_INVALID")
           workflow = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
-          pins = re.findall(r"^\\s*ref:\\s*([0-9a-f]{40})\\s*$", workflow, re.MULTILINE)
+          pins = re.findall(r"^\s*ref:\s*([0-9a-f]{40})\s*$", workflow, re.MULTILINE)
           if len(pins) != 1 or request["private_source_sha"] != pins[0]:
               raise SystemExit("FINALIZER_SOURCE_PIN_MISMATCH")
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\\n")
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
               output.write("request_id=" + request["request_id"] + "\\n")
           print("Finalizer request enabled." if request["enabled"] else "Finalizer request disabled; no dispatch.")
           PY
