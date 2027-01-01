@@ -1,9 +1,9 @@
 {
-  "private_source_sha": "1f94cbe5c3aaa485f2be8a55cf880794774b9c56",
+  "private_source_sha": "c8d20402777eedb31daffac1589cc829aee2f8ce",
   "schema_version": 1,
   "fixture_id": "humshri-automation-e2e-v1",
-  "private_source_ref": "candidate",
-  "private_base_sha": "f8b33f6715dc6ed3c06831a5ee60c25044631a9d",
+  "private_source_ref": "main",
+  "private_base_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "synthetic_base_ref": "ci/humshri-0045-baseline",
   "synthetic_base_sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "suite": [
@@ -31,6 +31,29 @@
     "tests.agent_runtime.test_candidate_bundle",
     "tests.agent_runtime.test_patch_validator",
     "tests.agent_runtime.test_task_registry",
-    "tests.agent_runtime.test_pipeline_contracts"
+    "tests.agent_runtime.test_pipeline_contracts",
+    "tests.agent_runtime.test_lease_approval_descriptor_v2",
+    "tests.agent_runtime.test_lease_approval_preflight_v2",
+    "tests.agent_runtime.test_lease_identity_v2",
+    "tests.agent_runtime.test_lease_record_v2",
+    "tests.agent_runtime.test_lease_run_index_v2",
+    "tests.agent_runtime.test_lease_v2_manager",
+    "tests.agent_runtime.test_run_issue_lease_v2",
+    "tests.agent_runtime.test_run_lease_v2_pr_reconciler",
+    "tests.agent_runtime.test_run_lease_v2_workflow_finalizer",
+    "tests.agent_runtime.test_run_lease_v2_workflow_finalizer_scan",
+    "tests.agent_runtime.test_project_dispatch_registry",
+    "tests.agent_runtime.test_project_reconciliation_ledger",
+    "tests.agent_runtime.test_project_reconciliation_store",
+    "tests.agent_runtime.test_infrastructure_attestor",
+    "tests.agent_runtime.test_infrastructure_developer",
+    "tests.agent_runtime.test_infrastructure_developer_sandbox",
+    "tests.agent_runtime.test_infrastructure_draft_publisher",
+    "tests.agent_runtime.test_infrastructure_issue_intake",
+    "tests.agent_runtime.test_infrastructure_planner",
+    "tests.agent_runtime.test_infrastructure_reviewer_contract",
+    "tests.agent_runtime.test_infrastructure_task",
+    "tests.agent_runtime.test_run_infrastructure_developer",
+    "tests.agent_runtime.test_run_infrastructure_planner"
   ]
 }
