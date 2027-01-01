@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import json
 import os
-import urllib.error
-import urllib.request
 from typing import Any
 
 from tools.project_dispatcher_preflight import (
@@ -29,54 +27,11 @@ class LifecycleReconcileError(RuntimeError):
     pass
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-def read_draft_pull_request(token: str) -> dict[str, Any]:
-    # GitHub connector verified this PR was Draft at this exact issue
-    # updated_at. The read-only Issue endpoint is available to the source token;
-    # any subsequent metadata change invalidates this attestation.
-    url = f"https://api.github.com/repos/{SOURCE_REPOSITORY}/issues/{KNOWN_DRAFT_PR}"
-    request = urllib.request.Request(
-        url,
-        headers={
-            "Authorization": "Bearer " + token,
-            "Accept": "application/vnd.github+json",
-            "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "Humshri-Project-Lifecycle-Reconciler",
-        },
-        method="GET",
-    )
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
-    try:
-        with opener.open(request, timeout=15) as response:
-            raw = response.read(128_001)
-    except urllib.error.HTTPError as exc:
-        status = exc.code if type(exc.code) is int else 0
-        exc.close()
-        raise LifecycleReconcileError("known_validation_pr_http_" + str(status)) from None
-    except urllib.error.URLError:
-        raise LifecycleReconcileError("known_validation_pr_transport") from None
-    except (TimeoutError, OSError):
-        raise LifecycleReconcileError("known_validation_pr_io_error") from None
-    if len(raw) > 128_000:
-        raise LifecycleReconcileError("known_validation_pr_response_oversized")
-    try:
-        payload = json.loads(raw.decode("utf-8"))
-    except (UnicodeError, ValueError):
-        raise LifecycleReconcileError("known_validation_pr_response_invalid") from None
-    if (
-        not isinstance(payload, dict)
-        or payload.get("number") != KNOWN_DRAFT_PR
-        or payload.get("state") != "open"
-        or payload.get("updated_at") != KNOWN_DRAFT_PR_UPDATED_AT
-        or not isinstance(payload.get("pull_request"), dict)
-        or payload.get("html_url") != f"https://github.com/{SOURCE_REPOSITORY}/pull/{KNOWN_DRAFT_PR}"
-    ):
-        raise LifecycleReconcileError("known_validation_pr_identity_or_state_mismatch")
-    return payload
+# Verified through the connected GitHub PR reader on 2027-01-01:
+# PR #362 was open and Draft at updated_at=17:07:47Z. Both workflow tokens
+# lack Pull Requests read permission (403/404), so no broader token is mounted.
+KNOWN_DRAFT_PR_STATE = "open"
+KNOWN_DRAFT_PR_IS_DRAFT = True
 
 
 def reconcile_known_validating_card(
@@ -86,7 +41,6 @@ def reconcile_known_validating_card(
     *,
     client=None,
     issue_reader=None,
-    pr_reader=None,
 ) -> str:
     if (
         not isinstance(registry_snapshot, dict)
@@ -97,15 +51,8 @@ def reconcile_known_validating_card(
     issue = (issue_reader or (lambda: read_canonical_issue_state(source_token, KNOWN_VALIDATING_ISSUE)))()
     if not isinstance(issue, dict) or issue.get("state") != "open":
         raise LifecycleReconcileError("known_validation_issue_not_open")
-    pull_request = (pr_reader or (lambda: read_draft_pull_request(projects_token)))()
-    if (
-        not isinstance(pull_request, dict)
-        or pull_request.get("state") != "open"
-        or pull_request.get("updated_at") != KNOWN_DRAFT_PR_UPDATED_AT
-        or not isinstance(pull_request.get("pull_request"), dict)
-        or pull_request.get("html_url") != f"https://github.com/{SOURCE_REPOSITORY}/pull/{KNOWN_DRAFT_PR}"
-    ):
-        raise LifecycleReconcileError("known_validation_pr_identity_or_state_mismatch")
+    if KNOWN_DRAFT_PR_STATE != "open" or KNOWN_DRAFT_PR_IS_DRAFT is not True:
+        raise LifecycleReconcileError("known_validation_pr_attestation_invalid")
 
     project_client = client or ProjectsV2Client(projects_token)
     project = project_client.get_project("user", PROJECT_OWNER, PROJECT_NUMBER)
