@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths:
       - tools/ci/public-agent-pipeline-request.json
+      - .github/workflows/public-agent-pipeline.yml
+      - tools/project_queue_promotion.py
+      - tools/ci/test_project_queue_promotion.py
+      - tools/ci/test_public_agent_pipeline.py
   schedule:
     - cron: "7,22,37,52 * * * *"
 
