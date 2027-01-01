@@ -89,7 +89,9 @@ def build_orchestrator_report(
             or issue_hash in ledger_by_issue_hash or item_hash in seen_ledger_items
             or not isinstance(entry["idempotency_key"], str) or not _SHA256.fullmatch(entry["idempotency_key"])
             or not isinstance(entry["issue_freshness_sha256"], str) or not _SHA256.fullmatch(entry["issue_freshness_sha256"])
+            or not isinstance(entry["last_lifecycle"], str)
             or entry["last_lifecycle"] not in {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
+            or not isinstance(entry["outcome"], str)
             or entry["outcome"] not in {"observed", "unchanged", "blocked"}
         ):
             raise DispatcherPreflightError("orchestrator_private_ledger_entry_invalid")
@@ -117,6 +119,7 @@ def build_orchestrator_report(
             or issue_hash in seen_observation_hashes
             or not isinstance(item_hash, str) or not _SHA256.fullmatch(item_hash)
             or not isinstance(freshness, str) or not _SHA256.fullmatch(freshness)
+            or not isinstance(lifecycle, str)
             or lifecycle not in {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
         ):
             raise DispatcherPreflightError("orchestrator_project_ledger_observation_invalid")
