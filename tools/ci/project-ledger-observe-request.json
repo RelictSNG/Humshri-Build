@@ -1,6 +1,6 @@
 {
   "request_id": "project-ledger-observe-dryrun-20270101",
-  "enabled": true,
+  "enabled": false,
   "write_enabled": false,
   "source_sha": "5df1244c1033a6afff78c4c41abcb36f813ac911",
   "schema_fingerprint": "016ffd3bd4ebe0300568aece92d02ec2178e7d3cb5c6cdc53464f905b484475a"
