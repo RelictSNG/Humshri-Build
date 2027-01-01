@@ -379,6 +379,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertLess(WORKFLOW.index("Reconcile private Project ledger"), WORKFLOW.index("Attest private Project ledger"))
         self.assertLess(WORKFLOW.index("Attest private Project ledger"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
+    def test_checked_in_execution_request_matches_exact_pinned_schema(self):
+        request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+        self.assertTrue(validate_request(request))
+
     def test_live_agent_pipeline_requires_fixture_acceptance(self):
         self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
         self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", WORKFLOW)
