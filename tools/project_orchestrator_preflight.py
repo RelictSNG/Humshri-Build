@@ -103,6 +103,7 @@ def build_orchestrator_report(
         raise DispatcherPreflightError("orchestrator_project_ledger_observations_invalid")
     observation_by_issue = {}
     seen_observation_hashes = set()
+    seen_observation_items = set()
     for observation in observations:
         expected_observation = {"issue_number", "canonical_issue_node_id_sha256", "project_item_id_sha256", "issue_freshness_sha256", "lifecycle"}
         if not isinstance(observation, dict) or set(observation) != expected_observation:
@@ -118,6 +119,7 @@ def build_orchestrator_report(
             or not isinstance(issue_hash, str) or not _SHA256.fullmatch(issue_hash)
             or issue_hash in seen_observation_hashes
             or not isinstance(item_hash, str) or not _SHA256.fullmatch(item_hash)
+            or item_hash in seen_observation_items
             or not isinstance(freshness, str) or not _SHA256.fullmatch(freshness)
             or not isinstance(lifecycle, str)
             or lifecycle not in {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
@@ -125,6 +127,22 @@ def build_orchestrator_report(
             raise DispatcherPreflightError("orchestrator_project_ledger_observation_invalid")
         observation_by_issue[issue_number] = observation
         seen_observation_hashes.add(issue_hash)
+        seen_observation_items.add(item_hash)
+
+    ledger_observation_match_count = 0
+    ledger_observation_blocked_count = 0
+    for observation in observations:
+        entry = ledger_by_issue_hash.get(observation["canonical_issue_node_id_sha256"])
+        if (
+            entry is not None
+            and entry["project_item_id_sha256"] == observation["project_item_id_sha256"]
+            and entry["issue_freshness_sha256"] == observation["issue_freshness_sha256"]
+            and entry["last_lifecycle"] == observation["lifecycle"]
+            and entry["outcome"] in {"observed", "unchanged"}
+        ):
+            ledger_observation_match_count += 1
+        else:
+            ledger_observation_blocked_count += 1
 
     ledger_match_count = 0
     ledger_blocked_count = 0
@@ -144,7 +162,13 @@ def build_orchestrator_report(
             ledger_match_count += 1
         else:
             ledger_blocked_count += 1
-    ledger_gate_open = ledger_match_count == task_count and ledger_blocked_count == 0
+    ledger_gate_open = (
+        ledger_match_count == task_count
+        and ledger_blocked_count == 0
+        and ledger_observation_match_count == len(observations)
+        and ledger_observation_blocked_count == 0
+        and ledger_report["entry_count"] == len(observations)
+    )
 
     project_gate_open = (
         task_count > 0
@@ -198,6 +222,8 @@ def build_orchestrator_report(
         "ledger_gate_open": ledger_gate_open,
         "ledger_match_count": ledger_match_count,
         "ledger_blocked_count": ledger_blocked_count,
+        "ledger_observation_match_count": ledger_observation_match_count,
+        "ledger_observation_blocked_count": ledger_observation_blocked_count,
         "ledger_entry_count": ledger_report["entry_count"],
         "wave_sizes": [len(wave) for wave in schedule["waves"]],
         "scheduled_count": schedule["scheduled_count"],
