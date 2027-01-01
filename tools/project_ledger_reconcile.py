@@ -32,6 +32,11 @@ class ReconcileError(RuntimeError):
         super().__init__(code)
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def _sha(value: str) -> str:
     return hashlib.sha256(value.encode("utf-8")).hexdigest()
 
@@ -48,8 +53,9 @@ def _read_issue(token: str, number: int) -> dict[str, str]:
         },
         method="GET",
     )
+    client = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect())
     try:
-        with urllib.request.urlopen(request, timeout=15) as response:
+        with client.open(request, timeout=15) as response:
             raw = response.read(128_001)
     except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
         raise ReconcileError("source_issue_read_unavailable") from None
