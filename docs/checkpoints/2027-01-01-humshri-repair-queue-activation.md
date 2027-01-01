@@ -1,0 +1,30 @@
+# Humshri repair queue activation checkpoint — 2027-01-01
+
+## User-confirmed repair order
+1. PiP black screen after about 30 seconds — Issue #45 / HUM-045.
+2. Background video playback — Issue #46 / HUM-046.
+3. Browser/app process remains visible after swipe-away from Recents — Issue #47 / HUM-047.
+4. YouTube/video advertisements — Issue #416 / HUM-416.
+5. FAB position persistence — Issue #48 / HUM-048.
+
+## Queue changes
+- Canonical registry: `RelictSNG/Humshri-GPT:ci/humshri-0045-baseline`.
+- Registry commit: `bf03a321b0466143ddb28ce7c881a35a45e1372c`.
+- HUM-045 is now the sole ready task: P0, target_build=next, automation allowed, exact schema-v2 task manifest with source blob pins and bounded candidate write paths.
+- Issue #45 now has `agent-task` and `ai-ready` labels and already contains the required exact `Autonomous implementation` opt-in.
+- HUM-047 moved from ready to validating because Draft PR #362 is open and awaiting downstream validation. Its manifest is not retained in the active registry while it is non-ready; the task is not closed or accepted, and its lease was not bypassed.
+- HUM-046, HUM-048 remain triage. HUM-416 was added as triage with proposed P1. No other tasks were promoted.
+- The five repair concerns remain separate; no FPS tuning was introduced.
+
+## Validation
+- First control-plane validation against an intermediate malformed fenced registry failed at task-registry parsing. The raw JSON block format was restored.
+- Corrected validation run [53183672785](https://github.com/RelictSNG/Humshri-Build/actions/runs/53183672785) completed successfully against exact private process SHA `2bf80c4dc3817233c87cc83bd1dec63afc34a657` and baseline SHA `bf03a321b0466143ddb28ce7c881a35a45e1372c`.
+- Public request validator initially rejected the new baseline because `tools/ci/agent_request.py` pinned the previous baseline SHA. Updated that pin to the validated baseline.
+- Agent pipeline run [53183843385](https://github.com/RelictSNG/Humshri-Build/actions/runs/53183843385) was created and is currently queued. It has not yet started agent execution.
+
+## Safety and remaining
+- No application source files were modified.
+- No PR was merged or closed; no lease was stolen or cleared.
+- No paid inference has been used.
+- Await run 53183843385; verify task selection, lease, Planner and Developer stages. Do not claim code work until those stages actually execute.
+- Physical Android acceptance remains mandatory for PiP and media lifecycle behavior.
