@@ -12,6 +12,12 @@ import re
 from pathlib import Path
 from typing import Any, Callable, Iterable
 
+class SmokeValidationError(ValueError):
+    def __init__(self, code: str) -> None:
+        super().__init__(code)
+        self.safe_diagnostic_code = code
+
+
 REQUEST_PATH = Path("tools/ci/cloudflare-inference-smoke-request.json")
 _REQUEST_ID = re.compile(r"^cf-inference-smoke-[a-z0-9-]{8,48}$")
 _MODEL_ROWS = (
@@ -49,9 +55,9 @@ def run_smoke(
             response = getattr(result, "response", None)
             calls = getattr(result, "tool_calls", None)
             if not isinstance(response, str) or not response.strip():
-                raise ValueError("empty_response")
+                raise SmokeValidationError("empty_response")
             if calls not in ((), [], None):
-                raise ValueError("unexpected_tool_calls")
+                raise SmokeValidationError("unexpected_tool_calls")
             digest = hashlib.sha256(response.encode("utf-8")).hexdigest()
             emit(
                 f"{label.upper()}_INFERENCE=PASS "
