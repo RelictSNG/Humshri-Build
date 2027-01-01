@@ -159,3 +159,11 @@
 
 - Hardened the reconciler's raw source-Issue reads to use direct GitHub API transport with redirects disabled. A redirect is treated as an unavailable source observation; the private read token is never forwarded through a redirect chain. Added a static test for the no-redirect/direct-transport contract.
 - Commits: `11067cd0da81b5c95a8a7ed57cdbcf515cfb3f5d` (transport hardening), `158c2f2b38c1f16ee6374b2cb02c614bbc48c9c2` (safety assertion).
+
+
+## Follow-up 14 — identify stale HUM-047 Ready card (2027-01-01)
+
+- Pipeline run #220's sanitized diagnostics exposed ready registry/manifest blockers with hashed issue fingerprint `31489056e091`; this maps to issue #47. The private baseline registry at `bf03a321b0466143ddb28ce7c881a35a45e1372c` records HUM-047 as `validating`, while HUM-045 is the only `ready` task. The stale HUM-047 Project card was still Lifecycle `Ready`, causing the Project gate to reject the queue.
+- GitHub connector verified HUM-047 is open and PR #362 is open Draft, last updated `2027-01-01T17:07:47Z`. The two workflow credentials cannot read the PR REST endpoint (403/404), so no broader token permissions are being requested. The reconciler now pins this independently verified Draft state and timestamp against the exact approved baseline SHA; any baseline change invalidates the rule. It still checks Issue #47 is open, requires a unique Project card and valid lifecycle, changes only `Ready` to `Testing`, and verifies readback. Other non-Ready statuses are preserved.
+- Added `tools/project_lifecycle_reconcile.py`, wired it between HUM-045 promotion and Project preflight, and added unit tests for Ready→Testing, idempotency, preservation of other states, duplicate-card rejection, closed-Issue rejection, baseline drift, and the pinned Draft PR attestation. No private write token is mounted in this step.
+- Attempts #224–#231 confirmed the token permission limitation; no Project lifecycle change was made during those failed runs. Latest run #233 (`53190416725`) is pending with the corrected attestation-based lifecycle reconciler. Must confirm HUM-047 moves to Testing, preflight counters clear, exact ledger CAS passes, scheduler opens, lease is acquired, and Planner/Developer start.
