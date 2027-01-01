@@ -943,7 +943,7 @@ _SANDBOX_WORKER_BLOB_SHA = "2046dd07d7eeb13c0a9f668ac0652aa7d2d015bf"
 _REVIEWER_RUNTIME_BLOBS = {
     "tools/agent_runtime/infrastructure_attestor.py": "7cf7d0a9e944a9abfe749900008fa0a2c4b5006c",
     "tools/agent_runtime/infrastructure_draft_publisher.py": "a6390c584d6c6c49be3620a9772fe8f14292e66f",
-    "tools/agent_runtime/infrastructure_developer.py": "35761dc59e7090c0a6419c4dd68297ef102c5df0",
+    "tools/agent_runtime/infrastructure_developer.py": "3daac956874807dd2128d07afa524e3142906db6",
     "tools/agent_runtime/infrastructure_patch_validator.py": "53e2d5d8a09f545d6fbae5689502f08f9361392f",
     "tools/agent_runtime/infrastructure_reviewer_contract.py": "ee66b9eda7423d5213b06bbce046f0c6aa691572",
     "tools/agent_runtime/infrastructure_task.py": "f890419c6a0b95edc41c54d262b20552657ddccc",
