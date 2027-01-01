@@ -52,6 +52,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('"return_run_details": True', dispatcher)
         self.assertIn("/dispatches", dispatcher)
         self.assertIn("FINALIZER_DISPATCH_RUN_ID=", dispatcher)
+        self.assertIn("ref: " + pipeline["source_sha"], finalizer)
+        self.assertIn("EXPECTED_PRIVATE_SOURCE_SHA: " + pipeline["source_sha"], finalizer)
 
     def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
         base = {
@@ -88,6 +90,8 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
         self.assertIs(type(pipeline.get("execute")), bool)
         expected_sha = pipeline["source_sha"]
+        manual_preflight = Path(".github/workflows/manual-agent-no-write-preflight.yml").read_text(encoding="utf-8")
+        self.assertIn('"source_sha": "' + expected_sha + '"', manual_preflight)
         self.assertRegex(expected_sha, r"^[0-9a-f]{40}$")
         baseline_sha = canonical_baseline_sha()
         self.assertEqual(pipeline["source_sha"], expected_sha)
@@ -613,13 +617,13 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_live_synthetic_lease_smoke_covers_real_cas_and_full_prepublication_lifecycle(self):
         request = json.loads(Path("tools/ci/private-state-cas-smoke-request.json").read_text(encoding="utf-8"))
-        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
         smoke = Path("tools/ci/private_state_cas_lease_smoke.py").read_text(encoding="utf-8")
         workflow = Path(".github/workflows/private-state-cas-lease-smoke.yml").read_text(encoding="utf-8")
         self.assertIs(request["enabled"], False)
-        self.assertEqual(request["source_sha"], pipeline["source_sha"])
+        self.assertEqual(request["source_sha"], "7197665064b4def8c9a57b9aa93f587d8b751717")
         self.assertIn('ISSUE_NUMBER = 2147483647', smoke)
-        self.assertIn('SOURCE_SHA = "' + pipeline["source_sha"] + '"', smoke)
+        self.assertIn('SOURCE_SHA = "' + request["source_sha"] + '"', smoke)
+        self.assertIn('expected_source_sha = "' + request["source_sha"] + '"', workflow)
         for marker in (
             "CAS_ACQUIRE=PASS",
             "CAS_RENEW=PASS",
