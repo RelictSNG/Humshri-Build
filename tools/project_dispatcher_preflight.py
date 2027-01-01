@@ -338,10 +338,10 @@ def build_preflight_report(
     for issue_number, _pointer, _status, _item_id in rows:
         pointer_counts[issue_number] = pointer_counts.get(issue_number, 0) + 1
     counts["duplicate_project_pointer_count"] = sum(
-        1 for issue_number, _pointer, _status in rows if pointer_counts[issue_number] > 1
+        1 for issue_number, _pointer, _status, _item_id in rows if pointer_counts[issue_number] > 1
     )
     counts["duplicate_ready_pointer_count"] = sum(
-        1 for issue_number, _pointer, status in rows
+        1 for issue_number, _pointer, status, _item_id in rows
         if status == "Ready" and pointer_counts[issue_number] > 1
     )
     if registry is not None:
@@ -351,7 +351,7 @@ def build_preflight_report(
     # Read each canonical Issue once. Duplicate cards are reported but never
     # treated as candidates; unavailable source state is a hard reconciliation warning.
     state_by_issue: dict[int, dict[str, Any]] = {}
-    for issue_number, _pointer, _status in rows:
+    for issue_number, _pointer, _status, _item_id in rows:
         if issue_number not in state_by_issue and pointer_counts[issue_number] == 1:
             observed = issue_state_reader(issue_number)
             if isinstance(observed, str):
