@@ -33,6 +33,17 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", finalizer)
 
+    def test_finalizer_one_shot_request_is_disabled_and_exactly_pinned(self):
+        request = json.loads(Path("tools/ci/lease-v2-finalizer-request.json").read_text(encoding="utf-8"))
+        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+        self.assertEqual(set(request), {"request_id", "enabled", "private_source_sha"})
+        self.assertIs(request["enabled"], False)
+        self.assertRegex(request["request_id"], r"^lease-v2-finalizer-[0-9]{8}-[0-9]{3}$")
+        self.assertEqual(request["private_source_sha"], pipeline["source_sha"])
+        finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
+        self.assertIn('"tools/ci/lease-v2-finalizer-request.json"', finalizer)
+        self.assertIn("steps.request.outputs.run_finalizer == 'true'", finalizer)
+
     def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
         base = {
             "source_ref": "main",
