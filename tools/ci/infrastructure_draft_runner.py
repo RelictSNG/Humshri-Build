@@ -33,10 +33,10 @@ class DraftRunnerError(RuntimeError):
 def _host_pipeline_diagnostic(exc: Exception) -> str:
     """Expose only a bounded code-owned enum or a safe built-in exception class."""
     safe_code = getattr(exc, "safe_diagnostic_code", None)
-    if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
+    if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,48}", safe_code):
         safe_code = getattr(exc, "diagnostic_code", None)
-    if isinstance(safe_code, str) and re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
-        return safe_code if safe_code.startswith("host_") else "host_" + safe_code
+    if isinstance(safe_code, str) and re.fullmatch(r"[a-z0-9_]{1,48}", safe_code):
+        return safe_code
 
     if isinstance(exc, json.JSONDecodeError):
         return "host_json_decode_error"
