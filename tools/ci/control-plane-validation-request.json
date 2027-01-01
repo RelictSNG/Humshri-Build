@@ -1,9 +1,9 @@
 {
-  "request_id": "validate-private-main-after-registry-fixture-tests-20270101",
-  "source_ref": "main",
-  "expected_sha": "0b0511d17965b4a1d22637b94514f166dc1ce126",
+  "request_id": "validate-private-ledger-read-allowlist-20270101",
+  "source_ref": "validation/project-ledger-read-allowlist-20270101",
+  "expected_sha": "f2f03465268aae13e915b0235559f04dfa6fe484",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private main after Project ledger CAS store and Project registry snapshot test fixtures; full offline suite only, no inference or writes."
+  "reason": "Validate exact private GitHub GET allowlist for Project reconciliation ledger before merge; full offline suite only, no inference or writes."
 }
