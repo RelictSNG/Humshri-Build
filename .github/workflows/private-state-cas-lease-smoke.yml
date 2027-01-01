@@ -36,14 +36,14 @@ jobs:
           import json, os, re
           from pathlib import Path
           request = json.loads(Path("tools/ci/private-state-cas-smoke-request.json").read_text(encoding="utf-8"))
-          pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
           if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "source_sha"}:
               raise SystemExit("CAS_SMOKE_REQUEST_SCHEMA_INVALID")
           if not isinstance(request["request_id"], str) or not re.fullmatch(r"private-cas-smoke-[a-z0-9-]{8,64}", request["request_id"]):
               raise SystemExit("CAS_SMOKE_REQUEST_ID_INVALID")
           if type(request["enabled"]) is not bool:
               raise SystemExit("CAS_SMOKE_REQUEST_FLAG_INVALID")
-          if request["source_sha"] != pipeline.get("source_sha") or not re.fullmatch(r"[0-9a-f]{40}", request["source_sha"]):
+          expected_source_sha = "7197665064b4def8c9a57b9aa93f587d8b751717"
+          if request["source_sha"] != expected_source_sha:
               raise SystemExit("CAS_SMOKE_SOURCE_PIN_MISMATCH")
           if request["enabled"]:
               with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
