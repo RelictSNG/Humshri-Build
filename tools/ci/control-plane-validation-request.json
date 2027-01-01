@@ -3,8 +3,8 @@
   "source_ref": "main",
   "expected_sha": "2bf80c4dc3817233c87cc83bd1dec63afc34a657",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "99119ac4d13f13afc7cb0933f6337ff72c625dc2",
+  "application_baseline_sha": "5e7cacc2ddab79f12a73710964730e25f04ae38f",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact current private main after the one-entry historical public workflow blob allowlist extension and matching test; full offline suite only, no inference or writes.",
+  "reason": "Validate exact pinned private process source and updated canonical application task registry/manifest; full offline suite only, no inference or writes.",
   "enabled": false
 }
