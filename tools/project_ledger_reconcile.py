@@ -326,8 +326,9 @@ def reconcile(
     source_path = Path(private_source_path).resolve()
     if not source_path.is_dir():
         raise ReconcileError("private_source_checkout_missing")
-    import tools
-    tools.__path__.insert(0, str(source_path / "tools"))
+    sys.path.insert(0, str(source_path))
+    import importlib
+    importlib.invalidate_caches()
     try:
         from tools.agent_runtime.project_reconciliation_ledger import build_observation, validate_project_ledger
         from tools.agent_runtime.project_reconciliation_store import (
