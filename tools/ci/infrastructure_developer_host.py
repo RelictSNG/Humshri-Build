@@ -38,6 +38,26 @@ class HostBoundaryError(RuntimeError):
         self.safe_diagnostic_code = safe_diagnostic_code
 
 
+_TRACE_PHASES = frozenset({
+    "host_plan_validation", "issue_revalidation", "source_snapshot",
+    "sandbox_worker_pin", "reviewer_runtime_pin", "source_staging",
+    "developer_request_sandbox", "developer_inference", "developer_response_sandbox",
+    "candidate_snapshot_sandbox", "candidate_test_suite", "reviewer_input_sandbox",
+    "reviewer_inference", "reviewer_result_sandbox", "reviewer_input_validation",
+    "reviewer_result_validation", "reviewer_gate", "attestor_sandbox",
+    "draft_publisher_sandbox", "proposal_pipeline",
+})
+
+
+def _trace_phase(name: str, operation: Callable[[], Any]) -> Any:
+    """Emit only host-owned phase markers; never log exception or model content."""
+    label = name if name in _TRACE_PHASES else "unknown"
+    print(f"HOST_PHASE_START={label}", flush=True)
+    result = operation()
+    print(f"HOST_PHASE_OK={label}", flush=True)
+    return result
+
+
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     result: dict[str, Any] = {}
     for key, value in pairs:
@@ -576,6 +596,7 @@ def _require_fresh_task(
     stage: str,
 ) -> None:
     """Fail closed when the exact original issue no longer matches its plan."""
+    print("HOST_PHASE_START=issue_revalidation", flush=True)
     try:
         fresh = revalidate(task, plan)
     except Exception as exc:
@@ -588,6 +609,7 @@ def _require_fresh_task(
             "task changed " + stage,
             safe_diagnostic_code="task_stale",
         )
+    print("HOST_PHASE_OK=issue_revalidation", flush=True)
 
 
 def make_exact_issue_revalidator(
@@ -1050,7 +1072,10 @@ def _checkout_snapshot(source_dir: str | Path, source_sha: str,
     rows = []
     total = 0
     for relative in selected:
-        raw, blob_sha = _read_pinned_git_blob(root, source_sha, relative)
+        raw, blob_sha = _trace_phase(
+            "reviewer_runtime_pin",
+            lambda: _read_pinned_git_blob(root, source_sha, relative),
+        )
         total += len(raw)
         if len(raw) > _MAX_SOURCE_FILE_BYTES or total > _MAX_SOURCE_TOTAL_BYTES:
             raise HostBoundaryError("pinned source snapshot exceeds bounds",
@@ -1604,7 +1629,10 @@ def run_infrastructure_reviewer_gate(
     }
     input_envelope = dict(common, phase="reviewer-input")
     try:
-        input_result = _sandbox_result(sandbox(input_envelope), phase="reviewer-input")
+        input_result = _trace_phase(
+            "reviewer_input_sandbox",
+            lambda: _sandbox_result(sandbox(input_envelope), phase="reviewer-input"),
+        )
     except HostBoundaryError:
         raise
     except Exception as exc:
@@ -1619,7 +1647,7 @@ def run_infrastructure_reviewer_gate(
                                 safe_diagnostic_code="reviewer_input_attestation_invalid")
 
     try:
-        raw_review = reviewer_infer(reviewer_envelope)
+        raw_review = _trace_phase("reviewer_inference", lambda: reviewer_infer(reviewer_envelope))
     except Exception as exc:
         raise HostBoundaryError("Reviewer adapter failed; no retry was attempted",
                                 safe_diagnostic_code="reviewer_inference_failed") from exc
@@ -1629,7 +1657,10 @@ def run_infrastructure_reviewer_gate(
 
     result_envelope = dict(common, phase="reviewer-result", raw_review=raw_review)
     try:
-        result = _sandbox_result(sandbox(result_envelope), phase="reviewer-result")
+        result = _trace_phase(
+            "reviewer_result_sandbox",
+            lambda: _sandbox_result(sandbox(result_envelope), phase="reviewer-result"),
+        )
     except HostBoundaryError:
         raise
     except Exception as exc:
@@ -1685,11 +1716,14 @@ def run_checked_out_source_pipeline(
     Reviewer inference and test execution are explicit trusted-host adapters.
     Missing Reviewer configuration fails closed before storage.
     """
-    _validate_host_task_plan(task, plan)
+    _trace_phase("host_plan_validation", lambda: _validate_host_task_plan(task, plan))
     _require_fresh_task(revalidate, task, plan, stage="before pinned source reads")
-    rows = _checkout_snapshot(source_dir, source_sha, task, plan)
+    rows = _trace_phase("source_snapshot", lambda: _checkout_snapshot(source_dir, source_sha, task, plan))
     root = Path(source_dir).resolve(strict=True)
-    worker_raw, worker_blob_sha = _read_pinned_git_blob(root, source_sha, _SANDBOX_WORKER_PATH)
+    worker_raw, worker_blob_sha = _trace_phase(
+        "sandbox_worker_pin",
+        lambda: _read_pinned_git_blob(root, source_sha, _SANDBOX_WORKER_PATH),
+    )
     if worker_blob_sha != _SANDBOX_WORKER_BLOB_SHA or _git_blob_sha(worker_raw) != _SANDBOX_WORKER_BLOB_SHA:
         raise HostBoundaryError("sandbox worker does not match the reviewed runtime pin",
                                 safe_diagnostic_code="sandbox_worker_pin_mismatch")
@@ -1729,9 +1763,22 @@ def run_checked_out_source_pipeline(
     reviewer_rows = list(runtime_rows.values())
     with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
         staged = Path(temporary) / "source"
-        _stage_source_snapshot(reviewer_rows + [worker_row], staged)
+        _trace_phase("source_staging", lambda: _stage_source_snapshot(reviewer_rows + [worker_row], staged))
         def sandbox(envelope):
-            return run_sandbox_phase(staged, envelope, image=image, runner=runner)
+            phase = envelope.get("phase") if isinstance(envelope, Mapping) else None
+            labels = {
+                "request": "developer_request_sandbox",
+                "response": "developer_response_sandbox",
+                "candidate": "candidate_snapshot_sandbox",
+                "reviewer-input": "reviewer_input_sandbox",
+                "reviewer-result": "reviewer_result_sandbox",
+                "attest": "attestor_sandbox",
+                "publish": "draft_publisher_sandbox",
+            }
+            return _trace_phase(
+                labels.get(phase, "unknown"),
+                lambda: run_sandbox_phase(staged, envelope, image=image, runner=runner),
+            )
         worker_input = [{key: row[key] for key in ("path", "content", "blob_sha", "sha256", "size")} for row in rows]
         reviewer_gate = None
         draft_publisher = None
@@ -1742,15 +1789,21 @@ def run_checked_out_source_pipeline(
                 raise HostBoundaryError("Reviewer workflow identity is required",
                                         safe_diagnostic_code="reviewer_workflow_identity_invalid")
             def reviewer_gate(current_task, current_plan, proposal, candidate_rows):
-                test_result = run_candidate_test_suite(
-                    root, source_sha, candidate_rows, proposal["candidate_snapshot_sha256"],
-                    image=image, runner=candidate_runner,
+                test_result = _trace_phase(
+                    "candidate_test_suite",
+                    lambda: run_candidate_test_suite(
+                        root, source_sha, candidate_rows, proposal["candidate_snapshot_sha256"],
+                        image=image, runner=candidate_runner,
+                    ),
                 )
-                return run_infrastructure_reviewer_gate(
-                    current_task, current_plan, proposal, test_result,
-                    sandbox=sandbox, reviewer_infer=reviewer_infer,
-                    workflow_run_id=workflow_run_id,
-                    workflow_run_attempt=workflow_run_attempt, job_id=job_id,
+                return _trace_phase(
+                    "proposal_pipeline",
+                    lambda: run_infrastructure_reviewer_gate(
+                        current_task, current_plan, proposal, test_result,
+                        sandbox=sandbox, reviewer_infer=reviewer_infer,
+                        workflow_run_id=workflow_run_id,
+                        workflow_run_attempt=workflow_run_attempt, job_id=job_id,
+                    ),
                 )
             def draft_publisher(current_task, current_plan, proposal, reviewer_receipt):
                 # The host task envelope includes a routing-only "domain" field;
@@ -1827,8 +1880,13 @@ def run_checked_out_source_pipeline(
                     raise HostBoundaryError("Draft Publisher result is malformed or unbound",
                                             safe_diagnostic_code="draft_publisher_result_invalid")
                 return dict(publication)
-        return run_proposal_pipeline(
-            task, plan, worker_input, sandbox=sandbox, infer=infer,
-            revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
-            draft_publisher=draft_publisher,
+        def traced_developer_infer(request):
+            return _trace_phase("developer_inference", lambda: infer(request))
+        return _trace_phase(
+            "proposal_pipeline",
+            lambda: run_proposal_pipeline(
+                task, plan, worker_input, sandbox=sandbox, infer=traced_developer_infer,
+                revalidate=revalidate, store=store, reviewer_gate=reviewer_gate,
+                draft_publisher=draft_publisher,
+            ),
         )
