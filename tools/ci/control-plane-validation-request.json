@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-private-main-workflow-allowlist-20270101",
+  "request_id": "validate-private-main-workflow-allowlist-20270101-promotion",
   "source_ref": "main",
   "expected_sha": "2bf80c4dc3817233c87cc83bd1dec63afc34a657",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact pinned private process source and updated canonical application task registry/manifest; full offline suite only, no inference or writes.",
+  "reason": "Validate exact pinned private process source and the guarded Project Ready queue promotion; full offline suite only, no inference or writes.",
   "enabled": false
 }
