@@ -212,7 +212,7 @@ class DraftRunnerTests(unittest.TestCase):
             return {}
         with self.assertRaises(DraftRunnerError) as caught:
             self._invoke(host_override=host)
-        self.assertEqual(caught.exception.diagnostic_code, "host_developer_call_limit")
+        self.assertEqual(caught.exception.diagnostic_code, "developer_call_limit")
 
     def test_reviewer_duplicate_inference_is_rejected(self):
         def host(task, plan, source_dir, source_sha, **kwargs):
@@ -221,7 +221,7 @@ class DraftRunnerTests(unittest.TestCase):
             return {}
         with self.assertRaises(DraftRunnerError) as caught:
             self._invoke(host_override=host)
-        self.assertEqual(caught.exception.diagnostic_code, "host_reviewer_call_limit")
+        self.assertEqual(caught.exception.diagnostic_code, "reviewer_call_limit")
 
     def test_host_diagnostic_mapping_preserves_only_bounded_code_owned_enums(self):
         class SafeFailure(Exception):
@@ -235,16 +235,24 @@ class DraftRunnerTests(unittest.TestCase):
 
         self.assertEqual(
             _host_pipeline_diagnostic(SafeFailure("private candidate text")),
-            "host_candidate_test_registry_unknown",
+            "candidate_test_registry_unknown",
         )
         self.assertEqual(
             _host_pipeline_diagnostic(AdapterFailure("raw provider content")),
-            "host_sandbox_candidate_invalid",
+            "sandbox_candidate_invalid",
         )
         self.assertEqual(
             _host_pipeline_diagnostic(UnsafeFailure("must never appear")),
             "host_pipeline_rejected",
         )
+
+    def test_long_private_worker_diagnostic_is_preserved_without_prefix(self):
+        class SafeFailure(Exception):
+            safe_diagnostic_code = "infra_developer_edit_arguments_missing_edits"
+        code = _host_pipeline_diagnostic(SafeFailure("private response"))
+        self.assertEqual(code, "infra_developer_edit_arguments_missing_edits")
+        self.assertLessEqual(len(code), 48)
+        self.assertNotIn("private response", code)
 
     def test_host_exception_types_are_exposed_without_messages(self):
         cases = (
