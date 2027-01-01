@@ -116,6 +116,9 @@ def build_reconciliation_plan(
         not isinstance(project_report, dict)
         or project_report.get("result") != "read_only_preflight_complete"
         or project_report.get("project_schema_fingerprint") != schema_fingerprint
+        or project_report.get("lifecycle_reconciliation") != "complete"
+        or project_report.get("project_private") is not True
+        or project_report.get("lifecycle_schema") != "valid"
         or project_report.get("execution_authorized") is not False
     ):
         raise ReconcileError("project_preflight_report_invalid")
@@ -130,6 +133,10 @@ def build_reconciliation_plan(
     observations = project_report.get("ledger_observations")
     if not isinstance(observations, list) or len(observations) > 5000:
         raise ReconcileError("project_observation_set_invalid")
+    if type(project_report.get("canonical_pointer_card_count")) is not int:
+        raise ReconcileError("project_pointer_card_count_invalid")
+    if not isinstance(items, list) or len(items) > 10000:
+        raise ReconcileError("project_item_snapshot_invalid")
     expected = {}
     for observation in observations:
         if not isinstance(observation, dict):
