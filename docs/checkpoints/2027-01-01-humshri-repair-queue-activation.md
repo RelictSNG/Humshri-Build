@@ -34,3 +34,12 @@
 - Agent run #53183843385 exposed a second stale hard-coded SHA in `.github/workflows/public-agent-pipeline.yml`. Updated that pin and the diagnostic text.
 - The latest retry [53184032930](https://github.com/RelictSNG/Humshri-Build/actions/runs/53184032930) has been created and is currently queued. No Planner/Developer execution is confirmed yet.
 - Public request validator, pipeline YAML and workflow tests still need confirmation on the latest commit before treating the agent pipeline as operational.
+
+
+## Latest run result — 2027-01-01 18:57 UTC
+- Retry [53184032930](https://github.com/RelictSNG/Humshri-Build/actions/runs/53184032930) completed with failure.
+- Gate job succeeded. Agent job passed credentials, exact source/baseline pins, validation attestation, private checkout, and canonical task selection; one registry-approved task was selected (HUM-045 by current queue order).
+- The next step, `python3 -m tools.agent_runtime.project_dispatch_registry`, failed while generating the canonical Project registry snapshot. Workflow stopped fail-closed at step 14, “Verify canonical Project Ready gate”.
+- Lease acquisition, Planner, Developer, candidate packaging/tests/review, attestation, and Draft PR publication were all skipped. No application source changes occurred.
+- This is not a queued/running agent. The immediate blocker is Project Registry snapshot generation, not the Android build or PiP code.
+- The workflow's public-safe logs do not expose the private module's exception/output (stdout is redirected to a private runner file); diagnose the private registry module and its Project API/ledger prerequisites before retrying. Do not bypass the Project Ready gate or manufacture an attestation.
