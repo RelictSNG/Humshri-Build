@@ -45,3 +45,9 @@
 - The active runtime is pinned to `@cf/ibm-granite/granite-4.0-h-micro` for Planner/Reviewer and `@cf/zai-org/glm-4.7-flash` for Developer. The runtime has an allowlist and no paid fallback.
 - Cloudflare documents a 10,000-neuron daily free allocation; usage beyond it is billed on Workers Paid. Therefore the repository boolean is an owner attestation, not independent proof of account billing mode.
 - A read-only Cloudflare credential/model-schema preflight exists. It calls only token verification and model-schema GET endpoints; it explicitly performs zero inference and consumes zero neurons. Run this before enabling any inference work.
+
+
+## Cloudflare preflight result
+- Read-only credential/model-schema preflight run [#53180717765](https://github.com/RelictSNG/Humshri-Build/actions/runs/53180717765): success. Token verification and schema lookups for both allowlisted models passed; the script made zero inference requests and consumed zero neurons.
+- The preflight does not query Billing Read endpoints or verify the account's subscription/billing mode or remaining daily neuron balance. The repository variable `HUMSHRI_ZERO_COST_CONFIRMED=true` remains the owner's explicit attestation. Cloudflare documents 10,000 free Workers AI neurons per day; on a Workers Paid account, usage above that allocation is billable. Do not infer the account's billing mode from the successful preflight.
+- GitHub Actions runs were on standard hosted runners in the public `Humshri-Build` repository. GitHub documents these standard public-repository runners as free. No Cloudflare inference was invoked in the production pipeline run.
