@@ -3,7 +3,7 @@
   "source_ref": "main",
   "source_sha": "2bf80c4dc3817233c87cc83bd1dec63afc34a657",
   "application_baseline_ref": "ci/humshri-0045-baseline",
-  "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c"
+  "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
+  "request_id": "humshri-project-ledger-reconciliation-20270101-v1",
+  "reason": "Run the verified full-snapshot CAS ledger reconciler, offline fail-closed tests, then continue the gated HUM-045 agent pipeline."
 }
-
-
