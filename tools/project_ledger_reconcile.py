@@ -195,6 +195,84 @@ def build_reconciliation_plan(
     return entries
 
 
+def build_exact_ledger_snapshot(
+    current: dict[str, Any],
+    expected_entries: list[dict[str, str]],
+    project_item_ids: set[str],
+    schema_fingerprint: str,
+    validate_project_ledger,
+) -> dict[str, Any]:
+    """Mirror one complete verified Project snapshot; rebind only absent old item IDs."""
+    try:
+        current = validate_project_ledger(current)
+    except Exception:
+        raise ReconcileError("stored_project_ledger_invalid") from None
+    if current.get("schema_fingerprint") != schema_fingerprint:
+        raise ReconcileError("stored_project_ledger_schema_mismatch")
+    expected_by_issue = {entry["canonical_issue_node_id"]: entry for entry in expected_entries}
+    if len(expected_by_issue) != len(expected_entries):
+        raise ReconcileError("expected_project_issue_identity_collision")
+    expected_by_item = {entry["project_item_id"]: entry for entry in expected_entries}
+    if len(expected_by_item) != len(expected_entries):
+        raise ReconcileError("expected_project_item_identity_collision")
+    existing_by_issue = {entry["canonical_issue_node_id"]: entry for entry in current["entries"]}
+    existing_by_item = {entry["project_item_id"]: entry for entry in current["entries"]}
+    if len(existing_by_issue) != len(current["entries"]) or len(existing_by_item) != len(current["entries"]):
+        raise ReconcileError("stored_project_ledger_identity_collision")
+
+    for issue_id, new_entry in expected_by_issue.items():
+        previous = existing_by_issue.get(issue_id)
+        if previous is not None and previous["project_item_id"] != new_entry["project_item_id"]:
+            if previous["project_item_id"] in project_item_ids:
+                raise ReconcileError("old_project_item_identity_still_present")
+        item_owner = existing_by_item.get(new_entry["project_item_id"])
+        if item_owner is not None and item_owner["canonical_issue_node_id"] != issue_id:
+            raise ReconcileError("project_item_identity_remap_rejected")
+
+    for issue_id, previous in existing_by_issue.items():
+        if issue_id not in expected_by_issue and previous["project_item_id"] in project_item_ids:
+            raise ReconcileError("stale_ledger_item_still_present_in_project")
+
+    proposed = {
+        "schema_version": current["schema_version"],
+        "repository": current["repository"],
+        "project_number": current["project_number"],
+        "schema_fingerprint": schema_fingerprint,
+        "entries": [expected_by_issue[key] for key in sorted(expected_by_issue)],
+    }
+    try:
+        return validate_project_ledger(proposed)
+    except Exception:
+        raise ReconcileError("proposed_project_ledger_invalid") from None
+
+
+def _cas_exact_snapshot(store, expected_entries, project_item_ids, schema_fingerprint, validate_project_ledger):
+    """Bounded CAS replacement with exact readback; no blind retries after ambiguity."""
+    for _attempt in range(4):
+        current, current_sha = store.read()
+        if current is None:
+            raise ReconcileError("private_project_ledger_missing")
+        proposed = build_exact_ledger_snapshot(
+            current, expected_entries, project_item_ids, schema_fingerprint, validate_project_ledger,
+        )
+        if proposed == current:
+            return proposed
+        try:
+            written, new_sha = store.compare_and_swap(current_sha, proposed)
+        except Exception:
+            observed, _observed_sha = store.read()
+            if observed == proposed:
+                return observed
+            raise ReconcileError("private_project_ledger_cas_ambiguous") from None
+        if not written:
+            continue
+        observed, observed_sha = store.read()
+        if observed != proposed or observed_sha != new_sha:
+            raise ReconcileError("private_project_ledger_cas_readback_mismatch")
+        return observed
+    raise ReconcileError("private_project_ledger_cas_conflict_limit")
+
+
 def reconcile(
     projects_token: str,
     source_read_token: str,
@@ -232,26 +310,17 @@ def reconcile(
     )
     ledger_store = store or GitHubContentsProjectLedgerStore(private_write_token)
     cas = ProjectLedgerCAS(ledger_store)
-    current, _sha = ledger_store.read()
+    current, _current_sha = ledger_store.read()
     if current is None:
         cas.initialize(schema_fingerprint)
-    for entry in entries:
-        cas.upsert(entry)
-    verified, _verified_sha = ledger_store.read()
-    if verified is None:
-        raise ReconcileError("private_ledger_readback_missing")
+    project_item_ids = {
+        item["id"] for item in items
+        if isinstance(item, dict) and isinstance(item.get("id"), str) and _OPAQUE.fullmatch(item["id"])
+    }
+    verified = _cas_exact_snapshot(
+        ledger_store, entries, project_item_ids, schema_fingerprint, validate_project_ledger,
+    )
     validated = validate_project_ledger(verified)
-    expected_by_issue = {entry["canonical_issue_node_id"]: entry for entry in entries}
-    verified_by_issue = {entry["canonical_issue_node_id"]: entry for entry in validated["entries"]}
-    if len(verified_by_issue) != len(entries) or set(verified_by_issue) != set(expected_by_issue):
-        raise ReconcileError("private_ledger_exact_identity_set_mismatch")
-    for issue_id, entry in expected_by_issue.items():
-        observed = verified_by_issue[issue_id]
-        if any(observed[key] != entry[key] for key in (
-            "project_item_id", "idempotency_key", "issue_freshness_sha256",
-            "last_lifecycle", "outcome",
-        )):
-            raise ReconcileError("private_ledger_exact_readback_mismatch")
     return {
         "result": "private_project_ledger_reconciled",
         "observation_count": len(entries),
