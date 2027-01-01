@@ -123,3 +123,11 @@
 - Final workflow step names: `Prepare canonical Project Ready card and run read-only preflight`; `Reconcile private Project ledger with exact CAS snapshot`; `Attest private Project ledger and schedule task`; then `Acquire task-bound schema-v2 lease before Planner`.
 - Latest commits: `b837b98976d7a3f14fbb5ed19580983101434f41` (accurate Project step name), `eb1a51f63dccc0dd1819a55fd67418bf4d582cde` (contract test name), `94ec5c0d57ee4a9d568d1e8651fc457927e805ac` (step-order assertion), `9661ebe5a7dd9709f2bc923cc9fad58227d93946` (preflight count/schema checks), `050d265728c3c6ae855a4b84cb7bed337ad5aac4` (test fixture contract).
 - Scheduled pipeline validation remains the next evidence gate. Current time at checkpoint update was approximately 19:31 UTC; next scheduled run is expected at 19:37 UTC. Push-event run lookup returns no run for connector-created commits, so the existing 15-minute guarded schedule is the available $0 trigger. No app source changes, paid inference, or physical-device tests have occurred.
+
+
+## Follow-up 9 — idempotent CAS and ledger-only safety assertions (2027-01-01)
+
+- The exact-snapshot reconciler now preserves the prior `last_synced_at` and normalizes unchanged observations to `outcome=unchanged` when Issue freshness, Project item identity, Lifecycle and idempotency key are unchanged. Repeated scheduled runs therefore become true no-op CAS checks instead of rewriting the private ledger every 15 minutes.
+- Added tests for unchanged-snapshot no-op behavior and a static safety assertion that the reconciler uses the fixed-path private CAS store and contains no Project Lifecycle/card mutation calls (`set_single_select`, `add_draft_projection`, `delete_draft_projection`).
+- Latest commits: `d7573f356bc1f3a6c099fd7eb3435f18caee822a` (idempotent no-op logic), `04e3abd4cc94d3c408a7de6d662ac02c0c785b36` (no-op test), `870a1e2ce0b313953b79997b6a2e231c0853b240` (ledger-only safety test).
+- Waiting for the 19:37 UTC scheduled live pipeline to run the pre-agent compile/unit suite and the reconciliation. No run result is claimed yet.
