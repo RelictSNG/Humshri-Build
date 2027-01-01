@@ -505,6 +505,7 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
           HUMSHRI_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/lease-registry-snapshot.json
