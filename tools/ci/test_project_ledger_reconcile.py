@@ -272,6 +272,17 @@ class LedgerReconciliationTests(unittest.TestCase):
         with self.assertRaisesRegex(ReconcileError, "snapshot_observation_set_mismatch|duplicate_pointer"):
             self.plan(items=duplicate)
 
+    def test_blocked_ready_card_diagnostic_uses_hashed_issue_identity(self):
+        blocked = dict(
+            self.expected,
+            ready_registry_blocked_count=1,
+            ready_manifest_blocked_count=1,
+            ready_registry_blocked_issue_fingerprints=["31489056e091"],
+            ready_manifest_blocked_issue_fingerprints=["31489056e091"],
+        )
+        with self.assertRaisesRegex(ReconcileError, "ready_registry_fp_31489056e091"):
+            self.plan(project_report=blocked)
+
     def test_registry_manifest_must_be_fully_validated_before_ledger_write(self):
         blocked = dict(self.expected, ready_issue_identity_validated_count=0)
         with self.assertRaisesRegex(ReconcileError, "registry_task_readiness_not_fully_validated"):
