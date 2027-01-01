@@ -54,6 +54,8 @@ def issue_observation(state="open", *, title_sha=None, updated_sha=None):
         "state": state,
         "issue_title_sha256": title_sha or "e" * 64,
         "issue_updated_at_sha256": updated_sha or "f" * 64,
+        "canonical_issue_node_id_sha256": "1" * 64,
+        "issue_freshness_sha256": "2" * 64,
     }
 
 
