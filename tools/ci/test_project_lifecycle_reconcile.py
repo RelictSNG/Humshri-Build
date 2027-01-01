@@ -56,7 +56,10 @@ class KnownValidatingLifecycleTests(unittest.TestCase):
             snapshot() if registry is None else registry,
             client=client,
             issue_reader=lambda: {"state": "open"} if issue is None else issue,
-            pr_reader=lambda: {"state": "open", "draft": True} if pr is None else pr,
+            pr_reader=lambda: {
+                "state": "open", "updated_at": "2027-01-01T17:07:47Z",
+                "pull_request": {}, "html_url": "https://github.com/RelictSNG/Humshri-GPT/pull/362",
+            } if pr is None else pr,
         )
 
     def test_ready_card_for_known_validating_task_moves_to_testing(self):
