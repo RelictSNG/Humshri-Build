@@ -327,6 +327,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn("if: steps.queue.outputs.task_ready == 'true'", project_gate)
         self.assertNotIn("steps.project_gate.outputs.project_ready", project_gate)
         self.assertIn("steps.project_gate.outputs.project_ready == 'true'", lease)
+        self.assertIn("project_dispatcher_preflight", lease)
+        self.assertIn("project_ledger_attestation", lease)
+        self.assertIn("project_orchestrator_preflight", lease)
+        self.assertIn("LEASE_PRECHECK_PROJECT_LEDGER_GATE=PASS", lease)
         self.assertLess(WORKFLOW.index("Verify canonical Project Ready gate"), WORKFLOW.index("Acquire task-bound schema-v2 lease before Planner"))
 
     def test_live_agent_pipeline_requires_fixture_acceptance(self):
