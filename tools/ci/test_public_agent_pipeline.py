@@ -616,7 +616,6 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_live_synthetic_lease_smoke_covers_real_cas_and_full_prepublication_lifecycle(self):
         request = json.loads(Path("tools/ci/private-state-cas-smoke-request.json").read_text(encoding="utf-8"))
-        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
         smoke = Path("tools/ci/private_state_cas_lease_smoke.py").read_text(encoding="utf-8")
         workflow = Path(".github/workflows/private-state-cas-lease-smoke.yml").read_text(encoding="utf-8")
         self.assertIs(request["enabled"], False)
