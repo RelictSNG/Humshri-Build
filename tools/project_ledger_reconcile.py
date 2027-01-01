@@ -282,6 +282,9 @@ def main() -> int:
     except (OSError, ValueError, KeyError, TypeError):
         print(json.dumps({"result": "blocked", "reason": "project_ledger_reconciliation_invalid_input", "execution_authorized": False}, sort_keys=True))
         return 2
+    except Exception:
+        print(json.dumps({"result": "blocked", "reason": "private_ledger_cas_or_api_error", "execution_authorized": False}, sort_keys=True))
+        return 2
     print(json.dumps(result, sort_keys=True, separators=(",", ":")))
     return 0
 
