@@ -164,6 +164,9 @@ class ProjectDispatcherPreflightTests(unittest.TestCase):
         self.assertEqual(report["ready_manifest_blocked_count"], 0)
         self.assertEqual(report["ready_issue_identity_validated_count"], 1)
         self.assertEqual(report["ready_issue_identity_blocked_count"], 0)
+        self.assertEqual(len(report["ledger_observations"]), 1)
+        self.assertRegex(report["ledger_observations"][0]["canonical_issue_node_id_sha256"], r"^[0-9a-f]{64}$")
+        self.assertNotIn("item-1", str(report))
         self.assertFalse(report["execution_authorized"])
 
     def test_ready_card_with_stale_issue_freshness_is_blocked(self):
