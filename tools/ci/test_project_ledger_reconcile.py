@@ -1,0 +1,120 @@
+import hashlib
+import unittest
+
+from tools.project_ledger_reconcile import ReconcileError, build_reconciliation_plan
+
+
+def digest(value):
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+class LedgerModule:
+    @staticmethod
+    def build_observation(**kwargs):
+        return kwargs
+
+
+def report(issue_number, node_id, item_id, freshness, lifecycle="Ready"):
+    return {
+        "result": "read_only_preflight_complete",
+        "project_schema_fingerprint": "a" * 64,
+        "execution_authorized": False,
+        "malformed_draft_count": 0,
+        "duplicate_project_pointer_count": 0,
+        "missing_lifecycle_count": 0,
+        "invalid_lifecycle_count": 0,
+        "source_issue_unavailable_count": 0,
+        "lifecycle_conflict_count": 0,
+        "canonical_pointer_card_count": 1,
+        "ledger_observations": [{
+            "issue_number": issue_number,
+            "canonical_issue_node_id_sha256": digest(node_id),
+            "project_item_id_sha256": digest(item_id),
+            "issue_freshness_sha256": freshness,
+            "lifecycle": lifecycle,
+        }],
+    }
+
+
+class LedgerReconciliationTests(unittest.TestCase):
+    def setUp(self):
+        self.node_id = "I_kwDOExample"
+        self.item_id = "PVTI_example"
+        self.freshness = "b" * 64
+        self.project = {
+            "title": "Humshri Development", "closed": False,
+            "public": False, "viewerCanUpdate": True,
+        }
+        self.items = [{
+            "id": self.item_id,
+            "content": {
+                "__typename": "DraftIssue",
+                "body": "humshri_dispatch_schema=1\nsource_issue=RelictSNG/Humshri-GPT#45",
+            },
+            "fieldValues": {"nodes": [{
+                "name": "Ready", "field": {"name": "Lifecycle"},
+            }]},
+        }]
+        self.issue = {
+            "state": "open", "node_id": self.node_id,
+            "issue_freshness_sha256": self.freshness,
+        }
+        self.expected = report(45, self.node_id, self.item_id, self.freshness)
+
+    def plan(self, *, items=None, project_report=None, issue=None):
+        return build_reconciliation_plan(
+            self.project, self.items if items is None else items,
+            lambda _number: self.issue if issue is None else issue,
+            self.expected if project_report is None else project_report,
+            "a" * 64, "2027-01-01T00:00:00Z", LedgerModule,
+        )
+
+    def test_exact_verified_snapshot_builds_one_observation(self):
+        entries = self.plan()
+        self.assertEqual(len(entries), 1)
+        self.assertEqual(entries[0]["canonical_issue_node_id"], self.node_id)
+        self.assertEqual(entries[0]["project_item_id"], self.item_id)
+        self.assertEqual(entries[0]["last_lifecycle"], "Ready")
+
+    def test_issue_identity_mismatch_fails_closed(self):
+        wrong = dict(self.issue, node_id="I_kwDOOther")
+        with self.assertRaisesRegex(ReconcileError, "raw_project_observation"):
+            self.plan(issue=wrong)
+
+    def test_issue_freshness_mismatch_fails_closed(self):
+        wrong = dict(self.issue, issue_freshness_sha256="c" * 64)
+        with self.assertRaisesRegex(ReconcileError, "raw_project_observation"):
+            self.plan(issue=wrong)
+
+    def test_item_identity_mismatch_fails_closed(self):
+        changed = [dict(self.items[0], id="PVTI_other")]
+        with self.assertRaisesRegex(ReconcileError, "raw_project_observation"):
+            self.plan(items=changed)
+
+    def test_lifecycle_mismatch_fails_closed(self):
+        changed = [dict(self.items[0], fieldValues={"nodes": [{
+            "name": "Backlog", "field": {"name": "Lifecycle"},
+        }]})]
+        with self.assertRaisesRegex(ReconcileError, "raw_project_observation"):
+            self.plan(items=changed)
+
+    def test_duplicate_pointer_fails_closed(self):
+        duplicate = self.items + [dict(self.items[0], id="PVTI_second")]
+        with self.assertRaisesRegex(ReconcileError, "snapshot_observation_set_mismatch|duplicate_pointer"):
+            self.plan(items=duplicate)
+
+    def test_malformed_draft_pointer_fails_closed(self):
+        malformed = [dict(self.items[0], content={
+            "__typename": "DraftIssue", "body": "not-a-canonical-pointer",
+        })]
+        with self.assertRaisesRegex(ReconcileError, "project_pointer_malformed"):
+            self.plan(items=malformed)
+
+    def test_blocking_preflight_counters_prevent_any_observation(self):
+        blocked = dict(self.expected, duplicate_project_pointer_count=1)
+        with self.assertRaisesRegex(ReconcileError, "unreconciled_cards"):
+            self.plan(project_report=blocked)
+
+
+if __name__ == "__main__":
+    unittest.main()
