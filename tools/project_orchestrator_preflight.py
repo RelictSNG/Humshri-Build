@@ -210,12 +210,14 @@ def main() -> int:
 
     registry_path = os.environ.get("HUMSHRI_REGISTRY_SNAPSHOT_PATH", "")
     report_path = os.environ.get("HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH", "")
-    if not registry_path or not report_path:
+    ledger_path = os.environ.get("HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH", "")
+    if not registry_path or not report_path or not ledger_path:
         raise SystemExit("PROJECT_ORCHESTRATOR_INPUT_PATH_MISSING")
     try:
         registry = json.loads(Path(registry_path).read_text(encoding="utf-8"))
         project = json.loads(Path(report_path).read_text(encoding="utf-8"))
-        report = build_orchestrator_report(registry, project)
+        ledger = json.loads(Path(ledger_path).read_text(encoding="utf-8"))
+        report = build_orchestrator_report(registry, project, ledger)
     except (OSError, UnicodeError, ValueError, DispatcherPreflightError, json.JSONDecodeError):
         print(json.dumps({
             "result": "blocked",
