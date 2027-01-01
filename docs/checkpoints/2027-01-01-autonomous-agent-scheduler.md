@@ -18,3 +18,7 @@ Add a scheduled poll every 15 minutes (UTC) to `.github/workflows/public-agent-p
 
 ## Validation
 The previously enabled production workflow run `53179859806` passed all pre-queue checks and exited successfully with no eligible task. The schedule trigger must be statically audited and its first scheduled execution observed before claiming scheduled autonomy is confirmed.
+
+
+## Test-contract finding
+The offline fixture was triggered by the workflow change and failed in its static contract test because `tools/ci/test_public_agent_pipeline.py` explicitly asserted that the live pipeline must not contain a schedule. This is an obsolete guard, not a runtime safety failure. Update that test to require the new 15-minute schedule and allow the `schedule` event only in the already-gated agent job. Re-run the offline fixture and security audit before treating scheduled autonomy as validated.
