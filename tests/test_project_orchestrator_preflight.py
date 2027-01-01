@@ -208,6 +208,44 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         self.assertEqual(report["wave_sizes"], [2])
         self.assertEqual(report["scheduled_count"], 2)
 
+    def test_stale_issue_freshness_blocks_scheduling(self):
+        ledger = ledger_report()
+        ledger["entries"][0]["issue_freshness_sha256"] = "9" * 64
+        report = build_orchestrator_report(registry_snapshot(), project_report(), ledger)
+        self.assertFalse(report["ledger_gate_open"])
+        self.assertEqual(report["ledger_match_count"], 0)
+        self.assertEqual(report["ledger_blocked_count"], 1)
+        self.assertEqual(report["scheduled_count"], 0)
+
+    def test_project_item_identity_remap_blocks_scheduling(self):
+        ledger = ledger_report()
+        ledger["entries"][0]["project_item_id_sha256"] = "8" * 64
+        report = build_orchestrator_report(registry_snapshot(), project_report(), ledger)
+        self.assertFalse(report["ledger_gate_open"])
+        self.assertEqual(report["scheduled_count"], 0)
+
+    def test_missing_ledger_entry_blocks_scheduling(self):
+        ledger = ledger_report()
+        ledger["entries"] = []
+        ledger["entry_count"] = 0
+        report = build_orchestrator_report(registry_snapshot(), project_report(), ledger)
+        self.assertFalse(report["ledger_gate_open"])
+        self.assertEqual(report["ledger_blocked_count"], 1)
+        self.assertEqual(report["scheduled_count"], 0)
+
+    def test_schema_drift_in_ledger_attestation_fails_closed(self):
+        ledger = ledger_report()
+        ledger["schema_fingerprint"] = "6" * 64
+        with self.assertRaises(DispatcherPreflightError):
+            build_orchestrator_report(registry_snapshot(), project_report(), ledger)
+
+    def test_blocked_ledger_outcome_never_schedules(self):
+        ledger = ledger_report()
+        ledger["entries"][0]["outcome"] = "blocked"
+        report = build_orchestrator_report(registry_snapshot(), project_report(), ledger)
+        self.assertFalse(report["ledger_gate_open"])
+        self.assertEqual(report["scheduled_count"], 0)
+
     def test_untrusted_or_incomplete_project_report_fails_closed(self):
         state = project_report()
         state["project_private"] = False
