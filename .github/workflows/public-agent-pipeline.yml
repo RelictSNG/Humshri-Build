@@ -522,7 +522,9 @@ jobs:
           echo "lease_acquired=false" >> "$GITHUB_OUTPUT"
           if ! (cd "$GITHUB_WORKSPACE" && python3 -m tools.project_dispatch_registry_diagnostic) > "$STATE_DIR/lease-registry-snapshot.json"; then
             reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "registry_revalidation_error"))' "$STATE_DIR/lease-registry-snapshot.json" 2>/dev/null || echo registry_revalidation_report_invalid)"
-            echo "::error::Fresh canonical registry revalidation failed ($reason); lease acquisition withheld."
+            printf 'LEASE_REGISTRY_FAILURE=%s\n' "$reason"
+            printf 'Final lease registry revalidation blocked: %s\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Fresh canonical registry revalidation failed; lease acquisition withheld."
             exit 1
           fi
           if ! (cd "$GITHUB_WORKSPACE" && python3 -m tools.project_dispatcher_preflight) > "$STATE_DIR/lease-project-preflight.json"; then
