@@ -354,6 +354,7 @@ jobs:
         timeout-minutes: 5
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
           HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
           HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/registry-snapshot.json
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
