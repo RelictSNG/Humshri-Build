@@ -6,7 +6,7 @@ from tools.projects_v2 import parse_source_issue_pointer
 
 
 def snapshot():
-    return {"schema_version": 1, "source_commit_sha": "6d21cf5bd00e4887dc9c259d273c039a0d9ee09c",
+    return {"schema_version": 1, "source_commit_sha": "2f7b7c6db3acad37ec2b1d31182d2b6f67e0b17a",
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40, "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
         "registry_blob_sha": "b" * 40, "eligible_task_count": 1,
