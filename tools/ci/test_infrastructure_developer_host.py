@@ -206,6 +206,17 @@ class PhaseTraceTests(unittest.TestCase):
             "HOST_PHASE_START=temporary_workspace_cleanup\nHOST_PHASE_OK=temporary_workspace_cleanup\n",
         )
 
+    def test_temporary_workspace_preserves_host_boundary_diagnostic(self):
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaises(HostBoundaryError) as caught:
+            with _temporary_workspace(prefix="humshri-test-"):
+                raise HostBoundaryError(
+                    "safe test failure",
+                    safe_diagnostic_code="infra_test_failure",
+                )
+        self.assertEqual(caught.exception.safe_diagnostic_code, "infra_test_failure")
+        self.assertIn("HOST_PHASE_OK=temporary_workspace_cleanup", output.getvalue())
+
     def test_temporary_workspace_cleanup_failure_is_sanitized(self):
         class BrokenTemporaryDirectory:
             name = "/tmp/unused-test-path"
