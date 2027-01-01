@@ -43,7 +43,7 @@ _TRACE_PHASES = frozenset({
     "sandbox_worker_pin", "reviewer_runtime_pin", "source_staging",
     "developer_request_sandbox", "developer_inference", "developer_response_sandbox",
     "candidate_snapshot_sandbox", "candidate_test_suite", "reviewer_input_sandbox",
-    "reviewer_inference", "reviewer_result_sandbox", "attestor_sandbox",
+    "reviewer_inference", "reviewer_result_sandbox", "reviewer_input_validation",\n    "reviewer_result_validation", "reviewer_gate", "attestor_sandbox",
     "draft_publisher_sandbox", "proposal_pipeline",
 })
 
