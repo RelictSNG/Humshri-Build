@@ -64,3 +64,12 @@
 - Triggered another push run with a whitespace-only valid JSON request touch. Trigger commit: `1a95216941fd6872a554157f22ae5a98c262877b`.
 - New pipeline run #53184710602 (run number 166) has started; at checkpoint time its gate job was still in progress. No claim yet that Project Ready passed, lease was acquired, or Planner/Developer started.
 - Prior run #53184524006 ended failure at Project Ready preflight. No lease, model inference, application candidate, source change, or PR was produced.
+
+
+## Follow-up 3 — Project Ready lifecycle gate (2027-01-01)
+
+- Run #53184710602 (pipeline run 166) passed the previously failing canonical registry snapshot and Project lifecycle preflight. Both workflow jobs completed successfully, but the gate intentionally returned `project_ready=false`; all lease, Planner, Developer, test, review and PR stages were skipped.
+- The issue API currently reports HUM-045 / Issue #45 with Project status `Backlog`. The dispatcher requires a matching canonical Project card in Lifecycle `Ready` before leasing work. This is a separate human-controlled readiness state from the registry's `status=ready` and the issue labels.
+- No available connected GitHub action in this session can safely mutate the user's Projects v2 Lifecycle field; the pipeline's Project preflight is explicitly read-only. Do not bypass this gate or fabricate a lease.
+- Required external unblock: set the Project card for `RelictSNG/Humshri-GPT#45` in the private `Humshri Development` Project to Lifecycle `Ready`. Once done, the scheduled pipeline (UTC minutes 07/22/37/52) or a request-file push will re-evaluate and may acquire the task-bound lease.
+- Current state: control-plane fixes committed; HUM-045 remains first task; no Planner/Developer execution, no application source change, no PR, no APK. No physical test requested yet.
