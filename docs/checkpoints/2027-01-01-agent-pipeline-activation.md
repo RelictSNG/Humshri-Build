@@ -39,3 +39,9 @@
 - No PR merge/close and no physical-test claims.
 - The isolated infrastructure Planner remains disabled and its zero-cost request flag remains false.
 - Preserve task eligibility, lease, Project Ready, source validation, cost, and physical-device gates.
+
+
+## Additional $0 safety check
+- The active runtime is pinned to `@cf/ibm-granite/granite-4.0-h-micro` for Planner/Reviewer and `@cf/zai-org/glm-4.7-flash` for Developer. The runtime has an allowlist and no paid fallback.
+- Cloudflare documents a 10,000-neuron daily free allocation; usage beyond it is billed on Workers Paid. Therefore the repository boolean is an owner attestation, not independent proof of account billing mode.
+- A read-only Cloudflare credential/model-schema preflight exists. It calls only token verification and model-schema GET endpoints; it explicitly performs zero inference and consumes zero neurons. Run this before enabling any inference work.
