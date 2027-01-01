@@ -125,11 +125,26 @@ jobs:
             exit "$status"
           fi
 
+      - name: Build private Project ledger attestation (read-only)
+        if: steps.request.outputs.enabled == 'true'
+        working-directory: private-source
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/project-preflight.json
+          PYTHONPATH: ${{ github.workspace }}/private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          fingerprint="$(python3 -c 'import json,os; print(json.load(open(os.environ["PROJECT_PREFLIGHT_REPORT_PATH"], encoding="utf-8"))["project_schema_fingerprint"])')"
+          EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation | tee "$RUNNER_TEMP/ledger-attestation.json"
+          cat "$RUNNER_TEMP/ledger-attestation.json" >> "$GITHUB_STEP_SUMMARY"
+
       - name: Build sanitized agent schedule (read-only)
         if: steps.request.outputs.enabled == 'true'
         env:
           HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/registry-snapshot.json
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/project-preflight.json
+          HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/ledger-attestation.json
         shell: bash
         run: |
           set -euo pipefail
