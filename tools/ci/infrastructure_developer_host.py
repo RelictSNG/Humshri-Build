@@ -47,6 +47,8 @@ _TRACE_PHASES = frozenset({
     "reviewer_result_validation", "reviewer_gate", "attestor_sandbox",
     "sandbox_envelope_encode", "sandbox_worker_execute", "sandbox_output_capture",
     "sandbox_returncode_check", "sandbox_output_decode", "sandbox_output_validation",
+    "sandbox_failure_envelope_classification", "sandbox_worker_diagnostic_rejection",
+    "temporary_workspace_cleanup",
     "draft_publisher_sandbox", "proposal_pipeline",
 })
 
@@ -58,6 +60,23 @@ def _trace_phase(name: str, operation: Callable[[], Any]) -> Any:
     result = operation()
     print(f"HOST_PHASE_OK={label}", flush=True)
     return result
+
+
+@contextmanager
+def _temporary_workspace(*, prefix: str):
+    workspace = tempfile.TemporaryDirectory(prefix=prefix)
+    try:
+        yield workspace.name
+    finally:
+        print("HOST_PHASE_START=temporary_workspace_cleanup", flush=True)
+        try:
+            workspace.cleanup()
+        except Exception as exc:
+            raise HostBoundaryError(
+                "temporary workspace cleanup failed",
+                safe_diagnostic_code="temporary_workspace_cleanup_failed",
+            ) from exc
+        print("HOST_PHASE_OK=temporary_workspace_cleanup", flush=True)
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -282,11 +301,17 @@ def run_sandbox_phase(
                 except HostBoundaryError:
                     worker_failure = None
                 print("HOST_PHASE_OK=sandbox_failure_envelope_parse", flush=True)
-                if (isinstance(worker_failure, dict)
-                        and set(worker_failure) == {"ok", "diagnostic_code"}
-                        and worker_failure.get("ok") is False
-                        and isinstance(worker_failure.get("diagnostic_code"), str)
-                        and re.fullmatch(r"infra_[a-z0-9_]{1,48}", worker_failure["diagnostic_code"])):
+                print("HOST_PHASE_START=sandbox_failure_envelope_classification", flush=True)
+                is_worker_failure = (
+                    isinstance(worker_failure, dict)
+                    and set(worker_failure) == {"ok", "diagnostic_code"}
+                    and worker_failure.get("ok") is False
+                    and isinstance(worker_failure.get("diagnostic_code"), str)
+                    and re.fullmatch(r"infra_[a-z0-9_]{1,48}", worker_failure["diagnostic_code"])
+                )
+                print("HOST_PHASE_OK=sandbox_failure_envelope_classification", flush=True)
+                if is_worker_failure:
+                    print("HOST_PHASE_START=sandbox_worker_diagnostic_rejection", flush=True)
                     raise HostBoundaryError(
                         "sandbox worker rejected the request (" + worker_failure["diagnostic_code"] + ")",
                         safe_diagnostic_code=worker_failure["diagnostic_code"],
@@ -1783,7 +1808,7 @@ def run_checked_out_source_pipeline(
             "sha256": hashlib.sha256(raw).hexdigest(), "size": len(raw), "commit_sha": source_sha,
         }
     reviewer_rows = list(runtime_rows.values())
-    with tempfile.TemporaryDirectory(prefix="humshri-infra-sandbox-") as temporary:
+    with _temporary_workspace(prefix="humshri-infra-sandbox-") as temporary:
         staged = Path(temporary) / "source"
         _trace_phase("source_staging", lambda: _stage_source_snapshot(reviewer_rows + [worker_row], staged))
         def sandbox(envelope):
