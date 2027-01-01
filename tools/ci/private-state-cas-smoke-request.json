@@ -1,5 +1,5 @@
 {
   "request_id": "private-cas-smoke-current-source-20270101",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "1e0dc9a9f770120c1044f2b2b1db73bd7e2df26c"
 }
