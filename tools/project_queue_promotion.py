@@ -1,8 +1,8 @@
 """Promote only the selected, fully validated queue item to Project Ready.
 
-This is a narrow trusted-runner mutation: it never adds/removes cards and never
-promotes an item unless the canonical issue, registry manifest, dependencies,
-Project identity, unique pointer and current lifecycle all reconcile.
+This is a narrow trusted-runner mutation: it may create one missing canonical
+pointer and promote only the selected item after the issue, registry manifest,
+dependencies, Project identity and pointer uniqueness all reconcile.
 """
 from __future__ import annotations
 
@@ -62,9 +62,11 @@ def promote_selected_issue(projects_token: str, source_token: str,
                 canonical_pointer_count += 1
             if parsed_pointer == pointer:
                 matches.append(item)
+    created_projection = False
     if len(matches) == 0:
         task_id = eligible[0]["task_id"]
         client.add_draft_projection(project["id"], task_id, pointer)
+        created_projection = True
         matches = []
         for item in client.list_project_items(project["id"]):
             content = item.get("content")
@@ -106,7 +108,7 @@ def promote_selected_issue(projects_token: str, source_token: str,
     status = lifecycle_value.get("name") if isinstance(lifecycle_value, dict) else None
     if status == "Ready":
         return "already_ready"
-    if status != "Backlog":
+    if status != "Backlog" and not (created_projection and status is None):
         raise GitHubProjectsError("project_card_not_in_promotable_backlog")
     if not isinstance(item.get("id"), str):
         raise GitHubProjectsError("project_item_id_missing")
