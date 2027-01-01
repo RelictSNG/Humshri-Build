@@ -234,11 +234,23 @@ def build_exact_ledger_snapshot(
     if len(existing_by_issue) != len(current["entries"]) or len(existing_by_item) != len(current["entries"]):
         raise ReconcileError("stored_project_ledger_identity_collision")
 
-    for issue_id, new_entry in expected_by_issue.items():
+    for issue_id, new_entry in list(expected_by_issue.items()):
         previous = existing_by_issue.get(issue_id)
         if previous is not None and previous["project_item_id"] != new_entry["project_item_id"]:
             if previous["project_item_id"] in project_item_ids:
                 raise ReconcileError("old_project_item_identity_still_present")
+        elif (
+            previous is not None
+            and previous["project_item_id"] == new_entry["project_item_id"]
+            and previous["idempotency_key"] == new_entry["idempotency_key"]
+            and previous["issue_freshness_sha256"] == new_entry["issue_freshness_sha256"]
+            and previous["last_lifecycle"] == new_entry["last_lifecycle"]
+            and previous["outcome"] in {"observed", "unchanged"}
+        ):
+            stable = dict(new_entry)
+            stable["last_synced_at"] = previous["last_synced_at"]
+            stable["outcome"] = "unchanged"
+            expected_by_issue[issue_id] = stable
         item_owner = existing_by_item.get(new_entry["project_item_id"])
         if item_owner is not None and item_owner["canonical_issue_node_id"] != issue_id:
             raise ReconcileError("project_item_identity_remap_rejected")
