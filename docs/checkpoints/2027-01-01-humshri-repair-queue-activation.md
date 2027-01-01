@@ -43,3 +43,14 @@
 - Lease acquisition, Planner, Developer, candidate packaging/tests/review, attestation, and Draft PR publication were all skipped. No application source changes occurred.
 - This is not a queued/running agent. The immediate blocker is Project Registry snapshot generation, not the Android build or PiP code.
 - The workflow's public-safe logs do not expose the private module's exception/output (stdout is redirected to a private runner file); diagnose the private registry module and its Project API/ledger prerequisites before retrying. Do not bypass the Project Ready gate or manufacture an attestation.
+
+
+## Follow-up — Project Ready gate root cause and correction (2027-01-01)
+
+- Inspected workflow run #53184032930. Queue selected one registry-approved task, but agent job stopped before lease/Planner/Developer at the canonical Project registry snapshot step.
+- Root cause confirmed from source: `tools.agent_runtime.project_dispatch_registry.main()` requires environment variable `EXPECTED_PRIVATE_SOURCE_SHA` to validate the trusted private checkout SHA. The workflow's Project Ready step passed `HUMSHRI_SOURCE_READ_TOKEN` and Projects token but omitted `EXPECTED_PRIVATE_SOURCE_SHA`; therefore the registry snapshot returned its fail-closed blocked result.
+- Corrected `.github/workflows/public-agent-pipeline.yml` on main: Project Ready step now passes `EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}`.
+- Workflow fix commit: `be00636b276c488eb2650c489ffe521d6ae65d16`.
+- Retriggered the push-filtered workflow by a whitespace-only valid JSON update to `tools/ci/public-agent-pipeline-request.json`; trigger commit `4df4897c05373084f8ccecd0cd3e1b5dea2d11f2`.
+- At checkpoint time, the GitHub commit-run lookup had not yet returned the new push run. Next scheduled run is the next quarter-hour schedule. Do not claim agent execution until jobs confirm lease acquisition and Planner start.
+- No application source files changed; no candidate generated; no PR created; no physical-device request.
