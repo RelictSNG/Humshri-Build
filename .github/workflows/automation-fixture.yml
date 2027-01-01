@@ -12,6 +12,7 @@ on:
       - ".github/workflows/manual-agent-no-write-preflight.yml"
       - ".github/workflows/private-state-cas-lease-smoke.yml"
       - ".github/workflows/lease-v2-workflow-finalizer.yml"
+      - ".github/workflows/lease-v2-finalizer-dispatcher.yml"
       - "tools/ci/automation-fixture-request.json"
       - "tools/ci/public-agent-pipeline-request.json"
       - "tools/ci/control-plane-validation-request.json"

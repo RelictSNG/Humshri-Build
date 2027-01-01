@@ -1,0 +1,154 @@
+name: Humshri Lease v2 one-shot finalizer dispatcher
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/lease-v2-finalizer-request.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: humshri-lease-v2-finalizer-dispatcher
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+    outputs:
+      enabled: ${{ steps.request.outputs.enabled }}
+      request_id: ${{ steps.request.outputs.request_id }}
+    steps:
+      - name: Checkout trusted Build request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - name: Validate request and exact private source pin
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          request = json.loads(Path("tools/ci/lease-v2-finalizer-request.json").read_text(encoding="utf-8"))
+          if not isinstance(request, dict) or set(request) != {"request_id", "enabled", "private_source_sha"}:
+              raise SystemExit("FINALIZER_REQUEST_SCHEMA_INVALID")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"lease-v2-finalizer-[0-9]{8}-[0-9]{3}", request["request_id"]):
+              raise SystemExit("FINALIZER_REQUEST_ID_INVALID")
+          if type(request["enabled"]) is not bool:
+              raise SystemExit("FINALIZER_REQUEST_FLAG_INVALID")
+          workflow = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
+          pins = re.findall(r"^\s*ref:\s*([0-9a-f]{40})\s*$", workflow, re.MULTILINE)
+          if len(pins) != 1 or request["private_source_sha"] != pins[0]:
+              raise SystemExit("FINALIZER_SOURCE_PIN_MISMATCH")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write("enabled=" + ("true" if request["enabled"] else "false") + "\n")
+              output.write("request_id=" + request["request_id"] + "\n")
+          print("Finalizer request enabled." if request["enabled"] else "Finalizer request disabled; no dispatch.")
+          PY
+
+  dispatch:
+    needs: validate
+    if: needs.validate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: write
+      contents: read
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      REQUEST_ID: ${{ needs.validate.outputs.request_id }}
+      WORKFLOW_ID: "473834716"
+    steps:
+      - name: Enable only an inactivity-disabled finalizer, dispatch, and await completion
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, time, urllib.error, urllib.request
+
+          repo = "RelictSNG/Humshri-Build"
+          workflow_id = os.environ["WORKFLOW_ID"]
+          token = os.environ["GITHUB_TOKEN"]
+          api = os.environ.get("GITHUB_API_URL", "https://api.github.com").rstrip("/")
+
+          def request(method, path, payload=None):
+              data = None if payload is None else json.dumps(payload, separators=(",", ":")).encode("utf-8")
+              req = urllib.request.Request(
+                  api + path,
+                  data=data,
+                  method=method,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": "Bearer " + token,
+                      "Content-Type": "application/json",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "User-Agent": "Humshri-LeaseV2-Finalizer-Dispatcher/1.0",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=20) as response:
+                      raw = response.read(1024 * 1024)
+                      return None if not raw else json.loads(raw.decode("utf-8"))
+              except urllib.error.HTTPError as exc:
+                  exc.close()
+                  raise RuntimeError("GITHUB_API_" + str(exc.code)) from None
+              except (urllib.error.URLError, TimeoutError):
+                  raise RuntimeError("GITHUB_API_TRANSPORT_ERROR") from None
+
+          path = f"/repos/{repo}/actions/workflows/{workflow_id}"
+          workflow = request("GET", path)
+          state = workflow.get("state") if isinstance(workflow, dict) else None
+          if state == "disabled_inactivity":
+              request("PUT", path + "/enable")
+              workflow = request("GET", path)
+              state = workflow.get("state") if isinstance(workflow, dict) else None
+          if state != "active":
+              raise SystemExit("FINALIZER_WORKFLOW_NOT_ACTIVE_" + str(state))
+
+          dispatched = request(
+              "POST",
+              path + "/dispatches",
+              {"ref": "main", "inputs": {"request_id": os.environ["REQUEST_ID"]}},
+          )
+          run_id = dispatched.get("workflow_run_id") if isinstance(dispatched, dict) else None
+          if type(run_id) is not int or run_id < 1:
+              raise SystemExit("FINALIZER_DISPATCH_RUN_ID_MISSING")
+
+          run_path = f"/repos/{repo}/actions/runs/{run_id}"
+          run = None
+          for _ in range(60):
+              run = request("GET", run_path)
+              if run.get("workflow_id") != int(workflow_id) or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main":
+                  raise SystemExit("FINALIZER_DISPATCH_RUN_IDENTITY_MISMATCH")
+              if run.get("status") == "completed":
+                  break
+              time.sleep(5)
+          else:
+              raise SystemExit("FINALIZER_DISPATCH_RUN_TIMEOUT")
+
+          if run.get("conclusion") != "success":
+              raise SystemExit("FINALIZER_DISPATCH_RUN_" + str(run.get("conclusion")))
+
+          jobs = request("GET", run_path + "/jobs?per_page=20")
+          finalize_jobs = [job for job in jobs.get("jobs", []) if job.get("name") == "finalize"]
+          if len(finalize_jobs) != 1 or finalize_jobs[0].get("conclusion") != "success":
+              raise SystemExit("FINALIZER_JOB_NOT_SUCCESSFUL")
+
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              summary.write("## Lease v2 finalizer dispatch\n\n")
+              summary.write("- Request: " + os.environ["REQUEST_ID"] + "\n")
+              summary.write("- Workflow run: " + str(run_id) + "\n")
+              summary.write("- Workflow state: " + str(state) + "\n")
+              summary.write("- Conclusion: success\n")
+          print("FINALIZER_DISPATCH_RUN_ID=" + str(run_id))
+          print("FINALIZER_DISPATCH_CONCLUSION=success")
+          PY

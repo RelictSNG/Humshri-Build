@@ -28,10 +28,11 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
-    def test_lease_finalizer_push_dispatcher_is_removed_until_safe_workflow_call(self):
+    def test_private_finalizer_invocation_remains_schedule_or_workflow_dispatch(self):
         self.assertFalse(Path(".github/workflows/lease-v2-finalizer-push-dispatch.yml").exists())
         finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch:", finalizer)
+        self.assertNotIn("push:", finalizer)
 
     def test_finalizer_one_shot_request_is_disabled_and_exactly_pinned(self):
         request = json.loads(Path("tools/ci/lease-v2-finalizer-request.json").read_text(encoding="utf-8"))
@@ -41,8 +42,15 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(request["request_id"], r"^lease-v2-finalizer-[0-9]{8}-[0-9]{3}$")
         self.assertEqual(request["private_source_sha"], pipeline["source_sha"])
         finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
-        self.assertIn('"tools/ci/lease-v2-finalizer-request.json"', finalizer)
-        self.assertIn("steps.request.outputs.run_finalizer == 'true'", finalizer)
+        dispatcher = Path(".github/workflows/lease-v2-finalizer-dispatcher.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_dispatch:", finalizer)
+        self.assertNotIn("push:", finalizer)
+        self.assertIn("actions: write", dispatcher)
+        self.assertIn('"tools/ci/lease-v2-finalizer-request.json"', dispatcher)
+        self.assertIn('WORKFLOW_ID: "473834716"', dispatcher)
+        self.assertIn("disabled_inactivity", dispatcher)
+        self.assertIn("/dispatches", dispatcher)
+        self.assertIn("FINALIZER_DISPATCH_RUN_ID=", dispatcher)
 
     def test_execution_request_requires_explicit_boolean_and_fails_closed(self):
         base = {
