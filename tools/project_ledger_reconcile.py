@@ -137,8 +137,14 @@ def build_reconciliation_plan(
         "ready_issue_identity_blocked_count", "closed_issue_not_done_count",
         "open_issue_marked_done_count", "lifecycle_conflict_count",
     )
-    if any(type(project_report.get(key)) is not int or project_report[key] != 0 for key in blocking_counts):
-        raise ReconcileError("project_snapshot_has_unreconciled_cards")
+    blocked = []
+    for key in blocking_counts:
+        value = project_report.get(key)
+        if type(value) is not int or value != 0:
+            safe_value = str(value) if type(value) is int else "invalid"
+            blocked.append(key.replace("_count", "") + "_" + safe_value)
+    if blocked:
+        raise ReconcileError("project_snapshot_blocked_" + "_".join(blocked)[:360])
     registry_count = project_report.get("registry_eligible_task_count")
     if (
         type(registry_count) is not int or registry_count < 1
