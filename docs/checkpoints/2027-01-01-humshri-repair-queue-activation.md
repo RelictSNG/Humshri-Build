@@ -138,3 +138,11 @@
 - Added fake-store tests for the public reconciler's bounded CAS wrapper: exact post-write readback is required after a write, and a fully matching `unchanged` snapshot performs zero CAS writes. This complements the pinned private-source CAS implementation tests and the public evidence-based identity-reconciliation tests.
 - Latest test commit: `703a8a6fb6867c25f5855556c49c15d14e7a9818`. The live pipeline trigger path includes the ledger test module and will run the entire offline suite before queue selection.
 - Awaiting the scheduled 19:37 UTC run; no result is assumed before Actions reports it.
+
+
+## Follow-up 11 — gate ledger writes on full registry identity proof (2027-01-01)
+
+- Tightened the reconciler so it cannot update the ledger merely because a Project snapshot is internally consistent. Before any CAS, it now requires every registry-eligible task to be present as a Ready/open Project candidate with manifest and canonical Issue identity validation counts equal to the registry eligible count, and zero blocked/closed/unavailable/duplicate/lifecycle-conflict counters.
+- Added a negative test proving a missing canonical Issue identity validation blocks ledger writes. This prevents a ledger update from masking a stale task manifest or issue identity; the later scheduler still independently rechecks the full gate.
+- Commits: `d6f0a780878cf254661e1258311527d4138b5a69` (strict readiness counters), `c83ab3ce873e1739df09e0d52d955d4a044ed944` (tests).
+- The 19:37 UTC scheduled run will now test this stricter path before any lease or model call.
