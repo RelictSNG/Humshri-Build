@@ -8,7 +8,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from tools.ci.infrastructure_draft_runner import (
-    DraftRunnerError, make_pinned_git_fetcher, run_exact_task_draft,
+    DraftRunnerError, _host_pipeline_diagnostic, make_pinned_git_fetcher, run_exact_task_draft,
 )
 
 
@@ -189,7 +189,7 @@ class DraftRunnerTests(unittest.TestCase):
             return {}
         with self.assertRaises(DraftRunnerError) as caught:
             self._invoke(host_override=host)
-        self.assertEqual(caught.exception.diagnostic_code, "host_pipeline_rejected")
+        self.assertEqual(caught.exception.diagnostic_code, "host_developer_call_limit")
 
     def test_reviewer_duplicate_inference_is_rejected(self):
         def host(task, plan, source_dir, source_sha, **kwargs):
@@ -198,7 +198,30 @@ class DraftRunnerTests(unittest.TestCase):
             return {}
         with self.assertRaises(DraftRunnerError) as caught:
             self._invoke(host_override=host)
-        self.assertEqual(caught.exception.diagnostic_code, "host_pipeline_rejected")
+        self.assertEqual(caught.exception.diagnostic_code, "host_reviewer_call_limit")
+
+    def test_host_diagnostic_mapping_preserves_only_bounded_code_owned_enums(self):
+        class SafeFailure(Exception):
+            safe_diagnostic_code = "candidate_test_registry_unknown"
+
+        class AdapterFailure(Exception):
+            diagnostic_code = "sandbox_candidate_invalid"
+
+        class UnsafeFailure(Exception):
+            safe_diagnostic_code = "private response token=secret"
+
+        self.assertEqual(
+            _host_pipeline_diagnostic(SafeFailure("private candidate text")),
+            "host_candidate_test_registry_unknown",
+        )
+        self.assertEqual(
+            _host_pipeline_diagnostic(AdapterFailure("raw provider content")),
+            "host_sandbox_candidate_invalid",
+        )
+        self.assertEqual(
+            _host_pipeline_diagnostic(UnsafeFailure("must never appear")),
+            "host_pipeline_rejected",
+        )
 
     def test_no_physical_gate_is_rejected_before_planner(self):
         task = dict(self.task)
