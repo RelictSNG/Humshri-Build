@@ -7,7 +7,18 @@ on:
       - automation/synthetic-lifecycle-20261226
     paths:
       - ".github/workflows/automation-fixture.yml"
+      - ".github/workflows/public-agent-pipeline.yml"
+      - ".github/workflows/private-control-plane-validation.yml"
+      - ".github/workflows/manual-agent-no-write-preflight.yml"
+      - ".github/workflows/private-state-cas-lease-smoke.yml"
       - "tools/ci/automation-fixture-request.json"
+      - "tools/ci/public-agent-pipeline-request.json"
+      - "tools/ci/control-plane-validation-request.json"
+      - "tools/ci/planner-only-preflight-request.json"
+      - "tools/ci/public-queue-dry-run-request.json"
+      - "tools/ci/private-state-cas-smoke-request.json"
+      - "tools/ci/private_state_cas_lease_smoke.py"
+      - "tools/ci/test_public_agent_pipeline.py"
   workflow_dispatch:
 
 permissions:
