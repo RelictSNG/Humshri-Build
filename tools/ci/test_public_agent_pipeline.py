@@ -591,5 +591,36 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('"discovery_selected_over_byte_budget"', workflow)
 
 
+    def test_live_synthetic_lease_smoke_covers_real_cas_and_full_prepublication_lifecycle(self):
+        request = json.loads(Path("tools/ci/private-state-cas-smoke-request.json").read_text(encoding="utf-8"))
+        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+        smoke = Path("tools/ci/private_state_cas_lease_smoke.py").read_text(encoding="utf-8")
+        workflow = Path(".github/workflows/private-state-cas-lease-smoke.yml").read_text(encoding="utf-8")
+        self.assertIs(request["enabled"], True)
+        self.assertEqual(request["source_sha"], pipeline["source_sha"])
+        self.assertIn('ISSUE_NUMBER = 2147483647', smoke)
+        self.assertIn('SOURCE_SHA = "' + pipeline["source_sha"] + '"', smoke)
+        for marker in (
+            "CAS_ACQUIRE=PASS",
+            "CAS_RENEW=PASS",
+            "CAS_STALE_WRITE_REJECTED=PASS",
+            "CAS_PATCH_PROPOSED=PASS",
+            "CAS_TESTED=PASS",
+            "CAS_REVIEWED=PASS",
+            "SYNTHETIC_LEASE_CLEANUP=PASS",
+            "CANONICAL_TASKS_TOUCHED=0",
+            "PROJECT_MUTATIONS=0",
+            "MODEL_REQUESTS=0",
+            "APPLICATION_FILES_CHANGED=0",
+        ):
+            with self.subTest(marker=marker):
+                self.assertIn(marker, smoke)
+        self.assertIn("delete_exact_record(", smoke)
+        self.assertIn("observed_sha is not None", smoke)
+        self.assertIn("SYNTHETIC_LEASE_PATH_ALREADY_EXISTS; refusing to overwrite", smoke)
+        self.assertIn("private_state_cas_lease_smoke.py", workflow)
+        self.assertIn("persist-credentials: false", workflow)
+
+
 if __name__ == "__main__":
     unittest.main()
