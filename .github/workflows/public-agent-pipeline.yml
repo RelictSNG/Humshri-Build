@@ -362,8 +362,8 @@ jobs:
           echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One registry-approved task selected; private task metadata withheld."
 
-      - name: Verify and reconcile canonical Project Ready gate
-        id: project_gate
+      - name: Verify canonical Project Ready card and read-only state
+        id: project_preflight
         if: steps.queue.outputs.task_ready == 'true'
         timeout-minutes: 5
         env:
@@ -373,13 +373,9 @@ jobs:
           HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/registry-snapshot.json
           HUMSHRI_SELECTED_ISSUE_PATH: ${{ runner.temp }}/humshri-private-state/issue_number
           HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
-          HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/ledger-attestation.json
-          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
-          HUMSHRI_PRIVATE_SOURCE_PATH: private-source
         shell: bash
         run: |
           set -euo pipefail
-          echo "project_ready=false" >> "$GITHUB_OUTPUT"
           if ! (cd private-source && python3 -m tools.agent_runtime.project_dispatch_registry) > "$STATE_DIR/registry-snapshot.json"; then
             echo "::error::Canonical Project registry snapshot failed; no lease or model stage ran."
             exit 1
@@ -394,19 +390,47 @@ jobs:
             echo "::error::Read-only Project lifecycle preflight failed; no lease or model stage ran."
             exit 1
           fi
-          fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/project-preflight.json")"
+          echo "Read-only Project and source-Issue preflight completed; private ledger remains unchanged."
+
+      - name: Reconcile private Project ledger with exact CAS snapshot
+        id: ledger_reconcile
+        if: steps.queue.outputs.task_ready == 'true'
+        timeout-minutes: 5
+        env:
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
+          HUMSHRI_PRIVATE_SOURCE_PATH: private-source
+        shell: bash
+        run: |
+          set -euo pipefail
           if ! python3 -m tools.project_ledger_reconcile > "$STATE_DIR/ledger-reconcile.json"; then
             reason="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("reason", "ledger_reconcile_error"))' "$STATE_DIR/ledger-reconcile.json" 2>/dev/null || echo ledger_reconcile_report_invalid)"
             echo "::error::Private Project ledger reconciliation failed ($reason); no lease or model stage ran."
             exit 1
           fi
           echo "Verified current Project observations reconciled to the private CAS ledger."
+
+      - name: Attest private Project ledger and schedule task
+        id: project_gate
+        if: steps.queue.outputs.task_ready == 'true' && steps.ledger_reconcile.outcome == 'success'
+        timeout-minutes: 5
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/registry-snapshot.json
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/project-preflight.json
+          HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/ledger-attestation.json
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "project_ready=false" >> "$GITHUB_OUTPUT"
+          fingerprint="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8"))["project_schema_fingerprint"])' "$STATE_DIR/project-preflight.json")"
           if ! (cd private-source && EXPECTED_PROJECT_SCHEMA_FINGERPRINT="$fingerprint" python3 -m tools.agent_runtime.project_ledger_attestation) > "$STATE_DIR/ledger-attestation.json"; then
             echo "::error::Private Project ledger attestation failed; no lease or model stage ran."
             exit 1
           fi
           echo "Private ledger identity/freshness attestation completed; raw IDs were not exported."
-          
           if ! python3 -m tools.project_orchestrator_preflight > "$STATE_DIR/project-schedule.json"; then
             echo "::error::Project scheduler preflight failed; no lease or model stage ran."
             exit 1
@@ -418,16 +442,16 @@ jobs:
           if (not isinstance(report, dict)
                   or report.get("result") != "read_only_schedule_complete"
                   or report.get("execution_authorized") is not False
-                  or type(report.get("project_gate_open")) is not bool
+                  or type(report.get("project_gate_open") ) is not bool
                   or type(report.get("eligible_task_count")) is not int
                   or type(report.get("scheduled_count")) is not int
                   or type(report.get("blocked_count")) is not int
-              or type(report.get("ledger_gate_open")) is not bool
-              or type(report.get("ledger_match_count")) is not int
-              or type(report.get("ledger_blocked_count")) is not int
-              or type(report.get("ledger_observation_match_count")) is not int
-              or type(report.get("ledger_observation_blocked_count")) is not int
-              or type(report.get("ledger_entry_count")) is not int):
+                  or type(report.get("ledger_gate_open")) is not bool
+                  or type(report.get("ledger_match_count")) is not int
+                  or type(report.get("ledger_blocked_count")) is not int
+                  or type(report.get("ledger_observation_match_count")) is not int
+                  or type(report.get("ledger_observation_blocked_count")) is not int
+                  or type(report.get("ledger_entry_count")) is not int):
               raise SystemExit("PROJECT_SCHEDULER_REPORT_INVALID")
           ready = (
               report["project_gate_open"] is True
