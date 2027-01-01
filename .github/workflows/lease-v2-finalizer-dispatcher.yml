@@ -117,7 +117,7 @@ jobs:
           dispatched = request(
               "POST",
               path + "/dispatches",
-              {"ref": "main", "inputs": {"request_id": os.environ["REQUEST_ID"]}},
+              {"ref": "main", "inputs": {"request_id": os.environ["REQUEST_ID"]}, "return_run_details": True},
           )
           run_id = dispatched.get("workflow_run_id") if isinstance(dispatched, dict) else None
           if type(run_id) is not int or run_id < 1:

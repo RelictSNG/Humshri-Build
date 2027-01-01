@@ -49,6 +49,7 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertIn('"tools/ci/lease-v2-finalizer-request.json"', dispatcher)
         self.assertIn('WORKFLOW_ID: "473834716"', dispatcher)
         self.assertIn("disabled_inactivity", dispatcher)
+        self.assertIn('"return_run_details": True', dispatcher)
         self.assertIn("/dispatches", dispatcher)
         self.assertIn("FINALIZER_DISPATCH_RUN_ID=", dispatcher)
 
