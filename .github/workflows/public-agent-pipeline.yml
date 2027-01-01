@@ -429,6 +429,11 @@ jobs:
           GITHUB_RUN_ATTEMPT: ${{ github.run_attempt }}
           HUMSHRI_TARGET_REPOSITORY: RelictSNG/Humshri-GPT
           HUMSHRI_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          HUMSHRI_REGISTRY_SNAPSHOT_PATH: ${{ runner.temp }}/humshri-private-state/lease-registry-snapshot.json
+          HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH: ${{ runner.temp }}/humshri-private-state/lease-project-preflight.json
+          HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH: ${{ runner.temp }}/humshri-private-state/lease-ledger-attestation.json
           HUMSHRI_OUTPUT_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.out
           HUMSHRI_SUMMARY_PATH: ${{ runner.temp }}/humshri-private-state/lease-v2.summary
         working-directory: private-source
