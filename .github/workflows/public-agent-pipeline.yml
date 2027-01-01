@@ -319,6 +319,14 @@ jobs:
           python-version: "3.12"
           cache: ""
 
+      - name: Run trusted offline control-plane and Project reconciliation tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m compileall -q tools/ci tools/project_ledger_reconcile.py tools/project_queue_promotion.py tools/project_dispatcher_preflight.py tools/project_orchestrator_preflight.py
+          python3 -m unittest tools.ci.test_public_agent_pipeline
+          echo "Trusted offline control-plane tests passed; no network, secrets or model calls were used."
+
       - name: Select one canonical registry-approved task (read-only)
         id: queue
         timeout-minutes: 3
