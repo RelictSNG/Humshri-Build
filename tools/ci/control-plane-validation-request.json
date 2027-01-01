@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-private-main-workflow-allowlist-20270101-promotion",
+  "request_id": "validate-agent-structured-output-20270101-r2",
   "source_ref": "main",
   "expected_sha": "03d30043dcac99d7606e3fc8abec8caabdcb8693",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate Planner GLM multi-turn tool calls, Reviewer submit_review tool contract, and E2E fixtures; full offline suite only, no inference or writes.",
+  "reason": "Validate Planner GLM multi-turn tool calls, Reviewer submit_review tool contract, and E2E fixtures against synchronized public source pins; full offline suite only, no inference or writes.",
   "enabled": false
 }
