@@ -1,7 +1,7 @@
 import hashlib
 import unittest
 
-from tools.project_ledger_reconcile import ReconcileError, build_reconciliation_plan
+from tools.project_ledger_reconcile import ReconcileError, build_exact_ledger_snapshot, build_reconciliation_plan
 
 
 def digest(value):
@@ -68,6 +68,73 @@ class LedgerReconciliationTests(unittest.TestCase):
             self.expected if project_report is None else project_report,
             "a" * 64, "2027-01-01T00:00:00Z", LedgerModule,
         )
+
+    def _ledger(self, entries):
+        return {
+            "schema_version": 1, "repository": "RelictSNG/Humshri-GPT",
+            "project_number": 1, "schema_fingerprint": "a" * 64,
+            "entries": entries,
+        }
+
+    @staticmethod
+    def _validate(value):
+        return value
+
+    def _entry(self, issue_id, item_id):
+        return {
+            "canonical_issue_node_id": issue_id,
+            "project_item_id": item_id,
+            "idempotency_key": "1" * 64,
+            "issue_freshness_sha256": "2" * 64,
+            "last_lifecycle": "Ready",
+            "last_synced_at": "2027-01-01T00:00:00Z",
+            "outcome": "observed",
+        }
+
+    def test_rebinds_recreated_projection_only_when_old_item_is_absent(self):
+        old = self._entry("I_kwDOExample", "PVTI_old")
+        new = self._entry("I_kwDOExample", "PVTI_new")
+        result = build_exact_ledger_snapshot(
+            self._ledger([old]), [new], {"PVTI_new", "PVTI_unrelated"},
+            "a" * 64, self._validate,
+        )
+        self.assertEqual(result["entries"], [new])
+
+    def test_rejects_rebind_when_old_project_item_still_exists(self):
+        old = self._entry("I_kwDOExample", "PVTI_old")
+        new = self._entry("I_kwDOExample", "PVTI_new")
+        with self.assertRaisesRegex(ReconcileError, "old_project_item_identity_still_present"):
+            build_exact_ledger_snapshot(
+                self._ledger([old]), [new], {"PVTI_old", "PVTI_new"},
+                "a" * 64, self._validate,
+            )
+
+    def test_prunes_stale_ledger_entry_only_when_item_is_absent(self):
+        stale = self._entry("I_kwDOStale", "PVTI_removed")
+        current = self._entry("I_kwDOExample", "PVTI_current")
+        result = build_exact_ledger_snapshot(
+            self._ledger([stale]), [current], {"PVTI_current"},
+            "a" * 64, self._validate,
+        )
+        self.assertEqual(result["entries"], [current])
+
+    def test_rejects_pruning_when_stale_item_remains_in_project(self):
+        stale = self._entry("I_kwDOStale", "PVTI_present")
+        current = self._entry("I_kwDOExample", "PVTI_current")
+        with self.assertRaisesRegex(ReconcileError, "stale_ledger_item_still_present"):
+            build_exact_ledger_snapshot(
+                self._ledger([stale]), [current], {"PVTI_present", "PVTI_current"},
+                "a" * 64, self._validate,
+            )
+
+    def test_rejects_project_item_identity_reassignment_to_another_issue(self):
+        old = self._entry("I_kwDOOther", "PVTI_new")
+        new = self._entry("I_kwDOExample", "PVTI_new")
+        with self.assertRaisesRegex(ReconcileError, "project_item_identity_remap_rejected"):
+            build_exact_ledger_snapshot(
+                self._ledger([old]), [new], {"PVTI_new"},
+                "a" * 64, self._validate,
+            )
 
     def test_exact_verified_snapshot_builds_one_observation(self):
         entries = self.plan()
