@@ -18,6 +18,7 @@ from typing import Any
 
 from tools.projects_v2 import ProjectsV2Client, parse_source_issue_pointer
 from tools.project_dispatcher_preflight import PROJECT_NUMBER, PROJECT_OWNER, PROJECT_TITLE
+from tools.project_schema_fingerprint import build_project_schema_fingerprint
 
 SOURCE_REPOSITORY = "RelictSNG/Humshri-GPT"
 _LIFECYCLES = {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"}
@@ -105,6 +106,12 @@ def build_reconciliation_plan(
         raise ReconcileError("project_identity_or_write_access_invalid")
     if not isinstance(schema_fingerprint, str) or not _SHA256.fullmatch(schema_fingerprint):
         raise ReconcileError("project_schema_fingerprint_invalid")
+    try:
+        current_schema_fingerprint = build_project_schema_fingerprint(project)
+    except ValueError:
+        raise ReconcileError("current_project_schema_invalid") from None
+    if current_schema_fingerprint != schema_fingerprint:
+        raise ReconcileError("current_project_schema_changed_since_preflight")
     if (
         not isinstance(project_report, dict)
         or project_report.get("result") != "read_only_preflight_complete"
