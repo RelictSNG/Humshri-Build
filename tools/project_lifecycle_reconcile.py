@@ -49,8 +49,14 @@ def read_draft_pull_request(token: str) -> dict[str, Any]:
     try:
         with opener.open(request, timeout=15) as response:
             raw = response.read(128_001)
-    except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, OSError):
-        raise LifecycleReconcileError("known_validation_pr_unavailable") from None
+    except urllib.error.HTTPError as exc:
+        status = exc.code if type(exc.code) is int else 0
+        exc.close()
+        raise LifecycleReconcileError("known_validation_pr_http_" + str(status)) from None
+    except urllib.error.URLError:
+        raise LifecycleReconcileError("known_validation_pr_transport") from None
+    except (TimeoutError, OSError):
+        raise LifecycleReconcileError("known_validation_pr_io_error") from None
     if len(raw) > 128_000:
         raise LifecycleReconcileError("known_validation_pr_response_oversized")
     try:
