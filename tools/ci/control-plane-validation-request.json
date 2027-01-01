@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-humshri-developer-nested-entry-test-fix-20270102",
+  "request_id": "validate-humshri-developer-ignore-metadata-20270102",
   "source_ref": "main",
-  "expected_sha": "9cf13c0a57da07f16d5ea735af8b9257be8b33f1",
+  "expected_sha": "bd8f10de59c7f42bb6c805981653f118e5936c3b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private source after correcting the nested edit-entry diagnostic regression test; full offline suite only, no inference or writes.",
+  "reason": "Validate exact private source after Developer host parser was changed to consume only the validated edits array and ignore non-action metadata; full offline suite only, no inference or writes.",
   "enabled": false
 }

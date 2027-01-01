@@ -2,5 +2,5 @@
   "request_id": "planner-only-source-sync-20261231-497",
   "enabled": false,
   "mode": "planner_only_no_write",
-  "source_sha": "9cf13c0a57da07f16d5ea735af8b9257be8b33f1"
+  "source_sha": "bd8f10de59c7f42bb6c805981653f118e5936c3b"
 }
