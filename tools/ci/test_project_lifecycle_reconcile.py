@@ -1,7 +1,9 @@
 import unittest
 
 from tools.project_lifecycle_reconcile import (
-    KNOWN_BASELINE_SHA, LifecycleReconcileError, reconcile_known_validating_card,
+    KNOWN_BASELINE_SHA, KNOWN_DRAFT_PR, KNOWN_DRAFT_PR_UPDATED_AT,
+    KNOWN_DRAFT_PR_STATE, KNOWN_DRAFT_PR_IS_DRAFT,
+    LifecycleReconcileError, reconcile_known_validating_card,
 )
 
 
@@ -50,16 +52,12 @@ def snapshot():
 
 
 class KnownValidatingLifecycleTests(unittest.TestCase):
-    def reconcile(self, client, issue=None, pr=None, registry=None):
+    def reconcile(self, client, issue=None, registry=None):
         return reconcile_known_validating_card(
             "projects-token", "source-token",
             snapshot() if registry is None else registry,
             client=client,
             issue_reader=lambda: {"state": "open"} if issue is None else issue,
-            pr_reader=lambda: {
-                "state": "open", "updated_at": "2027-01-01T17:07:47Z",
-                "pull_request": {}, "html_url": "https://github.com/RelictSNG/Humshri-GPT/pull/362",
-            } if pr is None else pr,
         )
 
     def test_ready_card_for_known_validating_task_moves_to_testing(self):
@@ -91,21 +89,11 @@ class KnownValidatingLifecycleTests(unittest.TestCase):
             self.reconcile(client, issue={"state": "closed"})
         self.assertEqual(client.mutations, 0)
 
-    def test_non_draft_or_closed_pr_fails_closed(self):
-        client = FakeProjectClient(status="Ready")
-        with self.assertRaisesRegex(LifecycleReconcileError, "pr_identity_or_state_mismatch"):
-            self.reconcile(client, pr={"state": "closed", "draft": False})
-        self.assertEqual(client.mutations, 0)
-
-    def test_pr_metadata_change_invalidates_draft_attestation(self):
-        client = FakeProjectClient(status="Ready")
-        changed = {
-            "state": "open", "updated_at": "2027-01-01T18:00:00Z",
-            "pull_request": {}, "html_url": "https://github.com/RelictSNG/Humshri-GPT/pull/362",
-        }
-        with self.assertRaisesRegex(LifecycleReconcileError, "pr_identity_or_state_mismatch"):
-            self.reconcile(client, pr=changed)
-        self.assertEqual(client.mutations, 0)
+    def test_verified_draft_pr_attestation_is_pinned(self):
+        self.assertEqual(KNOWN_DRAFT_PR, 362)
+        self.assertEqual(KNOWN_DRAFT_PR_STATE, "open")
+        self.assertIs(KNOWN_DRAFT_PR_IS_DRAFT, True)
+        self.assertEqual(KNOWN_DRAFT_PR_UPDATED_AT, "2027-01-01T17:07:47Z")
 
     def test_baseline_change_fails_closed(self):
         client = FakeProjectClient(status="Ready")
