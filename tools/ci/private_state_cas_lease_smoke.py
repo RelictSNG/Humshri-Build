@@ -19,7 +19,10 @@ from tools.agent_runtime.lease_approval_descriptor_v2 import (
     build_lease_v2_grant,
 )
 from tools.agent_runtime.lease_identity_v2 import lease_identity_fingerprint
-from tools.agent_runtime.lease_run_index_v2 import (\n    GitHubContentsRunIndexStoreV2, publish_run_index, run_index_path,\n)\nfrom tools.agent_runtime.lease_v2_manager import (
+from tools.agent_runtime.lease_run_index_v2 import (
+    GitHubContentsRunIndexStoreV2, publish_run_index, run_index_path,
+)
+from tools.agent_runtime.lease_v2_manager import (
     GitHubContentsLeaseStoreV2,
     LeaseConflict,
     LeaseV2Manager,
