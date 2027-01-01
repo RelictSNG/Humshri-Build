@@ -63,6 +63,7 @@ class FakeClient:
     def add_draft_projection(self, _project_id, _title, _pointer):
         self.missing = False
         self.created = True
+        self.status = None
         return ("PVTI_created", True)
 
     def set_single_select(self, *_args, **_kwargs):
