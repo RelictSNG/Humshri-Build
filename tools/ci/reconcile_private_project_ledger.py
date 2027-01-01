@@ -119,6 +119,9 @@ def collect_observation(project: dict[str, Any], items: list[dict[str, Any]],
             raise RuntimeError("project_lifecycle_value_invalid")
 
         issue = read_issue(issue_number, source_token)
+        if ((issue["state"] == "open" and status in {"Done", "Release"})
+                or (issue["state"] == "closed" and status not in {"Done", "Release"})):
+            raise RuntimeError("project_lifecycle_issue_state_conflict")
         freshness_payload = {
             "issue_state": issue["state"],
             "issue_title": issue["title"],
