@@ -123,12 +123,15 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as directory:
             registry_path = Path(directory) / "registry.json"
             project_path = Path(directory) / "project.json"
+            ledger_path = Path(directory) / "ledger.json"
             registry_path.write_text(json.dumps(registry_snapshot()), encoding="utf-8")
             project_path.write_text(json.dumps(project_report()), encoding="utf-8")
+            ledger_path.write_text(json.dumps(ledger_report()), encoding="utf-8")
             environment = os.environ.copy()
             environment.pop("PYTHONPATH", None)
             environment["HUMSHRI_REGISTRY_SNAPSHOT_PATH"] = str(registry_path)
             environment["HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH"] = str(project_path)
+            environment["HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH"] = str(ledger_path)
             repository_root = Path(__file__).resolve().parents[1]
             result = subprocess.run(
                 [sys.executable, "-m", "tools.project_orchestrator_preflight"],
@@ -179,7 +182,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         second["worker_lane"] = "lane-abcdef012345"
         registry["eligible_tasks"].append(second)
         registry["eligible_task_count"] = 2
-        state = project_report()
+        state = project_report(issue_numbers=(47, 49))
         state["registry_eligible_task_count"] = 2
         state["ready_registry_candidate_count"] = 2
         state["ready_manifest_validated_count"] = 2
@@ -197,11 +200,11 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         second["worker_lane"] = "lane-abcdef012345"
         registry["eligible_tasks"].append(second)
         registry["eligible_task_count"] = 2
-        state = project_report()
+        state = project_report(issue_numbers=(47, 49))
         state["registry_eligible_task_count"] = 2
         state["ready_registry_candidate_count"] = 2
         state["ready_manifest_validated_count"] = 2
-        report = build_orchestrator_report(registry, state)
+        report = build_orchestrator_report(registry, state, ledger_report(issue_numbers=(47, 49)))
         self.assertEqual(report["wave_sizes"], [2])
         self.assertEqual(report["scheduled_count"], 2)
 
@@ -209,7 +212,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         state = project_report()
         state["project_private"] = False
         with self.assertRaises(DispatcherPreflightError):
-            build_orchestrator_report(registry_snapshot(), state)
+            build_orchestrator_report(registry_snapshot(), state, ledger_report())
 
     def test_invalid_fingerprint_fails_closed(self):
         registry = registry_snapshot()
