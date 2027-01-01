@@ -1,5 +1,7 @@
 """Offline tests for the trusted Infrastructure Developer host boundary."""
 import hashlib
+import io
+from contextlib import redirect_stdout
 import json
 import os
 import subprocess
@@ -28,6 +30,7 @@ from tools.ci.infrastructure_developer_host import (
     _git_blob_sha,
     select_candidate_test_registry,
     _CANDIDATE_TEST_REGISTRY,
+    _trace_phase,
 )
 
 IMAGE = "python:3.12-slim@sha256:" + "a" * 64
@@ -169,6 +172,37 @@ class SyntheticDryRunOrchestratorTests(unittest.TestCase):
         pipeline.assert_not_called()
 
 
+
+
+class PhaseTraceTests(unittest.TestCase):
+    def test_successful_phase_emits_only_fixed_markers(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            result = _trace_phase("developer_inference", lambda: "ok")
+        self.assertEqual(result, "ok")
+        self.assertEqual(
+            output.getvalue(),
+            "HOST_PHASE_START=developer_inference\nHOST_PHASE_OK=developer_inference\n",
+        )
+
+    def test_unknown_phase_name_is_not_logged(self):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            _trace_phase("private candidate path", lambda: None)
+        self.assertEqual(
+            output.getvalue(),
+            "HOST_PHASE_START=unknown\nHOST_PHASE_OK=unknown\n",
+        )
+        self.assertNotIn("private candidate path", output.getvalue())
+
+    def test_failed_phase_logs_no_exception_message(self):
+        output = io.StringIO()
+        def fail():
+            raise RuntimeError("private source token=secret")
+        with redirect_stdout(output), self.assertRaises(RuntimeError):
+            _trace_phase("source_staging", fail)
+        self.assertEqual(output.getvalue(), "HOST_PHASE_START=source_staging\n")
+        self.assertNotIn("secret", output.getvalue())
 
 
 class BoundedProcessTests(unittest.TestCase):
