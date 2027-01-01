@@ -62,7 +62,18 @@ def promote_selected_issue(projects_token: str, source_token: str,
                 canonical_pointer_count += 1
             if parsed_pointer == pointer:
                 matches.append(item)
-    if len(matches) != 1:
+    if len(matches) == 0:
+        task_id = eligible[0]["task_id"]
+        client.add_draft_projection(project["id"], task_id, pointer)
+        matches = []
+        for item in client.list_project_items(project["id"]):
+            content = item.get("content")
+            if isinstance(content, dict) and content.get("__typename") == "DraftIssue":
+                if parse_source_issue_pointer(content.get("body")) == pointer:
+                    matches.append(item)
+        if len(matches) != 1:
+            raise GitHubProjectsError("new_canonical_project_card_not_unique")
+    if len(matches) > 1:
         statuses = []
         titles = []
         field_values = []
