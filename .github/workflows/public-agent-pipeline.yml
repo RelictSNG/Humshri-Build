@@ -362,7 +362,7 @@ jobs:
           echo "task_ready=true" >> "$GITHUB_OUTPUT"
           echo "One registry-approved task selected; private task metadata withheld."
 
-      - name: Verify canonical Project Ready card and read-only state
+      - name: Prepare canonical Project Ready card and run read-only preflight
         id: project_preflight
         if: steps.queue.outputs.task_ready == 'true'
         timeout-minutes: 5
