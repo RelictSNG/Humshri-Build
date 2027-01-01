@@ -223,6 +223,20 @@ class DraftRunnerTests(unittest.TestCase):
             "host_pipeline_rejected",
         )
 
+    def test_host_exception_types_are_exposed_without_messages(self):
+        cases = (
+            (KeyError("secret key"), "host_key_error"),
+            (TypeError("secret value"), "host_type_error"),
+            (ValueError("private content"), "host_value_error"),
+            (TimeoutError("provider response"), "host_timeout_error"),
+            (PermissionError("credential material"), "host_permission_error"),
+            (RuntimeError("private candidate"), "host_runtime_error"),
+        )
+        for error, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(_host_pipeline_diagnostic(error), expected)
+                self.assertNotIn(str(error), _host_pipeline_diagnostic(error))
+
     def test_no_physical_gate_is_rejected_before_planner(self):
         task = dict(self.task)
         task["external_gate_ids"] = []

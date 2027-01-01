@@ -31,13 +31,34 @@ class DraftRunnerError(RuntimeError):
 
 
 def _host_pipeline_diagnostic(exc: Exception) -> str:
-    """Expose only a bounded code-owned enum from a trusted host exception."""
+    """Expose only a bounded code-owned enum or a safe built-in exception class."""
     safe_code = getattr(exc, "safe_diagnostic_code", None)
     if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
         safe_code = getattr(exc, "diagnostic_code", None)
-    if not isinstance(safe_code, str) or not re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
-        return "host_pipeline_rejected"
-    return "host_" + safe_code
+    if isinstance(safe_code, str) and re.fullmatch(r"[a-z0-9_]{1,43}", safe_code):
+        return safe_code if safe_code.startswith("host_") else "host_" + safe_code
+
+    if isinstance(exc, json.JSONDecodeError):
+        return "host_json_decode_error"
+    if isinstance(exc, subprocess.TimeoutExpired):
+        return "host_process_timeout"
+    if isinstance(exc, TimeoutError):
+        return "host_timeout_error"
+    if isinstance(exc, KeyError):
+        return "host_key_error"
+    if isinstance(exc, AttributeError):
+        return "host_attribute_error"
+    if isinstance(exc, TypeError):
+        return "host_type_error"
+    if isinstance(exc, ValueError):
+        return "host_value_error"
+    if isinstance(exc, PermissionError):
+        return "host_permission_error"
+    if isinstance(exc, OSError):
+        return "host_os_error"
+    if isinstance(exc, RuntimeError):
+        return "host_runtime_error"
+    return "host_pipeline_rejected"
 
 
 def _json_bytes(value: Any) -> bytes:
