@@ -40,13 +40,24 @@ def registry_snapshot():
     }
 
 
-def project_report(*, candidates=1, manifest_validated=1):
+def project_report(*, candidates=1, manifest_validated=1, issue_numbers=(47,)):
+    observations = []
+    for issue_number in issue_numbers:
+        observations.append({
+            "issue_number": issue_number,
+            "canonical_issue_node_id_sha256": f"{issue_number:064x}",
+            "project_item_id_sha256": f"{issue_number + 100:064x}",
+            "issue_freshness_sha256": f"{issue_number + 200:064x}",
+            "lifecycle": "Ready",
+        })
     return {
         "result": "read_only_preflight_complete",
         "project_private": True,
         "lifecycle_schema": "valid",
         "execution_authorized": False,
-        "registry_eligible_task_count": 1,
+        "project_schema_fingerprint": "5" * 64,
+        "ledger_observations": observations,
+        "registry_eligible_task_count": len(issue_numbers),
         "ready_registry_candidate_count": candidates,
         "ready_manifest_validated_count": manifest_validated,
         "ready_registry_blocked_count": 0,
@@ -60,17 +71,41 @@ def project_report(*, candidates=1, manifest_validated=1):
     }
 
 
+def ledger_report(*, issue_numbers=(47,)):
+    entries = []
+    for issue_number in issue_numbers:
+        entries.append({
+            "canonical_issue_node_id_sha256": f"{issue_number:064x}",
+            "project_item_id_sha256": f"{issue_number + 100:064x}",
+            "idempotency_key": f"{issue_number + 300:064x}",
+            "issue_freshness_sha256": f"{issue_number + 200:064x}",
+            "last_lifecycle": "Ready",
+            "outcome": "unchanged",
+        })
+    return {
+        "result": "private_project_ledger_attestation_complete",
+        "schema_version": 1,
+        "schema_fingerprint": "5" * 64,
+        "entry_count": len(entries),
+        "entries": entries,
+        "execution_authorized": False,
+    }
+
+
 class ProjectOrchestratorPreflightTests(unittest.TestCase):
     def test_direct_cli_execution_resolves_local_module_imports(self):
         with tempfile.TemporaryDirectory() as directory:
             registry_path = Path(directory) / "registry.json"
             project_path = Path(directory) / "project.json"
+            ledger_path = Path(directory) / "ledger.json"
             registry_path.write_text(json.dumps(registry_snapshot()), encoding="utf-8")
             project_path.write_text(json.dumps(project_report()), encoding="utf-8")
+            ledger_path.write_text(json.dumps(ledger_report()), encoding="utf-8")
             environment = os.environ.copy()
             environment.pop("PYTHONPATH", None)
             environment["HUMSHRI_REGISTRY_SNAPSHOT_PATH"] = str(registry_path)
             environment["HUMSHRI_PROJECT_PREFLIGHT_REPORT_PATH"] = str(project_path)
+            environment["HUMSHRI_PROJECT_LEDGER_ATTESTATION_PATH"] = str(ledger_path)
             script = Path(__file__).resolve().parents[1] / "tools" / "project_orchestrator_preflight.py"
             result = subprocess.run(
                 [sys.executable, str(script)],
@@ -108,7 +143,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
             self.assertNotIn("ModuleNotFoundError", result.stderr)
 
     def test_ready_project_candidate_is_scheduled_but_not_authorized(self):
-        report = build_orchestrator_report(registry_snapshot(), project_report())
+        report = build_orchestrator_report(registry_snapshot(), project_report(), ledger_report())
         self.assertEqual(report["wave_sizes"], [1])
         self.assertEqual(report["scheduled_count"], 1)
         self.assertEqual(report["physical_device_acceptance_required_count"], 1)
@@ -120,7 +155,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
 
     def test_non_ready_project_card_blocks_registry_ready_task(self):
         report = build_orchestrator_report(
-            registry_snapshot(), project_report(candidates=0, manifest_validated=0)
+            registry_snapshot(), project_report(candidates=0, manifest_validated=0), ledger_report()
         )
         self.assertEqual(report["scheduled_count"], 0)
         self.assertEqual(report["blocked_count"], 1)
@@ -131,7 +166,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
     def test_duplicate_or_conflicting_project_state_closes_gate(self):
         state = project_report()
         state["duplicate_project_pointer_count"] = 1
-        report = build_orchestrator_report(registry_snapshot(), state)
+        report = build_orchestrator_report(registry_snapshot(), state, ledger_report())
         self.assertFalse(report["project_gate_open"])
         self.assertEqual(report["blocked_reason_counts"], {"required_gate_closed": 1})
 
@@ -148,7 +183,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         state["registry_eligible_task_count"] = 2
         state["ready_registry_candidate_count"] = 2
         state["ready_manifest_validated_count"] = 2
-        report = build_orchestrator_report(registry, state)
+        report = build_orchestrator_report(registry, state, ledger_report(issue_numbers=(47, 49)))
         self.assertEqual(report["wave_sizes"], [1, 1])
         self.assertEqual(report["scheduled_count"], 2)
 
@@ -180,7 +215,7 @@ class ProjectOrchestratorPreflightTests(unittest.TestCase):
         registry = registry_snapshot()
         registry["eligible_tasks"][0]["write_path_hashes"] = ["not-a-digest"]
         with self.assertRaises(DispatcherPreflightError):
-            build_orchestrator_report(registry, project_report())
+            build_orchestrator_report(registry, project_report(), ledger_report())
 
 
 if __name__ == "__main__":
