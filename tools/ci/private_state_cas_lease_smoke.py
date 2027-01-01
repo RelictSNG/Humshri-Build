@@ -19,7 +19,7 @@ from tools.agent_runtime.lease_approval_descriptor_v2 import (
     build_lease_v2_grant,
 )
 from tools.agent_runtime.lease_identity_v2 import lease_identity_fingerprint
-from tools.agent_runtime.lease_v2_manager import (
+from tools.agent_runtime.lease_run_index_v2 import (\n    GitHubContentsRunIndexStoreV2, publish_run_index, run_index_path,\n)\nfrom tools.agent_runtime.lease_v2_manager import (
     GitHubContentsLeaseStoreV2,
     LeaseConflict,
     LeaseV2Manager,
@@ -38,29 +38,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def delete_exact_record(token: str, store: GitHubContentsLeaseStoreV2,
-                        *, run_id: str, run_attempt: int,
-                        fingerprint: str) -> None:
-    record, blob_sha = store.read(ISSUE_NUMBER)
-    if record is None:
-        return
-    if (
-        record.get("repository") != REPOSITORY
-        or record.get("issue_number") != ISSUE_NUMBER
-        or record.get("run_id") != run_id
-        or record.get("run_attempt") != run_attempt
-        or record.get("task_fingerprint") != fingerprint
-        or not isinstance(blob_sha, str)
-        or not _SHA40.fullmatch(blob_sha)
-    ):
-        raise RuntimeError("synthetic lease cleanup identity mismatch; refusing deletion")
-
-    url = f"{API_ORIGIN}/repos/{REPOSITORY}/contents/{PATH}"
-    payload = {
-        "message": "chore(agent-state): remove synthetic Lease v2 CAS smoke record",
-        "sha": blob_sha,
-        "branch": STATE_BRANCH,
-    }
+def _delete_exact_contents_record(token: str, *, path: str, blob_sha: str,
+                                  message: str, user_agent: str) -> None:
+    url = f"{API_ORIGIN}/repos/{REPOSITORY}/contents/{path}"
+    payload = {"message": message, "sha": blob_sha, "branch": STATE_BRANCH}
     request = urllib.request.Request(
         url,
         data=json.dumps(payload, separators=(",", ":")).encode("utf-8"),
@@ -69,7 +50,7 @@ def delete_exact_record(token: str, store: GitHubContentsLeaseStoreV2,
             "Authorization": "Bearer " + token,
             "Content-Type": "application/json",
             "X-GitHub-Api-Version": "2022-11-28",
-            "User-Agent": "Humshri-LeaseV2-CAS-Smoke/1.0",
+            "User-Agent": user_agent,
         },
         method="DELETE",
     )
@@ -78,16 +59,66 @@ def delete_exact_record(token: str, store: GitHubContentsLeaseStoreV2,
         response = opener.open(request, timeout=15)
         try:
             if response.geturl() != url or response.getcode() != 200:
-                raise RuntimeError("synthetic lease delete response invalid")
+                raise RuntimeError("synthetic state record delete response invalid")
             response.read(65537)
         finally:
             response.close()
     except urllib.error.HTTPError as exc:
         exc.close()
-        raise RuntimeError("synthetic lease delete failed") from None
+        raise RuntimeError("synthetic state record delete failed") from None
+
+
+def delete_exact_record(token: str, store: GitHubContentsLeaseStoreV2,
+                        run_index_store: GitHubContentsRunIndexStoreV2, *,
+                        run_id: str, run_attempt: int,
+                        fingerprint: str) -> None:
+    record, blob_sha = store.read(ISSUE_NUMBER)
+    if record is not None:
+        if (
+            record.get("repository") != REPOSITORY
+            or record.get("issue_number") != ISSUE_NUMBER
+            or record.get("run_id") != run_id
+            or record.get("run_attempt") != run_attempt
+            or record.get("task_fingerprint") != fingerprint
+            or not isinstance(blob_sha, str)
+            or not _SHA40.fullmatch(blob_sha)
+        ):
+            raise RuntimeError("synthetic lease cleanup identity mismatch; refusing deletion")
+        _delete_exact_contents_record(
+            token, path=PATH, blob_sha=blob_sha,
+            message="chore(agent-state): remove synthetic Lease v2 CAS smoke record",
+            user_agent="Humshri-LeaseV2-CAS-Smoke/1.0",
+        )
     observed, observed_sha = store.read(ISSUE_NUMBER)
     if observed is not None or observed_sha is not None:
         raise RuntimeError("synthetic lease cleanup readback did not return 404")
+    print("SYNTHETIC_LEASE_CLEANUP=PASS")
+
+    index, index_sha = run_index_store.read(run_id, run_attempt)
+    if index is not None:
+        if (
+            index.get("repository") != REPOSITORY
+            or index.get("run_id") != run_id
+            or index.get("run_attempt") != run_attempt
+            or index.get("issue_number") != ISSUE_NUMBER
+            or index.get("task_fingerprint") != fingerprint
+            or index.get("private_source_sha") != SOURCE_SHA
+            or index.get("baseline_sha") != BASELINE_SHA
+            or index.get("workflow_ref") != "refs/heads/main"
+            or not isinstance(index_sha, str)
+            or not _SHA40.fullmatch(index_sha)
+        ):
+            raise RuntimeError("synthetic run-index cleanup identity mismatch; refusing deletion")
+        index_path = run_index_path(run_id, run_attempt).split("?", 1)[0].split("/contents/", 1)[1]
+        _delete_exact_contents_record(
+            token, path=index_path, blob_sha=index_sha,
+            message="chore(agent-state): remove synthetic Lease v2 run index",
+            user_agent="Humshri-LeaseRunIndex-CAS-Smoke/1.0",
+        )
+    observed_index, observed_index_sha = run_index_store.read(run_id, run_attempt)
+    if observed_index is not None or observed_index_sha is not None:
+        raise RuntimeError("synthetic run-index cleanup readback did not return 404")
+    print("RUN_INDEX_CLEANUP=PASS")
 
 
 def main() -> int:
@@ -139,7 +170,31 @@ def main() -> int:
         workflow_ref=workflow_ref,
     )
     grant = build_lease_v2_grant(descriptor["descriptor"], now=now, ttl_seconds=600)
+    run_index_store = GitHubContentsRunIndexStoreV2(token)
+    run_index = {
+        "schema_version": 1,
+        "repository": REPOSITORY,
+        "run_id": run_id,
+        "run_attempt": run_attempt,
+        "issue_number": ISSUE_NUMBER,
+        "task_fingerprint": fingerprint,
+        "private_source_sha": SOURCE_SHA,
+        "baseline_sha": BASELINE_SHA,
+        "workflow_ref": workflow_ref,
+    }
+    existing_index, _ = run_index_store.read(run_id, run_attempt)
+    if existing_index is not None:
+        raise SystemExit("SYNTHETIC_RUN_INDEX_PATH_ALREADY_EXISTS; refusing to overwrite")
     try:
+        published_index = publish_run_index(run_index_store, run_index)
+        if published_index.get("published") is not True:
+            raise RuntimeError("synthetic run-index publication was not a new exact write")
+        observed_index, observed_index_sha = run_index_store.read(run_id, run_attempt)
+        if observed_index != run_index or observed_index_sha != published_index["sha"]:
+            raise RuntimeError("synthetic run-index durable readback mismatch")
+        print("RUN_INDEX_PUBLISHED=PASS")
+        print("RUN_INDEX_READBACK=PASS")
+
         acquired = manager.acquire(
             issue_number=ISSUE_NUMBER,
             task_identity=identity,
@@ -212,8 +267,8 @@ def main() -> int:
         print("CAS_REVIEWED=PASS")
     finally:
         delete_exact_record(
-            token, store, run_id=run_id,
-            run_attempt=run_attempt, fingerprint=fingerprint,
+            token, store, run_index_store,
+            run_id=run_id, run_attempt=run_attempt, fingerprint=fingerprint,
         )
 
     print("CAS_READBACK=PASS")
