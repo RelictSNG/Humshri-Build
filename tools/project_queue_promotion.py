@@ -57,7 +57,28 @@ def promote_selected_issue(projects_token: str, source_token: str,
             if parse_source_issue_pointer(content.get("body")) == pointer:
                 matches.append(item)
     if len(matches) != 1:
-        raise GitHubProjectsError("canonical_project_card_not_unique")
+        statuses = []
+        titles = []
+        field_values = []
+        for candidate in matches:
+            content = candidate.get("content") or {}
+            titles.append(content.get("title") if isinstance(content.get("title"), str) else "")
+            values = ((candidate.get("fieldValues") or {}).get("nodes") or [])
+            status_value = next((value.get("name") for value in values
+                if isinstance(value, dict)
+                and (value.get("field") or {}).get("name") == LIFECYCLE_FIELD), None)
+            statuses.append(status_value if status_value in {"Backlog", "Ready", "In Progress", "Review", "Testing", "Done", "Release"} else "unknown")
+            field_values.append(json.dumps(values, sort_keys=True, separators=(",", ":")))
+        counts = {name: statuses.count(name) for name in ("Ready", "Backlog", "In Progress", "Review", "Testing", "Done", "Release", "unknown")}
+        reason = (
+            "duplicate_project_cards_n" + str(len(matches))
+            + "_ready" + str(counts["Ready"])
+            + "_backlog" + str(counts["Backlog"])
+            + "_other" + str(len(matches) - counts["Ready"] - counts["Backlog"])
+            + "_titles_same" + str(int(len(set(titles)) <= 1))
+            + "_fields_same" + str(int(len(set(field_values)) <= 1))
+        )
+        raise GitHubProjectsError(reason)
     item = matches[0]
     values = ((item.get("fieldValues") or {}).get("nodes") or [])
     lifecycle_value = next((value for value in values
