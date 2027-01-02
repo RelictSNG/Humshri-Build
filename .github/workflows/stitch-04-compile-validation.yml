@@ -56,6 +56,25 @@ jobs:
           }
           echo "STITCH_HOST_GUARDS=PASS"
 
+      - name: Enable KVM for Android emulator
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -c /dev/kvm
+          sudo chown "root:$(id -gn)" /dev/kvm
+          sudo chmod 0660 /dev/kvm
+          stat -c 'KVM_PERMISSIONS=%a GROUP=%G' /dev/kvm
+          python3 - <<'PY'
+          import os, fcntl
+          fd = os.open('/dev/kvm', os.O_RDWR | os.O_CLOEXEC)
+          try:
+              version = fcntl.ioctl(fd, 0xAE00, 0)
+              assert version == 12, version
+              print("KVM_API_VERIFIED=" + str(version))
+          finally:
+              os.close(fd)
+          PY
+
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -224,17 +243,6 @@ jobs:
           BASH
           chmod +x "$RUNNER_TEMP/stitch-emulator.sh"
 
-      - name: Enable KVM for Android emulator
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -e /dev/kvm
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm
-          test -w /dev/kvm
-
       - name: Execute seven-screen emulator navigation and comparison
         uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
@@ -252,4 +260,5 @@ jobs:
         shell: bash
         run: |
           rm -rf "$GITHUB_WORKSPACE/private-source" "$RUNNER_TEMP/stitch-gradle.log" "$RUNNER_TEMP/stitch-guards.log" "$RUNNER_TEMP/stitch-patch-info.txt" "$RUNNER_TEMP/local-maven" "$RUNNER_TEMP/geckoview-163-original.aar"
-          echo "No APK, private source, raw log or test-report artifacts uploaded."
+          rm -rf "$RUNNER_TEMP/stitch-reference" "$RUNNER_TEMP/stitch-device-390" "$RUNNER_TEMP/stitch-device-360" "$RUNNER_TEMP/stitch-reference.log" "$RUNNER_TEMP/stitch-device-390.log" "$RUNNER_TEMP/stitch-device-360.log" "$RUNNER_TEMP/stitch-install.log" "$RUNNER_TEMP/stitch-emulator.sh" "$RUNNER_TEMP/stitch-visual-venv"
+          echo "No APK, screenshot, private source, raw log or test-report artifacts uploaded."
