@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-approved-developer-json-recovery-20270102",
-  "source_ref": "main",
-  "expected_sha": "b86b6f971a55a9b7a35d5478468b41f137d0d2d9",
+  "request_id": "validate-developer-identity-edit-20270102",
+  "source_ref": "validation/developer-identity-edit-20270102",
+  "expected_sha": "b90e1b80dd26bc31f68897f61de193ab229994f8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Exact offline validation of one bounded JSON-only recovery for repeated missing edits from Developer tool calls.",
+  "reason": "Validate safe identity-edit normalization and bounded JSON recovery on all-no-op tool proposals; preserve exact source and host validation.",
   "enabled": false
 }
