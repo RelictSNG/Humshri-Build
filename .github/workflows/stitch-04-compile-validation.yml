@@ -1,0 +1,154 @@
+name: Stitch 04 isolated Android validation
+
+on:
+  push:
+    branches: [ci/stitch-04-compile-validation]
+    paths:
+      - ".github/workflows/stitch-04-compile-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stitch-04-isolated-compile
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/ci/stitch-04-compile-validation' && github.event_name == 'push' && vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      SOURCE_SHA: "b3cd8b5b4a48a0533131e093e03a112378f98411"
+    steps:
+      - name: Checkout trusted public helper
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: eda99d925862c6b193a46176ba7750b411ea7ac0
+          path: public-helper
+          persist-credentials: false
+
+      - name: Checkout exact private source without persisted credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ env.SOURCE_SHA }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify source and resource guards
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C private-source rev-parse HEAD)" = "$SOURCE_SHA"
+          if grep -Eiq 'extraheader|oauth|x-access-token' private-source/.git/config; then
+            echo "::error::Private checkout credentials persisted"
+            exit 1
+          fi
+          echo "SOURCE_PIN_VERIFIED=$SOURCE_SHA"
+          cd private-source
+          python3 design/stitch-04/verify_host.py . >"$RUNNER_TEMP/stitch-guards.log" 2>&1 || {
+            echo "::error::Stitch host guards failed; raw private log withheld"
+            exit 1
+          }
+          echo "STITCH_HOST_GUARDS=PASS"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK 37
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          packages: "platform-tools platforms;android-37.0 build-tools;37.0.0"
+
+      - name: Prepare baseline patched GeckoView 163 dependency
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="163.0.20261218090400"
+          ARTIFACT="geckoview-beta-arm64-v8a"
+          BASE_URL="https://maven.mozilla.org/maven2/org/mozilla/geckoview/$ARTIFACT/$VERSION"
+          REPO_PATH="$RUNNER_TEMP/local-maven/org/mozilla/geckoview/$ARTIFACT/$VERSION"
+          mkdir -p "$REPO_PATH"
+          curl --fail --silent --show-error --location --retry 2 "$BASE_URL/$ARTIFACT-$VERSION.aar" --output "$RUNNER_TEMP/geckoview-163-original.aar"
+          curl --fail --silent --show-error --location --retry 2 "$BASE_URL/$ARTIFACT-$VERSION.pom" --output "$REPO_PATH/$ARTIFACT-$VERSION.pom"
+          if ! curl --fail --silent --location --retry 1 "$BASE_URL/$ARTIFACT-$VERSION.module" --output "$REPO_PATH/$ARTIFACT-$VERSION.module"; then
+            rm -f "$REPO_PATH/$ARTIFACT-$VERSION.module"
+          fi
+          python3 -m pip install --quiet six==1.17.0 brotli==1.1.0
+          python3 public-helper/tools/patch_geckoview_aar.py --aar "$RUNNER_TEMP/geckoview-163-original.aar" --out "$REPO_PATH/$ARTIFACT-$VERSION.aar" --info "$RUNNER_TEMP/stitch-patch-info.txt"
+          test -s "$REPO_PATH/$ARTIFACT-$VERSION.aar"
+          echo "HUMSHRI_GECKOVIEW_PATCHED_MAVEN=$RUNNER_TEMP/local-maven" >> "$GITHUB_ENV"
+
+      - name: Set up Gradle without cache
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          gradle-version: "9.3.1"
+          cache-disabled: true
+
+      - name: Compile Android and execute JVM tests
+        id: gradle
+        working-directory: private-source/geckoview-spike
+        shell: bash
+        run: |
+          set -euo pipefail
+          LOG="$RUNNER_TEMP/stitch-gradle.log"
+          set +e
+          gradle --no-daemon --console=plain --stacktrace testDebugUnitTest assembleDebug >"$LOG" 2>&1
+          RESULT=$?
+          set -e
+          python3 - "$LOG" "$RESULT" <<'PY'
+          import re, sys
+          from pathlib import Path
+          result = int(sys.argv[2])
+          if result:
+              text = Path(sys.argv[1]).read_text(errors="replace")
+              print("GRADLE_VALIDATION=FAIL")
+              for line in text.splitlines():
+                  # Only compiler diagnostics for Kotlin sources, never source excerpts or raw logs.
+                  match = re.match(r"^e: .*?/(?:src/main/java|src/test/java)/[^:]*?([A-Za-z_][A-Za-z0-9_]*\.kt):(\d+):(\d+)\s*(.*)$", line)
+                  if match:
+                      print("Kotlin: " + ":".join(match.groups()[:3]) + " " + match.group(4)[:250])
+                  elif re.match(r"^Execution failed for task ':[A-Za-z0-9_:]+'", line):
+                      print(line[:180])
+              sys.exit(result)
+          print("GRADLE_VALIDATION=PASS")
+          PY
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          from pathlib import Path
+          import zipfile
+          paths = glob.glob("app/build/test-results/testDebugUnitTest/*.xml")
+          assert paths, "Missing JVM test reports"
+          totals = dict(tests=0, failures=0, errors=0, skipped=0)
+          expected = {"DownloadLifecycleTest", "HttpsModePolicyTest", "StitchStateTest", "StitchDownloadCleanupTest", "BrowserLibraryStoreTest"}
+          seen = set()
+          for file in paths:
+              root = ET.parse(file).getroot()
+              for key in totals:
+                  totals[key] += int(root.get(key, "0"))
+              name = root.get("name", "").split(".")[-1]
+              if name in expected and int(root.get("tests", "0")) > int(root.get("skipped", "0")):
+                  seen.add(name)
+          print("UNIT_TEST_TOTALS " + " ".join(f"{k}={v}" for k,v in totals.items()))
+          print("STITCH_EXPECTED_TEST_CLASSES=" + ",".join(sorted(seen)))
+          assert totals["failures"] == 0 and totals["errors"] == 0
+          assert seen == expected, "Expected new test classes did not execute"
+          apk = Path("app/build/outputs/apk/debug/app-debug.apk")
+          assert apk.is_file()
+          with zipfile.ZipFile(apk) as archive:
+              assert archive.testzip() is None
+          print("EPHEMERAL_APK_INTEGRITY=PASS")
+          PY
+
+      - name: Cleanup ephemeral private source and diagnostics
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "$GITHUB_WORKSPACE/private-source" "$RUNNER_TEMP/stitch-gradle.log" "$RUNNER_TEMP/stitch-guards.log" "$RUNNER_TEMP/stitch-patch-info.txt" "$RUNNER_TEMP/local-maven" "$RUNNER_TEMP/geckoview-163-original.aar"
+          echo "No APK, private source, raw log or test-report artifacts uploaded."
