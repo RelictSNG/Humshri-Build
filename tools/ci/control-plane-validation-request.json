@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-approved-reviewer-flat-criterion-20270102",
-  "source_ref": "main",
-  "expected_sha": "de822872ce02b45ac3eb5770a1c535be4883c909",
+  "request_id": "validate-developer-scalar-recovery-20270102",
+  "source_ref": "validation/developer-scalar-recovery-20270102",
+  "expected_sha": "ab0b32713cba7f10741eddbfe91ad6ed7f0dd1cb",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate scalar-only independent single-criterion Reviewer architecture.",
-  "enabled": false
+  "reason": "Validate exact LF scalar Developer recovery, source-versus-replacement newline diagnostics and unchanged review/attestation boundaries.",
+  "enabled": true
 }
