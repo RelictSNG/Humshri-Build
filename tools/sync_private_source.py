@@ -241,27 +241,7 @@ for filename in ("build.gradle.kts", "settings.gradle.kts", "gradle.properties")
         raise SystemExit(f"Private Gradle input is missing or not a regular file: {filename}")
     shutil.copy2(path, destination / filename)
 
-readme_path = destination / "README.md"
-readme = readme_path.read_text(encoding="utf-8")
-version_line = (
-    f"**Current test build:** {chr(96)}{version_name.group(1)}{chr(96)} "
-    f"(version code {version_code.group(1)})."
-)
-# Support both the previous metadata-style README and the visitor-facing README.
-readme, count = re.subn(
-    r"^- App version:.*$",
-    f"- Current test build: {chr(96)}{version_name.group(1)}{chr(96)} (version code {version_code.group(1)}).",
-    readme,
-    count=1,
-    flags=re.MULTILINE,
-)
-if count == 0:
-    heading = "## Build status and source"
-    if readme.count(heading) != 1:
-        raise SystemExit("Public README build-status heading is missing or ambiguous")
-    readme = readme.replace(heading, heading + chr(10) + chr(10) + version_line, 1)
-readme_path.write_text(readme, encoding="utf-8")
-
+# Keep the visitor-facing README curated; exact version metadata belongs in SOURCE_REVISION.txt.
 (destination / "SOURCE_REVISION.txt").write_text(
     f"source_commit={source_commit}" + chr(10)
     + f"version_name={version_name.group(1)}" + chr(10)
