@@ -38,6 +38,12 @@ jobs:
           python3 - <<'PY'
           import json, os
           from pathlib import Path
+          from tools.ci.agent_request import validate_request
+          from tools.project_dispatcher_preflight import EXPECTED_PRIVATE_SOURCE_SHA
+          pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
+          validate_request(pipeline)
+          if pipeline["source_sha"] != EXPECTED_PRIVATE_SOURCE_SHA:
+              raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_SOURCE_PIN_MISMATCH")
           event_name = os.environ.get("GITHUB_EVENT_NAME", "")
           if event_name not in {"schedule", "workflow_dispatch", "push"}:
               raise SystemExit("PROJECT_DISPATCHER_PREFLIGHT_EVENT_INVALID")
@@ -63,6 +69,7 @@ jobs:
           enabled = event_name == "schedule" or request["enabled"]
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
               output.write("enabled=" + ("true" if enabled else "false") + "\n")
+              output.write("source_sha=" + pipeline["source_sha"] + "\n")
           if event_name == "schedule":
               print("PROJECT_DISPATCHER_PREFLIGHT_SCHEDULED_READ_ONLY")
           else:
@@ -74,7 +81,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: c8d20402777eedb31daffac1589cc829aee2f8ce
+          ref: ${{ steps.request.outputs.source_sha }}
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 1
@@ -85,7 +92,7 @@ jobs:
         working-directory: private-source
         env:
           HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
-          EXPECTED_PRIVATE_SOURCE_SHA: c8d20402777eedb31daffac1589cc829aee2f8ce
+          EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
         shell: bash
         run: |
           set -euo pipefail
