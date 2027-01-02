@@ -32,54 +32,65 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
-    def _auto_finalizer_bridge(self):
-        workflow = Path(".github/workflows/lease-v2-finalizer-auto-dispatch.yml").read_text()
-        script = workflow.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
-        namespace = {"__name__": "bridge_contract_test"}
-        exec(compile(textwrap.dedent(script), "bridge", "exec"), namespace)
-        return workflow, namespace
+    def _terminal_handoff_namespace(self, workflow, marker):
+        block = workflow.split(marker, 1)[1]
+        script = block.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+        namespace = {"__name__": "terminal_handoff_contract_test"}
+        exec(compile(textwrap.dedent(script), "handoff", "exec"), namespace)
+        return namespace
 
-    def test_auto_finalizer_bridge_uses_completed_trusted_event_without_checkout_or_secrets(self):
-        workflow, ns = self._auto_finalizer_bridge()
-        self.assertIn("workflow_run:", workflow)
-        self.assertIn("types: [completed]", workflow)
-        self.assertIn("branches: [main]", workflow)
-        self.assertIn("actions: write", workflow)
-        self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", workflow)
-        self.assertIn("HUMSHRI_AGENT_PIPELINE_ENABLED", workflow)
-        self.assertNotIn("actions/checkout", workflow)
-        self.assertNotIn("download-artifact", workflow)
-        self.assertNotIn("secrets.", workflow)
-        self.assertEqual(ns["FINALIZER_ID"], 473834716)
+    def test_terminal_handoff_uses_trusted_pipeline_failure_job_without_new_trigger(self):
+        self.assertFalse(Path(".github/workflows/lease-v2-finalizer-auto-dispatch.yml").exists())
+        block = WORKFLOW.split("  dispatch_failed_lease_finalizer:\n", 1)[1]
+        self.assertIn("needs: [gate, agent]", block)
+        self.assertIn("always()", block)
+        self.assertIn("needs.agent.result == 'failure'", block)
+        self.assertIn("needs.agent.result == 'cancelled'", block)
+        self.assertIn("actions: write", block)
+        self.assertNotIn("actions/checkout", block)
+        self.assertNotIn("secrets.", block)
+        self.assertNotIn("workflow_run:", WORKFLOW)
+        ns = self._terminal_handoff_namespace(WORKFLOW, "Dispatch finalizer after the agent job fails")
+        self.assertEqual(ns["dispatch_payload"]("53240720802", "1"),
+                         {"ref": "main", "inputs": {"request_id": "after-pipeline-53240720802-1"}, "return_run_details": True})
+        for bad in ("foo", "0", "001", "-1", "1;echo", ""):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                ns["dispatch_payload"](bad, "1")
 
-    def test_auto_finalizer_bridge_rejects_untrusted_or_changed_workflow_run(self):
-        _, ns = self._auto_finalizer_bridge()
+    def test_finalizer_waits_for_exact_terminal_attempt_before_private_write(self):
+        workflow = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text()
+        self.assertNotIn("workflow_run:", workflow)
+        self.assertLess(workflow.index("Wait for exact upstream pipeline completion"),
+                        workflow.index("HUMSHRI_PRIVATE_WRITE_TOKEN"))
+        block = workflow.split("Wait for exact upstream pipeline completion", 1)[1].split("Checkout exact private finalizer source", 1)[0]
+        self.assertNotIn("secrets.", block)
+        ns = self._terminal_handoff_namespace(workflow, "Wait for exact upstream pipeline completion")
         repo = {"full_name": "RelictSNG/Humshri-Build"}
         run = {
-            "id": 53239329405, "run_attempt": 1, "name": ns["PIPELINE_NAME"],
+            "id": 53240720802, "run_attempt": 1,
+            "name": "Humshri private agent pipeline (single-runner, no private artifacts)",
             "workflow_id": 469439580, "path": ".github/workflows/public-agent-pipeline.yml",
             "event": "push", "status": "completed", "conclusion": "failure",
             "head_branch": "main", "head_sha": "a" * 40,
             "repository": repo, "head_repository": repo,
         }
-        event = {"action": "completed", "repository": repo, "workflow_run": run}
+        values = iter([{**run, "status": "in_progress", "conclusion": None}, run])
         calls = []
-        def fetch(method, path, data=None):
-            calls.append((method, path, data))
-            return dict(run)
-        self.assertEqual(ns["verified_terminal_run"](event, fetch), (run["id"], 1))
-        self.assertEqual(calls, [("GET", "/repos/RelictSNG/Humshri-Build/actions/runs/53239329405", None)])
+        def fetch(path):
+            calls.append(path)
+            return next(values)
+        self.assertEqual(ns["wait_for_terminal"]("after-pipeline-53240720802-1", fetch, lambda _: None, tries=2), (53240720802, 1))
+        self.assertEqual(len(calls), 2)
         for change in (
             {"workflow_id": 42}, {"event": "pull_request"}, {"head_branch": "attacker"},
             {"head_repository": {"full_name": "attacker/fork"}}, {"conclusion": "success"},
-            {"status": "in_progress"}, {"id": True}, {"head_sha": "bad"},
+            {"run_attempt": 2}, {"id": True}, {"head_sha": "bad"},
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
-                ns["verified_terminal_run"]({**event, "workflow_run": {**run, **change}}, fetch)
+                ns["wait_for_terminal"]("after-pipeline-53240720802-1", lambda _: {**run, **change}, lambda _: None, tries=1)
         with self.assertRaises(ValueError):
-            ns["verified_terminal_run"](event, lambda *a: {**run, "run_attempt": 2})
-        with self.assertRaises(ValueError):
-            ns["verified_terminal_run"](event, lambda *a: {**run, "head_sha": "b" * 40})
+            ns["wait_for_terminal"]("after-pipeline-53240720802-1",
+                                     lambda _: {**run, "status": "in_progress", "conclusion": None}, lambda _: None, tries=1)
 
     def test_private_finalizer_invocation_remains_schedule_or_workflow_dispatch(self):
         self.assertFalse(Path(".github/workflows/lease-v2-finalizer-push-dispatch.yml").exists())

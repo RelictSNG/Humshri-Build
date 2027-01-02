@@ -1338,3 +1338,88 @@ jobs:
           PY
           fi
           echo "No private candidate, issue text, plan, test evidence or raw logs were uploaded as Actions artifacts."
+
+  dispatch_failed_lease_finalizer:
+    needs: [gate, agent]
+    if: >-
+      always() && github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') &&
+      needs.gate.outputs.execute == 'true' &&
+      needs.gate.outputs.zero_cost == 'true' &&
+      needs.gate.outputs.fixture_accepted == 'true' &&
+      needs.gate.outputs.pipeline_enabled == 'true' &&
+      (needs.agent.result == 'failure' || needs.agent.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch finalizer after the agent job fails
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+
+          REPO = "RelictSNG/Humshri-Build"
+          FINALIZER_ID = 473834716
+          FINALIZER_PATH = ".github/workflows/lease-v2-workflow-finalizer.yml"
+
+          def dispatch_payload(run_id, attempt):
+              if not isinstance(run_id, str) or not re.fullmatch(r"[1-9][0-9]{0,23}", run_id):
+                  raise ValueError("invalid pipeline run ID")
+              if not isinstance(attempt, str) or not re.fullmatch(r"[1-9][0-9]{0,6}", attempt) or int(attempt) > 1_000_000:
+                  raise ValueError("invalid pipeline attempt")
+              return {"ref": "main", "inputs": {"request_id": f"after-pipeline-{run_id}-{attempt}"}, "return_run_details": True}
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          def request(method, path, payload=None):
+              req = urllib.request.Request(
+                  "https://api.github.com" + path,
+                  data=None if payload is None else json.dumps(payload, separators=(",", ":")).encode(),
+                  method=method,
+                  headers={"Accept": "application/vnd.github+json",
+                           "Authorization": "Bearer " + os.environ["GITHUB_TOKEN"],
+                           "X-GitHub-Api-Version": "2022-11-28", "Content-Type": "application/json",
+                           "User-Agent": "Humshri-pipeline-finalizer-handoff"},
+              )
+              try:
+                  opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+                  with opener.open(req, timeout=20) as response:
+                      raw = response.read(1_048_577)
+              except urllib.error.HTTPError as exc:
+                  exc.close()
+                  raise RuntimeError("GITHUB_API_" + str(exc.code)) from None
+              except (urllib.error.URLError, TimeoutError):
+                  raise RuntimeError("GITHUB_API_TRANSPORT_ERROR") from None
+              if len(raw) > 1_048_576:
+                  raise ValueError("oversized API response")
+              return json.loads(raw) if raw else None
+
+          def main():
+              payload = dispatch_payload(os.environ["GITHUB_RUN_ID"], os.environ["GITHUB_RUN_ATTEMPT"])
+              path = f"/repos/{REPO}/actions/workflows/{FINALIZER_ID}"
+              workflow = request("GET", path)
+              if not isinstance(workflow, dict) or workflow.get("id") != FINALIZER_ID or workflow.get("path") != FINALIZER_PATH or workflow.get("state") != "active":
+                  raise ValueError("FINALIZER_NOT_ACTIVE_OR_IDENTITY_MISMATCH")
+              dispatched = request("POST", path + "/dispatches", payload)
+              run_id = dispatched.get("workflow_run_id") if isinstance(dispatched, dict) else None
+              if type(run_id) is not int or run_id < 1:
+                  raise ValueError("FINALIZER_DISPATCH_RUN_ID_MISSING")
+              # Do not wait here: the downstream finalizer must independently
+              # observe this pipeline's completed failure before taking a lease action.
+              print(f"FINALIZER_DISPATCH_RUN_ID={run_id}")
+
+          if __name__ == "__main__":
+              main()
+          PY
