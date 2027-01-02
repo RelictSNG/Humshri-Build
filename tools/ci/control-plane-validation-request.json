@@ -1,6 +1,6 @@
 {
-  "request_id": "validate-developer-json-recovery-20270102",
-  "source_ref": "validation/developer-json-recovery-20270102",
+  "request_id": "validate-approved-developer-json-recovery-20270102",
+  "source_ref": "main",
   "expected_sha": "b86b6f971a55a9b7a35d5478468b41f137d0d2d9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
