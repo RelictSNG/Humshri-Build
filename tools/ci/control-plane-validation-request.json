@@ -1,6 +1,6 @@
 {
-  "request_id": "validate-developer-identity-edit-20270102",
-  "source_ref": "validation/developer-identity-edit-20270102",
+  "request_id": "validate-approved-developer-identity-edit-20270102",
+  "source_ref": "main",
   "expected_sha": "b90e1b80dd26bc31f68897f61de193ab229994f8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",

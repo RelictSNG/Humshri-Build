@@ -1,0 +1,160 @@
+name: Humshri terminal pipeline finalizer bridge
+
+# Event-driven cleanup avoids waiting for GitHub's best-effort cron. The
+# privileged private finalizer still runs only via its existing, verified
+# workflow_dispatch/schedule entrypoint; this bridge never reads private state.
+on:
+  workflow_run:
+    workflows: ["Humshri private agent pipeline (single-runner, no private artifacts)"]
+    types: [completed]
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: humshri-terminal-pipeline-finalizer-bridge
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    if: >-
+      github.repository == 'RelictSNG/Humshri-Build' &&
+      github.ref == 'refs/heads/main' &&
+      github.event.workflow_run.workflow_id == 469439580 &&
+      github.event.workflow_run.head_repository.full_name == 'RelictSNG/Humshri-Build' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      (github.event.workflow_run.conclusion == 'failure' ||
+       github.event.workflow_run.conclusion == 'cancelled' ||
+       github.event.workflow_run.conclusion == 'timed_out') &&
+      vars.HUMSHRI_ZERO_COST_CONFIRMED == 'true' &&
+      vars.HUMSHRI_AGENT_PIPELINE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      actions: write
+    steps:
+      - name: Verify terminal trusted pipeline and dispatch existing finalizer
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import time
+          import urllib.error
+          import urllib.request
+
+          REPO = "RelictSNG/Humshri-Build"
+          API = "https://api.github.com"
+          PIPELINE_ID = 469439580
+          PIPELINE_NAME = "Humshri private agent pipeline (single-runner, no private artifacts)"
+          PIPELINE_PATH = ".github/workflows/public-agent-pipeline.yml"
+          FINALIZER_ID = 473834716
+          FINALIZER_PATH = ".github/workflows/lease-v2-workflow-finalizer.yml"
+
+          def trusted_identity(run):
+              if not isinstance(run, dict):
+                  raise ValueError("untrusted terminal workflow")
+              repo = run.get("repository")
+              head_repo = run.get("head_repository")
+              if not (
+                  type(run.get("id")) is int and run["id"] > 0 and
+                  type(run.get("run_attempt")) is int and 1 <= run["run_attempt"] <= 1_000_000 and
+                  run.get("workflow_id") == PIPELINE_ID and
+                  run.get("name") == PIPELINE_NAME and run.get("path") == PIPELINE_PATH and
+                  run.get("event") in {"push", "schedule", "workflow_dispatch"} and
+                  run.get("status") == "completed" and
+                  run.get("conclusion") in {"failure", "cancelled", "timed_out"} and
+                  run.get("head_branch") == "main" and
+                  isinstance(run.get("head_sha"), str) and re.fullmatch(r"[0-9a-f]{40}", run["head_sha"]) and
+                  isinstance(repo, dict) and repo.get("full_name") == REPO and
+                  isinstance(head_repo, dict) and head_repo.get("full_name") == REPO
+              ):
+                  raise ValueError("untrusted terminal workflow")
+              return (run["id"], run["run_attempt"], run["head_sha"], run["event"], run["conclusion"])
+
+          def verified_terminal_run(event, fetch):
+              if not isinstance(event, dict) or event.get("action") != "completed":
+                  raise ValueError("untrusted completion event")
+              repo = event.get("repository")
+              if not isinstance(repo, dict) or repo.get("full_name") != REPO:
+                  raise ValueError("untrusted completion repository")
+              identity = trusted_identity(event.get("workflow_run"))
+              current = fetch("GET", f"/repos/{REPO}/actions/runs/{identity[0]}")
+              if trusted_identity(current) != identity:
+                  raise ValueError("terminal workflow attempt changed")
+              return identity[:2]
+
+          class NoRedirect(urllib.request.HTTPRedirectHandler):
+              def redirect_request(self, req, fp, code, msg, headers, newurl):
+                  return None
+
+          def request(method, path, data=None):
+              token = os.environ["GITHUB_TOKEN"]
+              req = urllib.request.Request(
+                  API + path,
+                  data=None if data is None else json.dumps(data, separators=(",", ":")).encode(),
+                  method=method,
+                  headers={"Accept": "application/vnd.github+json", "Authorization": "Bearer " + token,
+                           "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28",
+                           "User-Agent": "Humshri-terminal-finalizer-bridge/1"},
+              )
+              opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+              try:
+                  with opener.open(req, timeout=20) as response:
+                      raw = response.read(1_048_577)
+              except urllib.error.HTTPError as exc:
+                  exc.close()
+                  raise RuntimeError("GITHUB_API_" + str(exc.code)) from None
+              except (urllib.error.URLError, TimeoutError):
+                  raise RuntimeError("GITHUB_API_TRANSPORT_ERROR") from None
+              if len(raw) > 1_048_576:
+                  raise ValueError("oversized API response")
+              return json.loads(raw) if raw else None
+
+          def main():
+              with open(os.environ["GITHUB_EVENT_PATH"], "rb") as stream:
+                  raw = stream.read(1_048_577)
+              if len(raw) > 1_048_576:
+                  raise ValueError("oversized event")
+              source_id, attempt = verified_terminal_run(json.loads(raw), request)
+              path = f"/repos/{REPO}/actions/workflows/{FINALIZER_ID}"
+              workflow = request("GET", path)
+              if not isinstance(workflow, dict) or workflow.get("id") != FINALIZER_ID or workflow.get("path") != FINALIZER_PATH:
+                  raise ValueError("FINALIZER_WORKFLOW_IDENTITY_MISMATCH")
+              if workflow.get("state") != "active":
+                  raise ValueError("FINALIZER_WORKFLOW_NOT_ACTIVE")
+              dispatched = request(
+                  "POST", path + "/dispatches",
+                  {"ref": "main", "inputs": {"request_id": f"auto-finalize-{source_id}-{attempt}"},
+                   "return_run_details": True},
+              )
+              run_id = dispatched.get("workflow_run_id") if isinstance(dispatched, dict) else None
+              if type(run_id) is not int or run_id < 1:
+                  raise ValueError("FINALIZER_DISPATCH_RUN_ID_MISSING")
+              run_path = f"/repos/{REPO}/actions/runs/{run_id}"
+              for _ in range(72):
+                  run = request("GET", run_path)
+                  if not isinstance(run, dict) or run.get("workflow_id") != FINALIZER_ID or run.get("path") != FINALIZER_PATH or run.get("event") != "workflow_dispatch" or run.get("head_branch") != "main" or (run.get("repository") or {}).get("full_name") != REPO:
+                      raise ValueError("FINALIZER_DISPATCH_RUN_IDENTITY_MISMATCH")
+                  if run.get("status") == "completed":
+                      break
+                  time.sleep(5)
+              else:
+                  raise ValueError("FINALIZER_DISPATCH_RUN_TIMEOUT")
+              if run.get("conclusion") != "success":
+                  raise ValueError("FINALIZER_DISPATCH_NOT_SUCCESSFUL")
+              jobs = request("GET", run_path + "/jobs?per_page=20")
+              matches = [job for job in jobs.get("jobs", []) if job.get("name") == "finalize"]
+              if len(matches) != 1 or matches[0].get("conclusion") != "success":
+                  raise ValueError("FINALIZER_JOB_NOT_SUCCESSFUL")
+              print(f"Verified terminal pipeline {source_id} attempt {attempt}; finalizer run {run_id} succeeded.")
+              with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+                  summary.write(f"Verified terminal pipeline {source_id}, attempt {attempt}. Finalizer run {run_id} succeeded.\\n")
+
+          if __name__ == "__main__":
+              main()
+          PY

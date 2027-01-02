@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import re
 import unittest
+import textwrap
 
 from tools.ci.agent_request import validate_request
 from tools.ci.test_project_queue_promotion import PromotionTests
@@ -31,6 +32,55 @@ def step_block(title):
 
 
 class PublicAgentPipelineContractTests(unittest.TestCase):
+    def _auto_finalizer_bridge(self):
+        workflow = Path(".github/workflows/lease-v2-finalizer-auto-dispatch.yml").read_text()
+        script = workflow.split("python3 - <<'PY'\n", 1)[1].split("\n          PY", 1)[0]
+        namespace = {"__name__": "bridge_contract_test"}
+        exec(compile(textwrap.dedent(script), "bridge", "exec"), namespace)
+        return workflow, namespace
+
+    def test_auto_finalizer_bridge_uses_completed_trusted_event_without_checkout_or_secrets(self):
+        workflow, ns = self._auto_finalizer_bridge()
+        self.assertIn("workflow_run:", workflow)
+        self.assertIn("types: [completed]", workflow)
+        self.assertIn("branches: [main]", workflow)
+        self.assertIn("actions: write", workflow)
+        self.assertIn("HUMSHRI_ZERO_COST_CONFIRMED", workflow)
+        self.assertIn("HUMSHRI_AGENT_PIPELINE_ENABLED", workflow)
+        self.assertNotIn("actions/checkout", workflow)
+        self.assertNotIn("download-artifact", workflow)
+        self.assertNotIn("secrets.", workflow)
+        self.assertEqual(ns["FINALIZER_ID"], 473834716)
+
+    def test_auto_finalizer_bridge_rejects_untrusted_or_changed_workflow_run(self):
+        _, ns = self._auto_finalizer_bridge()
+        repo = {"full_name": "RelictSNG/Humshri-Build"}
+        run = {
+            "id": 53239329405, "run_attempt": 1, "name": ns["PIPELINE_NAME"],
+            "workflow_id": 469439580, "path": ".github/workflows/public-agent-pipeline.yml",
+            "event": "push", "status": "completed", "conclusion": "failure",
+            "head_branch": "main", "head_sha": "a" * 40,
+            "repository": repo, "head_repository": repo,
+        }
+        event = {"action": "completed", "repository": repo, "workflow_run": run}
+        calls = []
+        def fetch(method, path, data=None):
+            calls.append((method, path, data))
+            return dict(run)
+        self.assertEqual(ns["verified_terminal_run"](event, fetch), (run["id"], 1))
+        self.assertEqual(calls, [("GET", "/repos/RelictSNG/Humshri-Build/actions/runs/53239329405", None)])
+        for change in (
+            {"workflow_id": 42}, {"event": "pull_request"}, {"head_branch": "attacker"},
+            {"head_repository": {"full_name": "attacker/fork"}}, {"conclusion": "success"},
+            {"status": "in_progress"}, {"id": True}, {"head_sha": "bad"},
+        ):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                ns["verified_terminal_run"]({**event, "workflow_run": {**run, **change}}, fetch)
+        with self.assertRaises(ValueError):
+            ns["verified_terminal_run"](event, lambda *a: {**run, "run_attempt": 2})
+        with self.assertRaises(ValueError):
+            ns["verified_terminal_run"](event, lambda *a: {**run, "head_sha": "b" * 40})
+
     def test_private_finalizer_invocation_remains_schedule_or_workflow_dispatch(self):
         self.assertFalse(Path(".github/workflows/lease-v2-finalizer-push-dispatch.yml").exists())
         finalizer = Path(".github/workflows/lease-v2-workflow-finalizer.yml").read_text(encoding="utf-8")
