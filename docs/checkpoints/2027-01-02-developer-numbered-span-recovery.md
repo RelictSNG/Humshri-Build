@@ -1,0 +1,9 @@
+# Numbered line-span recovery — 2027-01-02 UTC
+
+Production 53241750462 failed at Developer with developer_edit_match_not_unique. The old host diagnostic conflated absent exact text and multiple matches, including overlapping occurrences; the new diagnostic distinguishes those cases and preserves fail-closed primary matching. The previously successful Developer/Android-test run remains evidence only for its own candidate.
+
+The alternative recovery is a single JSON-only request to the same approved model, scoped to host-numbered immutable source lines. The host applies explicit inclusive start/end ranges to the original pinned snapshot, with arrays of full replacement lines (host supplies line endings). Unknown files, non-integer/out-of-bounds ranges, overlap, embedded line separators, oversized content, unchanged net output, secrets, and out-of-scope changes fail closed. Existing patch generation, diff validator, round-trip, build, independent review, attestation and publication gates remain unchanged. No fuzzy anchor matching, paid fallback, or third model request. The live task’s four largest numbered source JSON files total approximately 157k characters versus the 512 KiB context cap; actual source integrity and byte limits still apply.
+
+169 focused offline tests passed; [exact validation 53242730193](https://github.com/RelictSNG/Humshri-Build/actions/runs/53242730193) passed 996 tests at ea01c362ed903902cd9c4ee95ba7aa9a15174f0b with no network or mounted secrets. Baseline remains bf03a321b0466143ddb28ce7c881a35a45e1372c. The prior lease was already automatically finalized, so no manual cleanup or competing workflow was triggered. Promotion requests a fresh live attempt; exact real-model behavior is not assumed.
+
+The independent Reviewer compact evidence protocol and verified terminal failure handoff remain in place. Do not claim Android or physical acceptance based on offline infrastructure tests.
