@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-approved-scheduled-finalizer-20270102",
-  "source_ref": "main",
-  "expected_sha": "f1dcf742ed82e363683629b829109a83ed864e2f",
+  "request_id": "validate-developer-json-recovery-20270102",
+  "source_ref": "validation/developer-json-recovery-20270102",
+  "expected_sha": "b86b6f971a55a9b7a35d5478468b41f137d0d2d9",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate scheduled failure reconciliation and exact reviewed Build workflow fingerprint before activation; offline tests only.",
+  "reason": "Exact offline validation of one bounded JSON-only recovery for repeated missing edits from Developer tool calls.",
   "enabled": false
 }
