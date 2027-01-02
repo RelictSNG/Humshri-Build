@@ -30,4 +30,4 @@ The Humshri application source is publicly visible for inspection, but it is **n
 
 Humshri is an independent experimental project and is not affiliated with or endorsed by Mozilla.
 
-<!-- Current synchronization target: 838394007b5e23172e4bbcea2c74f1d8cc774a9a; application baseline: bf03a321b0466143ddb28ce7c881a35a45e1372c. -->
+<!-- Current synchronization target: 844deacef24ca3555c187c553ed2e0225f822e1f; application baseline: bf03a321b0466143ddb28ce7c881a35a45e1372c. -->
