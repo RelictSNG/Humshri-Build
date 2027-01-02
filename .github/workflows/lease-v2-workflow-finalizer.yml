@@ -122,7 +122,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: RelictSNG/Humshri-GPT
-          ref: 6868cae517f01f5dc4cfc0f046d352dd27553f5b
+          ref: de822872ce02b45ac3eb5770a1c535be4883c909
           token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
           path: private-source
           fetch-depth: 1
@@ -131,7 +131,7 @@ jobs:
       - name: Verify exact private finalizer source and credential hygiene
         shell: bash
         env:
-          EXPECTED_PRIVATE_SOURCE_SHA: 6868cae517f01f5dc4cfc0f046d352dd27553f5b
+          EXPECTED_PRIVATE_SOURCE_SHA: de822872ce02b45ac3eb5770a1c535be4883c909
         run: |
           set -euo pipefail
           actual="$(git -C private-source rev-parse HEAD)"
