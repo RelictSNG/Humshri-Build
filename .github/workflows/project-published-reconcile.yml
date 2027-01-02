@@ -1,0 +1,93 @@
+name: Reconcile verified published draft to Project Testing
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "tools/ci/project-published-reconcile-request.json"
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: humshri-project-published-reconcile
+  cancel-in-progress: false
+
+jobs:
+  reconcile:
+    if: github.repository == 'RelictSNG/Humshri-Build' && github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Checkout trusted Build request
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Validate explicit one-shot observation or write request
+        id: request
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re
+          from pathlib import Path
+          from tools.ci.agent_request import validate_request
+
+          request = json.loads(Path("tools/ci/project-published-reconcile-request.json").read_text())
+          pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text())
+          validate_request(pipeline)
+          if set(request) != {"request_id", "enabled", "write_enabled", "source_sha", "schema_fingerprint"}:
+              raise SystemExit("PUBLICATION_RECONCILE_REQUEST_SCHEMA_INVALID")
+          if not isinstance(request["request_id"], str) or not re.fullmatch(r"published-reconcile-[a-z0-9-]{8,64}", request["request_id"]):
+              raise SystemExit("PUBLICATION_RECONCILE_REQUEST_ID_INVALID")
+          if type(request["enabled"]) is not bool or type(request["write_enabled"]) is not bool:
+              raise SystemExit("PUBLICATION_RECONCILE_FLAGS_INVALID")
+          if request["write_enabled"] and not request["enabled"]:
+              raise SystemExit("PUBLICATION_RECONCILE_WRITE_GATE_INVALID")
+          if request["source_sha"] != pipeline["source_sha"]:
+              raise SystemExit("PUBLICATION_RECONCILE_SOURCE_PIN_MISMATCH")
+          if not isinstance(request["schema_fingerprint"], str) or not re.fullmatch(r"[0-9a-f]{64}", request["schema_fingerprint"]):
+              raise SystemExit("PUBLICATION_RECONCILE_SCHEMA_PIN_INVALID")
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("enabled=" + str(request["enabled"]).lower() + "\n")
+              out.write("write_enabled=" + str(request["write_enabled"]).lower() + "\n")
+              out.write("source_sha=" + request["source_sha"] + "\n")
+              out.write("schema_fingerprint=" + request["schema_fingerprint"] + "\n")
+          print("Publication reconciliation request validated; only fixed Project status and ledger writes can be armed.")
+          PY
+      - name: Test reconciliation contracts without credentials
+        if: steps.request.outputs.enabled == 'true'
+        run: python3 -m unittest tools.ci.test_project_published_reconcile
+      - name: Checkout exact private runtime source read-only
+        if: steps.request.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: RelictSNG/Humshri-GPT
+          ref: ${{ steps.request.outputs.source_sha }}
+          token: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          path: private-source
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Verify source identity and reconcile only verified drafts
+        if: steps.request.outputs.enabled == 'true'
+        env:
+          HUMSHRI_SOURCE_READ_TOKEN: ${{ secrets.HUMSHRI_SOURCE_READ_TOKEN }}
+          HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
+          HUMSHRI_PROJECTS_TOKEN: ${{ secrets.HUMSHRI_PROJECTS_TOKEN }}
+          BUILD_READ_TOKEN: ${{ github.token }}
+          EXPECTED_PRIVATE_SOURCE_SHA: ${{ steps.request.outputs.source_sha }}
+          EXPECTED_PROJECT_SCHEMA_FINGERPRINT: ${{ steps.request.outputs.schema_fingerprint }}
+          ALLOW_PROJECT_WRITE: ${{ steps.request.outputs.write_enabled }}
+          PYTHONPATH: ${{ github.workspace }}:${{ github.workspace }}/private-source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C private-source rev-parse HEAD)" = "$EXPECTED_PRIVATE_SOURCE_SHA"
+          if git -C private-source config --local --get-regexp 'http\..*\.extraheader' >/dev/null 2>&1; then
+            echo "::error::Private checkout credentials unexpectedly persisted."
+            exit 1
+          fi
+          python3 -m tools.project_published_reconcile | tee "$RUNNER_TEMP/published-draft-reconcile.log"
+          cat "$RUNNER_TEMP/published-draft-reconcile.log" >> "$GITHUB_STEP_SUMMARY"
