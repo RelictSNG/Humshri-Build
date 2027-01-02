@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      SOURCE_SHA: "edc8318fd0bfb6e884c745485522842addf720d2"
+      SOURCE_SHA: "d7aef3bbd87d528691ac6a6ef2958ccab84885db"
     steps:
       - name: Checkout trusted public helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -117,6 +117,12 @@ jobs:
                       print("Kotlin: " + ":".join(match.groups()[:3]) + " " + match.group(4)[:250])
                   elif re.match(r"^Execution failed for task ':[A-Za-z0-9_:]+'", line):
                       print(line[:180])
+              import glob, xml.etree.ElementTree as ET
+              for report in glob.glob("app/build/test-results/testDebugUnitTest/*.xml"):
+                  for case in ET.parse(report).getroot().iter("testcase"):
+                      if case.find("failure") is not None or case.find("error") is not None:
+                          name = case.get("classname", "") + "." + case.get("name", "")
+                          if re.fullmatch(r"[A-Za-z0-9_.]+", name): print("FAILED_TEST=" + name)
               sys.exit(result)
           print("GRADLE_VALIDATION=PASS")
           PY
