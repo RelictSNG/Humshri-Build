@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-compact-reviewer-handoff-20270102",
-  "source_ref": "validation/compact-reviewer-handoff-20270102",
+  "request_id": "validate-approved-compact-reviewer-handoff-20270102",
+  "source_ref": "main",
   "expected_sha": "6c54d2b796e5bbce0c5bd004240146b1c26657d8",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate compact canonical Reviewer evidence IDs, safe diagnostic codes and exact security-compliant pipeline handoff; offline only.",
+  "reason": "Exact validated compact Reviewer and trusted terminal failure handoff; full offline suite only.",
   "enabled": false
 }
