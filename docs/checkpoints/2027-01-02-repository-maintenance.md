@@ -9,3 +9,9 @@ Scope: current documentation, historical one-shot validation records, and offlin
 - Local repository tests: 152 passed. Public CI tests: 234 run successfully (2 established skips). No application build initiated by this work.
 
 A temporary production gate pause prevents new task execution while the private maintenance revision is validated and the exact source pins are synchronized. Restore the prior enabled state only after validation and idle queue evidence.
+
+## Exact-source validation and restoration
+
+The new private documentation/state-validator revision passed [control-plane validation](https://github.com/RelictSNG/Humshri-Build/actions/runs/53252694749) and [isolated lifecycle fixture](https://github.com/RelictSNG/Humshri-Build/actions/runs/53252694758), each with 1023 tests, no failures, network disabled and no secrets mounted. Fixture did not call models, write real GitHub state, or produce an APK. Validation artifact and fixture digests independently verified; all public security/Guardian checks passed.
+
+[Exact-source queue dry-run](https://github.com/RelictSNG/Humshri-Build/actions/runs/53252790309) verified the new source and unchanged application baseline, found no registry-approved eligible task, and performed no lease/model/candidate/review/attestation/publication action. The authoritative private lease/ledger branch did not change. The production request is restored to its prior explicit enabled state; the existing runtime checks remain mandatory.
