@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-reviewer-keyed-batches-20270102",
-  "source_ref": "validation/reviewer-keyed-batches-20270102",
+  "request_id": "validate-approved-reviewer-keyed-batches-20270102",
+  "source_ref": "main",
   "expected_sha": "6868cae517f01f5dc4cfc0f046d352dd27553f5b",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate keyed independent review batches, exhaustive criteria, all-batch fail-closed aggregation and one structural repair.",
-  "enabled": true
+  "reason": "Validate exhaustive keyed Reviewer batches and fail-closed aggregation.",
+  "enabled": false
 }
