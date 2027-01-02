@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-approved-developer-scalar-recovery-20270102",
-  "source_ref": "main",
-  "expected_sha": "ab0b32713cba7f10741eddbfe91ad6ed7f0dd1cb",
+  "request_id": "validate-developer-scalar-primary-20270102",
+  "source_ref": "validation/developer-scalar-primary-20270102",
+  "expected_sha": "838394007b5e23172e4bbcea2c74f1d8cc774a9a",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate scalar LF recovery and exact source boundary diagnostics.",
-  "enabled": false
+  "reason": "Validate production scalar numbered tool primary, explicit full-line delimiter semantics and bounded recovery.",
+  "enabled": true
 }
