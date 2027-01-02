@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-reviewer-projection-terminal-guard-20270102",
-  "source_ref": "validation/reviewer-plan-projection-terminal-guard-20270102",
+  "request_id": "validate-approved-reviewer-projection-terminal-guard-20270102",
+  "source_ref": "main",
   "expected_sha": "5196c0f1d949763a37a4a17affbff5eae2c8e47e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate bounded semantic Reviewer projection without duplicate canonical metadata and exact reviewed publication-terminal guard.",
+  "reason": "Validate bounded semantic Reviewer plan projection and acquired-lease terminal publication guard.",
   "enabled": false
 }

@@ -4,11 +4,14 @@ from pathlib import Path
 import re
 import unittest
 import textwrap
+import subprocess
+import tempfile
 
 from tools.ci.agent_request import validate_request
 from tools.ci.test_project_queue_promotion import PromotionTests
 from tools.ci.test_project_ledger_reconcile import LedgerReconciliationTests
 from tools.ci.test_project_lifecycle_reconcile import KnownValidatingLifecycleTests
+from tools.ci.test_reviewer_rejection_diagnostics import RejectionFeedbackTests
 
 
 WORKFLOW = Path(".github/workflows/public-agent-pipeline.yml").read_text(encoding="utf-8")
@@ -91,6 +94,27 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             ns["wait_for_terminal"]("after-pipeline-53240720802-1",
                                      lambda _: {**run, "status": "in_progress", "conclusion": None}, lambda _: None, tries=1)
+
+    def test_leased_run_without_publication_fails_and_dispatches_cleanup(self):
+        block = step_block("Require publication for an acquired lease")
+        self.assertIn("always() && steps.lease.outputs.lease_acquired == 'true'", block)
+        self.assertIn("exit 1", block)
+        script = textwrap.dedent(block.split("run: |\n", 1)[1])
+        with tempfile.TemporaryDirectory() as tmp:
+            status = Path(tmp) / "status"
+            for state in ("published", "blocked", "review_rejected", "leased_v2", "unknown"):
+                status.write_text(state)
+                result = subprocess.run(["bash", "-c", script], env={**os.environ, "STATE_DIR": tmp},
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if state == "published" else 1, state)
+        self.assertIn("needs.agent.result == 'failure'", WORKFLOW)
+
+    def test_valid_negative_review_records_bounded_private_feedback(self):
+        block = step_block("Record safe Reviewer failure code in private checkpoint")
+        self.assertIn("steps.reviewer.outcome == 'success'", block)
+        self.assertIn("reviewer_semantic_rejection", block)
+        self.assertIn("reviewer_rejection_diagnostics", block)
+        self.assertIn("assert_no_secret_material", block)
 
     def test_private_reviewer_checkpoint_accepts_allowlisted_reviewer_error(self):
         block = step_block("Record safe Reviewer failure code in private checkpoint")

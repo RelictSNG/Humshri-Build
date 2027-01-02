@@ -1150,7 +1150,10 @@ jobs:
           echo "review_approved=true" >> "$GITHUB_OUTPUT"
 
       - name: Record safe Reviewer failure code in private checkpoint
-        if: always() && steps.reviewer.outcome == 'failure'
+        if: >-
+          always() && (steps.reviewer.outcome == 'failure' ||
+          (steps.reviewer.outcome == 'success' && steps.reviewer.outputs.review_approved == 'false' &&
+           steps.renew_review.outputs.lease_renewed == 'true'))
         timeout-minutes: 2
         env:
           HUMSHRI_PRIVATE_WRITE_TOKEN: ${{ secrets.HUMSHRI_PRIVATE_WRITE_TOKEN }}
@@ -1160,8 +1163,13 @@ jobs:
           issue_number="$(cat "$STATE_DIR/issue_number")"
           code="$(sed -nE 's/^Humshri Reviewer stopped: Reviewer stopped \((ValueError|ReviewerError); (reviewer_[a-z0-9_]{1,64})\)$/\2/p' "$STATE_DIR/reviewer.stderr" | head -n 1)"
           if [[ ! "$code" =~ ^reviewer_[a-z0-9_]{1,64}$ ]]; then code="reviewer_failure_code_unavailable"; fi
+          if [[ -f "$STATE_DIR/status" && "$(cat "$STATE_DIR/status")" == "review_rejected" ]]; then
+            code="reviewer_semantic_rejection"
+          fi
           python3 - "$issue_number" "$code" <<'PY'
-          import json, os, sys, urllib.request
+          import importlib.util, json, os, sys, urllib.request
+          from pathlib import Path
+          from tools.ci.reviewer_rejection_diagnostics import rejection_feedback
           issue_number, code = sys.argv[1], sys.argv[2]
           body = (
               "## Reviewer validation diagnostic\n\n"
@@ -1169,6 +1177,21 @@ jobs:
               + "- Safe failure code: `" + code + "`\n"
               + "- Raw proposal, patch, model response and exception text were not copied.\n"
           )
+          if code == "reviewer_semantic_rejection":
+              try:
+                  scanner_path = Path(os.environ["GITHUB_WORKSPACE"]) / "private-source/tools/agent_runtime/secret_scanner.py"
+                  spec = importlib.util.spec_from_file_location("trusted_secret_scanner", scanner_path)
+                  scanner = importlib.util.module_from_spec(spec)
+                  spec.loader.exec_module(scanner)
+                  feedback = rejection_feedback(
+                      (Path(os.environ["STATE_DIR"]) / "review.out").read_text(encoding="utf-8"),
+                      run_id=os.environ["GITHUB_RUN_ID"], attempt=int(os.environ["GITHUB_RUN_ATTEMPT"]),
+                      issue_number=int(issue_number),
+                      secret_scan=lambda text: scanner.assert_no_secret_material(text, context="private reviewer checkpoint"),
+                  )
+                  body += "\n" + feedback + "\n"
+              except (ValueError, OSError, ImportError, AttributeError, TypeError):
+                  body += "\nBounded validated rejection feedback unavailable; diagnostic code only.\n"
           token = os.environ.get("HUMSHRI_PRIVATE_WRITE_TOKEN", "")
           if not token:
               raise SystemExit("PRIVATE_CHECKPOINT_TOKEN_MISSING")
@@ -1261,6 +1284,18 @@ jobs:
           fi
           printf 'published\n' > "$STATE_DIR/status"
           echo "Reviewed candidate published as a Draft PR in the private source repository."
+
+      - name: Require publication for an acquired lease
+        if: always() && steps.lease.outputs.lease_acquired == 'true'
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$STATE_DIR/status" || "$(cat "$STATE_DIR/status")" != "published" ]]; then
+            echo "::error::Leased pipeline ended without publication; independently verified terminal cleanup required."
+            exit 1
+          fi
+          echo "Leased pipeline reached verified draft publication."
 
       - name: Remove isolated Gradle dependency volume
         if: always()
