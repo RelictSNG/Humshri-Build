@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-humshri-roundtrip-scope-fixture-20270102",
-  "source_ref": "main",
-  "expected_sha": "a5606e0a9561344b679fbe1a535782417c4b9429",
+  "request_id": "validate-scheduled-lease-finalizer-20270102",
+  "source_ref": "validation/scheduled-lease-finalizer-20270102",
+  "expected_sha": "f1dcf742ed82e363683629b829109a83ed864e2f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate exact private source after aligning multi-source round-trip regression fixture with the task write-scope contract; full offline suite only, no inference or writes.",
+  "reason": "Validate scheduled failure reconciliation and exact reviewed Build workflow fingerprint before activation; offline tests only.",
   "enabled": false
 }
