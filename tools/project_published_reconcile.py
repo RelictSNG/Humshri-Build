@@ -123,6 +123,7 @@ def observe_card(client, number, schema_fingerprint):
 
 def reconcile_testing(client, number, schema_fingerprint, *, apply, verify_fresh):
     project, item, field, testing, status = observe_card(client, number, schema_fingerprint)
+    check(status not in {"Done", "Release"}, "open_draft_marked_done_or_release")
     if status == "Testing":
         return "already_testing"
     if status != "Ready":
@@ -133,6 +134,7 @@ def reconcile_testing(client, number, schema_fingerprint, *, apply, verify_fresh
     current = observe_card(client, number, schema_fingerprint)
     check(current[0]["id"] == project["id"] and current[1:4] == (item, field, testing),
           "project_card_identity_changed")
+    check(current[4] not in {"Done", "Release"}, "open_draft_marked_done_or_release")
     if current[4] == "Testing":
         return "already_testing"
     if current[4] != "Ready":

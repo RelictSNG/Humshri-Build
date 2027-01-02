@@ -121,6 +121,13 @@ class PublishedDraftReconcileTests(unittest.TestCase):
         self.assertEqual(self.run_card(client,True),"preserved_non_ready")
         self.assertEqual(client.writes,0)
 
+    def test_done_or_release_with_open_draft_is_blocked(self):
+        for lifecycle in ("Done", "Release"):
+            with self.subTest(lifecycle=lifecycle):
+                client=FakeClient(lifecycle)
+                with self.assertRaises(ReconcileBlocked): self.run_card(client,True)
+                self.assertEqual(client.writes,0)
+
     def test_duplicate_pointer_fails_closed(self):
         client=FakeClient();client.items.append(dict(card(),id="PVTI_duplicate"))
         with self.assertRaises(ReconcileBlocked): self.run_card(client,True)
