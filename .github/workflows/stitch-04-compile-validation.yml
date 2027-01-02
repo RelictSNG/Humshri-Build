@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
-      SOURCE_SHA: "b3cd8b5b4a48a0533131e093e03a112378f98411"
+      SOURCE_SHA: "edc8318fd0bfb6e884c745485522842addf720d2"
     steps:
       - name: Checkout trusted public helper
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -51,6 +51,7 @@ jobs:
           cd private-source
           python3 design/stitch-04/verify_host.py . >"$RUNNER_TEMP/stitch-guards.log" 2>&1 || {
             echo "::error::Stitch host guards failed; raw private log withheld"
+            grep -Eo 'File "[^"]*verify_host\.py", line [0-9]+' "$RUNNER_TEMP/stitch-guards.log" | sed -E 's/.*line /guard_line=/' || true
             exit 1
           }
           echo "STITCH_HOST_GUARDS=PASS"
