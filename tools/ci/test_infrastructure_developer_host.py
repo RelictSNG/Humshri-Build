@@ -9,7 +9,6 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-from unittest.mock import patch
 from pathlib import Path
 
 from tools.ci.infrastructure_developer_host import (
@@ -1225,10 +1224,24 @@ class ExactIssueRevalidationAdapterTests(unittest.TestCase):
             response = fetch_response(f"/repos/{original_task['repository']}/issues/{original_task['issue_number']}")
             paths.append(response["url"])
             return dict(original_task)
-        callback = make_environment_issue_revalidator(environment, private_revalidate)
-        self.assertNotIn("HUMSHRI_ISSUE_READ_TOKEN", environment)
-        self.assertTrue(callback(task, plan))
-        self.assertEqual(paths, ["https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/293"])
+        expected_url = "https://api.github.com/repos/RelictSNG/Humshri-GPT/issues/293"
+        # Exercise the real token-popping adapter without any external network.
+        with patch("tools.ci.github_issue_read_adapter.urllib.request.build_opener") as build_opener:
+            client = build_opener.return_value
+            response = client.open.return_value
+            response.status = 200
+            response.geturl.return_value = expected_url
+            response.headers = {}
+            response.read.return_value = b"{}"
+            callback = make_environment_issue_revalidator(environment, private_revalidate)
+            self.assertNotIn("HUMSHRI_ISSUE_READ_TOKEN", environment)
+            self.assertTrue(callback(task, plan))
+            client.open.assert_called_once()
+            request = client.open.call_args.args[0]
+            self.assertEqual(request.full_url, expected_url)
+            self.assertEqual(request.get_method(), "GET")
+            response.close.assert_called_once()
+        self.assertEqual(paths, [expected_url])
 
     def test_exact_revalidator_accepts_private_validator_domain_marker(self):
         task, plan = self._inputs()

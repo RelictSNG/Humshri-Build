@@ -1,5 +1,5 @@
 {
   "request_id": "infra-reviewer-tests-diagnostics-pr384-v1-20261231",
-  "enabled": true,
+  "enabled": false,
   "source_sha": "bad6c5568a76d4b3fce3d6ce036bfac2a5b0cbf4"
 }

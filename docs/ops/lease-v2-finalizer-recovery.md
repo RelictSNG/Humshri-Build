@@ -1,6 +1,6 @@
 # Lease v2 finalizer recovery checkpoint
 
-Date: 2026-12-30
+Date: 2026-12-30 — historical checkpoint; not current lease status or trigger instructions. See [current operations index](../OPERATIONS_INDEX.md) and the 2027-01-02 finalizer checkpoints.
 
 ## State
 

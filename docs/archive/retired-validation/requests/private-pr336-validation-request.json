@@ -1,6 +1,6 @@
 {
   "request_id": "reviewer-task-manifest-contract-retry1-2026-12-30",
-  "enabled": true,
+  "enabled": false,
   "repository": "RelictSNG/Humshri-GPT",
   "source_sha": "08d3da28037d2588f24f2e2614edeaa87e527bf9"
 }

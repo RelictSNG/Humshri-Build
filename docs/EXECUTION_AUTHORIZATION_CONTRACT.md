@@ -1,7 +1,6 @@
 # Separate Execution Authorization Contract
 
-**Status:** offline contract only; not connected to any production workflow  
-**Current production state:** `execute=false`; no agent stage is authorized.
+**Scope:** historical offline contract/design reference, not the live execution authority. See [current operations index](OPERATIONS_INDEX.md). The original prototype was written while execution was disabled; production later demonstrated the guarded pipeline.
 
 ## Why this is separate from Project Lifecycle
 
@@ -47,10 +46,10 @@ This Python evaluator is a pure policy checker, **not a grant issuer or cryptogr
 
 Until those prerequisites exist and are independently tested, this module must remain unconnected to agent workflows. A passing evaluator test does not authorize an agent.
 
-## Current implementation boundary
+## Original prototype implementation boundary
 
 Implemented: strict task/grant schemas, exact identity binding, expiry/consumption checks, independent gate checks, safe path-scope subset checks, sanitized reason codes and offline adversarial tests.
 
 Not implemented: trusted grant issuance, protected-environment approval, cryptographic or platform-authenticated approval evidence, atomic lease storage, grant consumption, agent invocation, Project field mutation or execution-stage authorization.
 
-All production execution gates remain disabled. No paid inference or Android build is part of this contract.
+The original prototype kept production execution gates disabled. This contract does not itself authorize paid inference or any Android build.

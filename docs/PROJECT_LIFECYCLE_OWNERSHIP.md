@@ -1,6 +1,6 @@
 # Humshri Project Lifecycle Ownership Contract
 
-**Status:** policy baseline for the read-only rollout  
+**Status:** lifecycle policy with verified narrow published-draft reconciliation (2027-01-02); see [current operations index](OPERATIONS_INDEX.md).
 **Project:** `RelictSNG/Humshri Development` (Project #1)  
 **Canonical task records:** Issues and task manifests in `RelictSNG/Humshri-GPT`  
 **Trusted orchestration and Project adapter:** `RelictSNG/Humshri-Build`
@@ -38,17 +38,17 @@ The Project lifecycle is a projection of the durable private Lease v2 record and
 | `PATCH_PROPOSED` | `In Progress` | Same active-lease identity checks; patch digest is present and bound to the task. |
 | `TESTED` | `In Progress` | Same active-lease identity checks; test-evidence digest is present. Tests do not mean the candidate is published or accepted. |
 | `REVIEWED` | `In Progress` | Same active-lease identity checks; independent review evidence is present. This phase alone does not prove that a PR was published. |
-| `PR_OPEN` | `Review` | Re-fetch the PR; verify same-repository identity, canonical Issue marker, deterministic branch, task fingerprint, immutable PR head SHA and required evidence. PR must still be open. |
+| `PR_OPEN` | `Review` or `Testing` | Re-fetch open PR; verify same-repository identity, canonical Issue marker, deterministic branch, fingerprint, exact PR head and evidence. If independent review, tests, attestation and publication run are verified, the guarded published-draft reconciler may move a Ready card to Testing. |
 | `MERGED` | `Testing` | Re-fetch and verify exact merged PR identity and merge commit. Keep the task in Testing until all post-merge acceptance checks, including physical-device evidence when required, are recorded. |
 | `FAILED` | No automatic forward transition | Preserve the current human lifecycle value; report a sanitized recovery/blocked reason. Do not infer Backlog, Ready, Done or Release from failure. |
 
 Important consequences:
 
-- `REVIEWED` is an agent/lease phase, not the Project `Review` state. The Project moves to `Review` only after a separately verified `PR_OPEN` record.
+- `REVIEWED` is an agent/lease phase, not the Project `Review` state. A verified published PR may enter Testing only after the dedicated reconciler confirms all publication/review/test/identity evidence; PR existence alone never proves acceptance.
 - `MERGED` never maps directly to `Done`. It maps to `Testing` until the canonical acceptance record proves all required criteria.
 - For tasks requiring a physical device, `Testing → Done` requires a task-bound device acceptance record. A successful emulator run, CI job or merged PR cannot substitute for it.
 - Expired, superseded, fingerprint-mismatched or unavailable lease/PR evidence blocks projection. It must not be interpreted as a successful stage.
-- These mappings are a read-only policy contract. The automated lifecycle write gate remains disabled; no Project status is changed by this document or by the read-only reconciler.
+- These mappings are policy, not authorization. The dedicated published-draft reconciler supports only Ready → Testing with exact evidence, CAS/readback and an explicit separate one-shot write gate; no non-Ready human status is overwritten. Other transitions remain unimplemented or separately gated.
 
 ## Reviewer and acceptance are machine stages
 
@@ -104,12 +104,12 @@ A task is selectable only when all of the following are independently true:
 - global execution, zero-cost, one-shot and per-stage gates are enabled.
 - every canonical Project card has exactly one current matching private ledger entry, and every eligible Ready task matches that entry by Issue identity, Project item identity, freshness and Lifecycle. Missing, stale, remapped or orphaned state closes the scheduler gate.
 
-The current production state remains `execute=false`. Project field changes, including setting `Ready`, must never flip execution gates or create a lease.
+Project field changes, including setting `Ready`, must never flip execution gates or create a lease. Read the actual production request and runtime gates.
 
-## Rollout boundary
+## Historical rollout boundary (before live production proof)
 
-Current state: canonical pointer projection is live. The projector now initializes only missing Lifecycle values to Backlog and verifies the write; existing human-selected values are preserved. The private reconciliation ledger has been initialized and its CAS upsert/readback and idempotent replay have been verified. The trusted read-only scheduler now requires one-to-one agreement between every canonical Project card and the private ledger. Live run #53065850910 verified one Ready card, one matching ledger entry, the exact Project schema fingerprint, matching Issue/Project item identity hashes and freshness, zero blocked/orphan entries, and one scheduled candidate. The public agent pipeline now repeats this ledger gate before schema-v2 lease acquisition; its execution request remains `execute=false`, so no lease or agent stage was started. Full lifecycle transition reconciliation remains read-only.
+At that checkpoint: canonical pointer projection is live. The projector now initializes only missing Lifecycle values to Backlog and verifies the write; existing human-selected values are preserved. The private reconciliation ledger has been initialized and its CAS upsert/readback and idempotent replay have been verified. The trusted read-only scheduler now requires one-to-one agreement between every canonical Project card and the private ledger. Live run #53065850910 verified one Ready card, one matching ledger entry, the exact Project schema fingerprint, matching Issue/Project item identity hashes and freshness, zero blocked/orphan entries, and one scheduled candidate. The public agent pipeline now repeats this ledger gate before schema-v2 lease acquisition; its execution request then remained `execute=false`, so no lease or agent stage was started. Full lifecycle transition reconciliation remains read-only.
 
-Not yet enabled: automated In Progress/Review/Testing/Done transitions, lease acquisition from Project cards, Planner inference, Developer/Reviewer/Attestor/Publisher execution, PR publication, Android builds and releases.
+At that checkpoint, automated transitions and live inference/publication were not yet enabled. On 2027-01-02 live Issue-to-Draft-PR execution and the narrow Ready → Testing reconciliation succeeded. This does not authorize Done/Release or physical acceptance.
 
 Any future mutation rollout must start with offline contract tests, then a read-only live dry-run, then an isolated reversible mutation pilot with exact identity checks and verified cleanup. It must remain $0 and keep credentials on the trusted Build host only.

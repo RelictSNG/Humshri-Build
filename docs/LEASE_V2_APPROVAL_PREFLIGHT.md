@@ -1,6 +1,6 @@
 # Lease v2 task-bound approval preflight
 
-**Status:** disabled-by-default read-only implementation.  
+**Status:** historical disabled-by-default read-only preflight reference; see [current operations index](OPERATIONS_INDEX.md).
 **Workflow:** `.github/workflows/lease-v2-approval-preflight.yml`  
 **Private source pin:** `RelictSNG/Humshri-GPT@fe36f94e59f3759fa723d94fd763e91fef396762`
 
@@ -43,7 +43,7 @@ The task pointer and descriptor digest are intended to correlate a future Enviro
 - The existing `HUMSHRI_SOURCE_READ_TOKEN` secret must have only the private-source read access needed for the pinned checkout and GitHub API reads. Never place write credentials in this job.
 - The workflow is restricted to `RelictSNG/Humshri-Build` on `refs/heads/main`.
 - All checkout credentials are configured with `persist-credentials: false`.
-- The production agent request remains `execute=false`; this workflow does not read or override it.
+- This historical preflight does not read or override the separate production request. Read the actual request and runtime gates for current state.
 - A future human-approval workflow must re-fetch and reconstruct the exact descriptor after approval, compare the digest, then construct and atomically consume a one-shot grant through Lease v2. This preflight alone must never trigger that stage.
 
 ## Validation

@@ -1,6 +1,7 @@
 # Existing Agent Pipeline Authorization — Evidence Audit
 
-**Date:** 2026-12-29  
+**Date:** 2026-12-29 (historical observation; not live authority)
+**Current operations:** [index](OPERATIONS_INDEX.md).
 **Scope:** public Build workflow, private lease implementation and authorization boundary  
 **Outcome:** the existing lease is a useful per-Issue mutual-exclusion primitive, but it is not an authenticated execution grant. Its task fingerprint is narrower than the canonical task identity, and same-fingerprint failure recovery is intentionally restrictive.
 
@@ -12,7 +13,7 @@ File: `.github/workflows/public-agent-pipeline.yml`
 - Restricted to `RelictSNG/Humshri-Build` on `refs/heads/main`.
 - Workflow-wide concurrency group `humshri-agent-global`, `cancel-in-progress: false`.
 - Agent job requires validated request output plus repository variables `HUMSHRI_ZERO_COST_CONFIRMED=true`, `HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED=true`, and `HUMSHRI_AGENT_PIPELINE_ENABLED=true`.
-- Checked-in request currently has `execute=false`.
+- At the audit date the checked-in request had `execute=false`.
 - Workflow checks `lease_acquired=true` before Developer and `lease_renewed=true` before Reviewer.
 
 The concurrency group serializes this workflow, not all possible workflows or external writers. It is not a substitute for the durable lease.
@@ -165,10 +166,10 @@ The inspected source includes unit tests for:
 
 These are source-level test cases, not a fresh test execution in this audit.
 
-- Public request file remains `execute=false`.
+- At the audit date the public request file remained `execute=false`.
 - No lease was acquired or modified during this audit.
 - No Project writes, agent invocation, model inference, Android build or paid service call.
-- Production execution remains disabled.
+- Production execution was disabled at that historical checkpoint.
 
 ## 6. Next engineering work
 

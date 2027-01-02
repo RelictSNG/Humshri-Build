@@ -1,6 +1,6 @@
 {
   "request_id": "hum-047-lease-v2-history-32-2026-12-30",
-  "enabled": true,
+  "enabled": false,
   "repository": "RelictSNG/Humshri-GPT",
   "source_sha": "2b14560a63b90b15db2ec1779686beddec79e6ac"
 }

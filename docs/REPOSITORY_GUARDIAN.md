@@ -1,5 +1,7 @@
 # Humshri Repository Guardian
 
+**Current operations:** Guardian is read-only; use [the 2027-01-02 operations index](OPERATIONS_INDEX.md) and actual workflow/API evidence. Dated deployment and operational checkpoints below describe their observation times, not current execution gates.
+
 ## Purpose
 
 Continuously detect drift across the Humshri repositories and the durable project record. The Guardian is separate from the Android application and must never change Kotlin, Compose, GeckoView, Gradle application configuration, APKs, signing material, releases, or physical-device acceptance records.

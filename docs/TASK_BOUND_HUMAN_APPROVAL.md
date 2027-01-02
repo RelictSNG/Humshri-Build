@@ -1,7 +1,6 @@
 # Task-Bound Human Approval Descriptor
 
-**Status:** offline contract and adversarial tests only; not connected to the public agent workflow.  
-**Production state:** the checked-in request remains `execute=false`; no agent execution is authorized.
+**Scope:** historical offline approval proposal and adversarial tests, not the live production approval sequence. See [current operations index](OPERATIONS_INDEX.md). Current production uses verified canonical task authorization and independent runtime gates; this document cannot enable them.
 
 ## Descriptor contract
 

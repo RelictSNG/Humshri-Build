@@ -14,7 +14,7 @@ This repository contains the public application source snapshot and, when availa
 
 ## Try Humshri
 
-- **Requirements:** Android 8.0 (Oreo) or newer.
+- **Requirements:** Android 8.0 (Oreo) or newer. Current test builds use ARM64 (arm64-v8a).
 - **Downloads:** Check [Releases](../../releases) or [public test builds](../../actions/workflows/public-build.yml) for available APKs. Test-build artifacts may expire.
 - There is no stable release yet. Features and device compatibility may vary.
 

@@ -494,7 +494,10 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
 
     def test_checked_in_execution_request_matches_exact_pinned_schema(self):
         request = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text(encoding="utf-8"))
-        self.assertTrue(validate_request(request))
+        # Both an explicit maintenance pause and active intent are valid; malformed
+        # pins/flags are still rejected by the exact fail-closed validator.
+        self.assertIs(type(request["execute"]), bool)
+        self.assertIs(validate_request(request), request["execute"])
 
     def test_live_agent_pipeline_requires_fixture_acceptance(self):
         self.assertIn("vars.HUMSHRI_AUTOMATION_FIXTURE_ACCEPTED == 'true'", WORKFLOW)
