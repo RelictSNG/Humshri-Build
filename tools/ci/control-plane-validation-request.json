@@ -1,10 +1,10 @@
 {
-  "request_id": "validate-approved-developer-numbered-spans-20270102",
-  "source_ref": "main",
-  "expected_sha": "ea01c362ed903902cd9c4ee95ba7aa9a15174f0b",
+  "request_id": "validate-reviewer-projection-terminal-guard-20270102",
+  "source_ref": "validation/reviewer-plan-projection-terminal-guard-20270102",
+  "expected_sha": "5196c0f1d949763a37a4a17affbff5eae2c8e47e",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",
   "suite": "full-python-agent-and-project-state-tests",
-  "reason": "Validate bounded line-addressed recovery and exact anchor diagnostics; keep host scope and independent review unchanged.",
+  "reason": "Validate bounded semantic Reviewer projection without duplicate canonical metadata and exact reviewed publication-terminal guard.",
   "enabled": false
 }
