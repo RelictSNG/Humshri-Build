@@ -1,12 +1,13 @@
 """Offline contract tests for canonical Project task projection."""
 from __future__ import annotations
 import unittest
+from tools.project_dispatcher_preflight import EXPECTED_PRIVATE_SOURCE_SHA
 from tools.project_task_projection import ProjectionError, run_projection
 from tools.projects_v2 import parse_source_issue_pointer
 
 
 def snapshot():
-    return {"schema_version": 1, "source_commit_sha": "c8d20402777eedb31daffac1589cc829aee2f8ce",
+    return {"schema_version": 1, "source_commit_sha": EXPECTED_PRIVATE_SOURCE_SHA,
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40, "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
         "registry_blob_sha": "b" * 40, "eligible_task_count": 1,

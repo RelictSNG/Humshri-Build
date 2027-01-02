@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from tools.project_dispatcher_preflight import (
+    EXPECTED_PRIVATE_SOURCE_SHA,
     DispatcherPreflightError,
     build_preflight_report,
     validate_registry_snapshot,
@@ -62,7 +63,7 @@ def issue_observation(state="open", *, title_sha=None, updated_sha=None):
 def registry_snapshot(issue_number=47):
     return {
         "schema_version": 1,
-        "source_commit_sha": "c8d20402777eedb31daffac1589cc829aee2f8ce",
+        "source_commit_sha": EXPECTED_PRIVATE_SOURCE_SHA,
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",

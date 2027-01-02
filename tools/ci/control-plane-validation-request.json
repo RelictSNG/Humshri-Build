@@ -1,6 +1,6 @@
 {
-  "request_id": "validate-scheduled-lease-finalizer-20270102",
-  "source_ref": "validation/scheduled-lease-finalizer-20270102",
+  "request_id": "validate-approved-scheduled-finalizer-20270102",
+  "source_ref": "main",
   "expected_sha": "f1dcf742ed82e363683629b829109a83ed864e2f",
   "application_baseline_ref": "ci/humshri-0045-baseline",
   "application_baseline_sha": "bf03a321b0466143ddb28ce7c881a35a45e1372c",

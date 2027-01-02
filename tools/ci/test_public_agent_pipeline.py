@@ -131,6 +131,17 @@ class PublicAgentPipelineContractTests(unittest.TestCase):
         self.assertRegex(queue["validation_workflow_sha"], r"^[0-9a-f]{40}$")
         self.assertTrue(queue["validation_artifact_name"].startswith("Humshri-Control-Plane-Validation-"))
 
+    def test_dispatcher_pin_matches_exact_production_source(self):
+        from tools.project_dispatcher_preflight import EXPECTED_PRIVATE_SOURCE_SHA
+        from tools.repository_guardian import extract_sync_shas
+
+        pipeline = json.loads(Path("tools/ci/public-agent-pipeline-request.json").read_text())
+        self.assertEqual(EXPECTED_PRIVATE_SOURCE_SHA, pipeline["source_sha"])
+        self.assertEqual(
+            extract_sync_shas(Path("README.md").read_text()),
+            (pipeline["source_sha"], pipeline["application_baseline_sha"]),
+        )
+
     def test_queue_workflow_baseline_guard_matches_canonical_pin(self):
         workflow = Path(".github/workflows/public-queue-dry-run.yml").read_text(encoding="utf-8")
         self.assertIn('if request["application_baseline_sha"] != "' + canonical_baseline_sha() + '":', workflow)

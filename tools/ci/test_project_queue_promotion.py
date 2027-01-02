@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+from tools.project_dispatcher_preflight import EXPECTED_PRIVATE_SOURCE_SHA
 from tools.project_queue_promotion import promote_selected_issue
 from tools.projects_v2 import GitHubProjectsError
 
@@ -8,7 +9,7 @@ from tools.projects_v2 import GitHubProjectsError
 def snapshot(issue=45):
     return {
         "schema_version": 1,
-        "source_commit_sha": "7bfa26ec32173e68eb411a7331080061545e0814",
+        "source_commit_sha": EXPECTED_PRIVATE_SOURCE_SHA,
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "b" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",

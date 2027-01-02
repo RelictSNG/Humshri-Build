@@ -10,12 +10,12 @@ import sys
 import tempfile
 import unittest
 
-from tools.project_dispatcher_preflight import DispatcherPreflightError
+from tools.project_dispatcher_preflight import DispatcherPreflightError, EXPECTED_PRIVATE_SOURCE_SHA
 from tools.project_orchestrator_preflight import build_orchestrator_report
 def registry_snapshot():
     return {
         "schema_version": 1,
-        "source_commit_sha": "c8d20402777eedb31daffac1589cc829aee2f8ce",
+        "source_commit_sha": EXPECTED_PRIVATE_SOURCE_SHA,
         "baseline_ref": "ci/humshri-0045-baseline",
         "baseline_commit_sha": "a" * 40,
         "registry_path": "PROJECT_MEMORY/PATCH_BACKLOG.md",
